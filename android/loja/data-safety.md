@@ -41,6 +41,9 @@ personalização de anúncios ou venda.
 
 - O endereço IP pode aparecer nos registros do proxy HTTPS da produção (segurança). A Play não tem tipo próprio para IP;
   se o proxy guardar IP por mais tempo que o necessário para segurança, confirme com quem opera a VPS e reveja.
+- A administração da empresa pode ler as conversas diretas; cada leitura fica registrada (quem leu, o par, quando e
+  quantas mensagens, nunca o texto) por até 365 dias, com o usuário, mesmo depois da exclusão da conta. Está em
+  `/privacidade` e `/excluir-conta`.
 - A sala de visitas (sem conta) não grava mensagens: não entra no formulário.
 - A exclusão da conta apaga login, perfil, sessões, presença e avisos na hora. As mensagens e anexos que a pessoa mandou
   (canais, mural e conversas diretas) ficam sem o nome dela, para os outros, até o prazo de guarda da empresa (até 365
