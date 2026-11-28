@@ -454,9 +454,57 @@ async function reserva() {
   }
 }
 
+// fase 3: as festas regionais e do exterior nas cenas de verdade, com o atlas, de dia e com movimento reduzido; à noite, os
+// fogos das festas que os têm (nenhum com movimento reduzido)
+async function regionais() {
+  const nomes = (lista, n) => lista.some(([x]) => x === n);
+  const abrirEm = async (id, data, opcoes = {}) => {
+    const dados = ler(id), m = await abrir("#cidade=" + id, { clima: { ...CLIMA, casa: id }, busca: "?data=" + data, passo: 100,
+      imagemRecife: () => png(id), ...opcoes });
+    await decodificar(m, dados.W, dados.H);
+    await chegarAtlas(m);
+    return m;
+  };
+  const casos = [
+    ["belem", "2027-10-10", "cirio", e => nomes(e.palco, "festa-berlinda") && e.formas.includes("velas") && e.formas.includes("flores")],
+    ["manaus", "2027-06-26", "parintins", e => {
+      const boi = n => e.pecas.find(([x]) => x === n), g = boi("festa-boi-garantido"), c = boi("festa-boi-caprichoso");
+      return g && c && ((g[3] <= e.fonte[0] && c[1] >= e.fonte[2]) || (c[3] <= e.fonte[0] && g[1] >= e.fonte[2]));
+    }],
+    ["sao-luis", "2027-06-28", "bumba-meu-boi", e => nomes(e.pecas, "festa-boi-bumba")],
+    ["caruaru", "2027-06-15", "saojoao", e => nomes(e.pecas, "festa-barraca-junina")],
+    ["blumenau", "2027-10-10", "oktoberfest", e => nomes(e.palco, "festa-barril")],
+    ["caxias-do-sul", "2028-03-01", "festa-da-uva", e => nomes(e.palco, "festa-uva")],
+    ["porto-alegre", "2027-09-20", "farroupilha", e => nomes([...e.pecas, ...e.palco], "festa-fogueira") || e.formas.includes("fogueira")],
+    ["salvador", "2027-02-02", "iemanja", e => nomes(e.palco, "festa-balaio-iemanja") && e.fitas > 0],
+    ["cidade-do-mexico", "2027-11-01", "muertos", e => nomes(e.pecas, "festa-altar-muertos")],
+    ["toquio", "2027-04-01", "hanami", e => nomes(e.pecas, "festa-sakura")],
+    ["montevideu", "2027-02-07", "carnaval", e => e.cordoes + e.fios + e.palco.length > 0],
+    ["madri", "2027-01-06", "reyes", e => e.formas.includes("presentes")],
+  ];
+  for (const [id, data, chave, confere] of casos) {
+    const m = await abrirEm(id, data, { reduzido: true });
+    m.rodar(3);
+    const e = m.M.niveis.cidade.enfeites, nome = m.contexto.window.Festas.naCidade({ id, uf: uf(id) }).nome;
+    assert.equal(e.chave, chave, `${id} ${data}`);
+    assert.ok(confere(e), `${id} ${data}: ${JSON.stringify(e)}`);
+    assert.ok(m.elementos["mundo-estado"].textContent.includes(`Hoje é ${nome}.`), `${id}: ${m.elementos["mundo-estado"].textContent}`);
+    assert.deepEqual(m.contexto.erros || [], [], id);
+  }
+  for (const [id, data] of [["nova-york", "2027-07-04"], ["londres", "2027-11-05"], ["cidade-do-mexico", "2027-09-15"]]) {
+    for (const reduzido of [false, true]) {
+      const m = await abrirEm(id, data, { escuro: 1, reduzido });
+      let fogos = 0;
+      for (let i = 0; i < 120; i++) { m.rodar(); fogos = Math.max(fogos, m.M.niveis.cidade.enfeites.fogos); }
+      assert.equal(fogos > 0, !reduzido, `${id} ${data} reduzido=${reduzido}: fogos ${fogos}`);
+      assert.deepEqual(m.contexto.erros || [], [], id);
+    }
+  }
+}
+
 (async () => {
   equivalencia(); esquema(); invalidas(); campoFesta();
   for (const id of Object.keys(MANIFESTO)) await doManifesto(id);
-  for (const caso of [preguicosa, corrida, guardadas, textosELuzes, reserva, festaNasAncoras]) await caso();
+  for (const caso of [preguicosa, corrida, guardadas, textosELuzes, reserva, festaNasAncoras, regionais]) await caso();
   console.log(`Cenas: ${Object.keys(MANIFESTO).length} do manifesto, carga, corrida, guardadas, textos e reserva verificadas.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
