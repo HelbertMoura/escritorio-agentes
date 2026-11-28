@@ -562,7 +562,10 @@ function quadro(t) {
       && !document.body.classList.contains("tv") && !document.body.classList.contains("modo-foto")
       && !document.documentElement.classList.contains("apresentacao");
     Vida.passo(mundo, dt, mostrarChegada);
-    for (const e of mundo.eventos.splice(0)) Som.evento(e.nome || e, e);
+    for (const e of mundo.eventos.splice(0)) {
+      Som.evento(e.nome || e, e);
+      if (e.nome === "pronto" && e.x != null) Efeitos.confete(e.x, e.y);   // tarefa concluída: confete em cima da mesa
+    }
     Som.teclado(Vida.digitando(mundo), t);
     Som.ambiente(true);
     desenharCena(t);
@@ -630,6 +633,7 @@ function desenharCena(t) {
   desenharMarcasDeSala(ceu);   // antes do multiply da noite: a placa pertence à parede e recebe a luz da sala
   desenharLuzes(dt0(t), ceu);
   desenharLuzesDasSalas(ceu);
+  desenharAlertaDasSalas(menosMovimento.matches ? 0 : t);
   Clima.desenhar(ctx, predio, dtQuadro, t, Som.ligado ? Som : null);   // depois da noite: a chuva (só lá fora) não some no escuro
   Efeitos.luzesNoite(ctx, ceu);
   Efeitos.festaAr(ctx, festa, t, dtQuadro, ceu);
@@ -805,8 +809,22 @@ function desenharBoneco(b, t) {
   const { x, y } = Avatar.boneco(ctx, b, t, escala);   // sombra, pose e direção (avatar.js); x,y = canto do quadro 22x22
   Efeitos.chapeu(ctx, b, x, y, festa);
   if (est && est.classe === "aprovacao") maoLevantada(b, x, y, t);
-  if (selecionado === b.id || realce === b.id) { ctx.strokeStyle = Mapa.cor("destaque"); ctx.lineWidth = Math.max(2, escala); ctx.strokeRect((x + 3) * escala, (y + 6) * escala, 16 * escala, 16 * escala); }
   ctx.globalAlpha = 1;
+}
+// o anel de seleção em pixel: uma elipse vazada na cor do destaque, com contorno escuro, que pulsa em 2 quadros
+// (abre 1 px a cada 400 ms); com menos movimento, fica parada no quadro menor. Vai na camada das etiquetas (por cima
+// da mesa: sentado, o pé fica atrás do tampo); em volta do anel de quem espera você, um número maior
+function anelDeSelecao(b, t, fora) {
+  const abre = t && Math.floor(t / 400) % 2, rx = (fora ? 13 : 9) + abre, ry = (fora ? 5 : 3) + abre, cx = Math.round(b.x), cy = Math.round(b.y), S = escala;
+  const meia = dy => Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / ((ry + 0.5) * (ry + 0.5)))));   // meio pixel a mais: o topo não vira um ponto
+  const linha = (dy, cor) => {   // em cima e embaixo, a linha inteira; nos lados, o degrau até a linha de fora (sem buraco)
+    const m = meia(dy), d = Math.max(1, m - meia(Math.abs(dy) + 1));
+    ctx.fillStyle = cor;
+    if (Math.abs(dy) === ry) ctx.fillRect((cx - m) * S, (cy + dy) * S, (2 * m + 1) * S, S);
+    else { ctx.fillRect((cx - m) * S, (cy + dy) * S, d * S, S); ctx.fillRect((cx + m - d + 1) * S, (cy + dy) * S, d * S, S); }
+  };
+  ctx.save(); ctx.translate(0, S); for (let dy = -ry; dy <= ry; dy++) linha(dy, "#14121c"); ctx.restore();   // a sombra do anel, 1 px abaixo
+  for (let dy = -ry; dy <= ry; dy++) linha(dy, Mapa.cor("destaque"));
 }
 
 // terminalzinho da ponte local (sprites.js): andando, dá o passo; parado, a telinha mostra o estado (código subindo
@@ -935,6 +953,18 @@ function desenharLuzes(dt, ceu) {
       brilho(Mapa.lampadaX(o.mesa) + 2.5, o.mesa.topo + 1, 20, `rgba(255,200,120,${noite * 0.5})`);
     ctx.globalCompositeOperation = "source-over";
   }
+}
+
+// aprovação pendente: a sala de quem espera a sua aprovação pisca em âmbar (700 ms acesa, 700 ms apagada), em cima da luz
+// do dia ou da noite. Com menos movimento, fica acesa sem piscar
+function desenharAlertaDasSalas(t) {
+  if (t && Math.floor(t / 700) % 2) return;
+  const salas = new Set();
+  for (const b of mundo.bonecos.values())
+    if (b.trabalho && estadoDe(b.trabalho.status).classe === "aprovacao" && b.lugar && b.lugar.tipo === "mesa" && b.lugar.mesa.sala) salas.add(b.lugar.mesa.sala);
+  if (!salas.size) return;
+  ctx.fillStyle = `rgba(${Mapa.rgb(Mapa.cor("ambar"))},.1)`;
+  for (const s of salas) { ctx.fillRect(s.px, s.py, s.pw, s.ph); ctx.fillRect(s.px, s.py, s.pw, 2); }   // a sala tingida e um filete forte no alto
 }
 
 // número de 0 a 1 fixo para (dia, i): o mesmo em toda carga do dia, sem Math.random
@@ -1072,6 +1102,7 @@ function desenharEtiqueta(b, t, ocupadas) {
     if (sel || !bate(y)) pilula = { x, y, w, h };
   }
   ctx.globalAlpha = combina(b) ? 1 : 0.35;
+  if (sel || realce === b.id) anelDeSelecao(b, menosMovimento.matches ? 0 : t, espera);
   if (pilula) {
     const { x, y } = pilula;
     ocupadas.push(pilula); b.etq = pilula;
@@ -1806,6 +1837,7 @@ function focarAgente(b, { seguir: seg = false, foco = false } = {}) {
   selecionado = b.id;
   seguir = seg ? b.id : null;
   moverCamera({ x: b.x, y: b.y - 10, k: Math.max(cam.k, 3.2 * dpr) });
+  Som.evento("selecionar");   // um bipe curto de 2 notas, só com o som ligado
   abrirFicha(b, foco);
   if (innerWidth <= 760 && !$("palco-cartao").classList.contains("cheio")) $("palco-cartao").scrollIntoView({ block: "start", behavior: menosMovimento.matches ? "auto" : "smooth" });
   desenharPainel();

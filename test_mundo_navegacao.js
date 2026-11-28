@@ -200,7 +200,7 @@ async function principal() {
   assert.ok(c.intervalos.includes(15 * 60 * 1000));
 
   // Esc no bairro sobe para a cidade; Esc na cidade sobe para o Brasil. O bairro usa o tempo da cidade (a casa).
-  // (aqui os quadros são de 100 ms: cada troca de nível, 0,48 s de cortina, cabe em 12 quadros)
+  // (aqui os quadros são de 100 ms: cada troca de nível, 2 metades de 6 degraus de cortina, cabe em 12 quadros)
   const e = await abrir("#cidade=recife", { clima: { ...CLIMA, casa: "recife" }, passo: 100 });
   assert.equal(e.M.nivel, "cidade");
   e.M.ir("bairro"); e.rodar(12);
@@ -715,7 +715,7 @@ async function principal() {
   assert.equal(cam().z, 1); dentro();
   assert.equal(a.M.nivel, "brasil");
   // afastar mais uma vez no mínimo do mapa volta ao globo, logo que ele chega (a pausa é só da roda)
-  a.elementos["mundo-menos"].disparar("click"); a.rodar(4);
+  a.elementos["mundo-menos"].disparar("click"); a.rodar(7);   // a cortina fecha em 6 degraus, um por quadro
   assert.equal(a.M.nivel, "globo", "o − no mínimo do Brasil sobe ao globo");
 
   // zoom centrado no cursor: o ponto do mapa sob ele é o mesmo antes e depois (roda e duplo clique, medidos antes do gesto)

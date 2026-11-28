@@ -840,6 +840,14 @@ const Efeitos = (() => {
       else { px(c, x, y, 2, 2, "#f4f4f0"); px(c, x + 1, y + 1, 1, 1, "#b8bcc6"); }
     }
   }
+  // tarefa concluída: um estouro de confete de 3 cores sobe de cima da mesa e cai (com menos movimento, nada)
+  const CONFETE_MESA = ["#facc15", "#22d3ee", "#f43f5e"];
+  function confete(x, y) {
+    if (calmo.matches) return 0;
+    for (let i = 0; i < 24; i++) part.push({ x: x + (Math.random() - 0.5) * 10, y, vx: (Math.random() - 0.5) * 50, vy: -35 - Math.random() * 35, vida: 1.3, cor: CONFETE_MESA[i % 3], tam: 1, gravidade: true });
+    return 24;
+  }
+
   function particulas(c, dt, mundo, t) {
     desenharVoos(c);
     for (const b of mundo.bonecos.values()) {
@@ -854,7 +862,7 @@ const Efeitos = (() => {
       const p = part[i]; p.vida -= dt; if (p.vida <= 0) { part.splice(i, 1); continue; }
       if (p.gravidade) p.vy += 90 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
-      c.fillStyle = p.cor; c.globalAlpha = Math.min(1, p.vida * 2); c.fillRect(p.x, p.y, p.tam, p.tam); c.globalAlpha = 1;
+      c.fillStyle = p.cor; c.globalAlpha = Math.min(1, p.vida * 2); c.fillRect(Math.round(p.x), Math.round(p.y), p.tam, p.tam); c.globalAlpha = 1;   // no pixel inteiro
     }
   }
 
@@ -970,7 +978,7 @@ const Efeitos = (() => {
   // H) onde está o robô aspirador agora (null de dia ou fora da sala comunal)
   const posAspirador = () => (aspirador ? { x: aspirador.x, y: aspirador.y } : null);
 
-  return { lancar, aspirador: posAspirador, tela, objeto, animado, iniciar, exterior, luzesNoite, depoisObjeto, chapeu, emote, particulas, robo, painelLogo, festaChao, festaAr, cena, placas, entrega, chegadaBalcao, itemNaMao, uniforme, moto, entregaAr, faixaVencedor, placar };
+  return { confete, lancar, aspirador: posAspirador, tela, objeto, animado, iniciar, exterior, luzesNoite, depoisObjeto, chapeu, emote, particulas, robo, painelLogo, festaChao, festaAr, cena, placas, entrega, chegadaBalcao, itemNaMao, uniforme, moto, entregaAr, faixaVencedor, placar };
 })();
 
 window.Efeitos = Efeitos;
