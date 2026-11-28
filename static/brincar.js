@@ -306,11 +306,21 @@ const Brincar = (() => {
     };
     const dia = data.toLocaleDateString("pt-BR");
     const nomeEmp = String(empresa || "Escritório").toUpperCase(), nomeCid = String(cidade || "").toUpperCase();
+    const sw = 18 * u, sh = 22 * u, sx = W - m - sw, sy = topo + 3 * u;
+    // o texto acaba antes das ondas do carimbo (sx - 38u): o nome longo cai de 8u para 4u e, se ainda passar, é cortado com "…"
+    const limite = sx - 38 * u - m, cabe = (t, tam) => { c.font = `${tam}px Silkscreen, monospace`; return c.measureText(t).width <= limite; };
+    const ajustar = (t, tams) => {
+      for (const tam of tams) if (cabe(t, tam)) return [t, tam];
+      const tam = tams[tams.length - 1]; let s = t;
+      while (s.length > 1 && !cabe(s.trimEnd() + "…", tam)) s = s.slice(0, -1);
+      return [s.trimEnd() + "…", tam];
+    };
     txt(nomeCid ? "SAUDAÇÕES DE" : "LEMBRANÇA DE", 4 * u, "#7a6a5a", m, topo + 5 * u);
-    txt(nomeCid || nomeEmp, 8 * u, "#3a3040", m, topo + 10 * u);
-    txt(nomeCid ? `${nomeEmp} · ${dia}` : dia, 4 * u, "#7a6a5a", m, topo + 20 * u);
+    const [titulo, tamTitulo] = ajustar(nomeCid || nomeEmp, [8 * u, 4 * u]);
+    txt(titulo, tamTitulo, "#3a3040", m, topo + (tamTitulo === 8 * u ? 10 : 12) * u);
+    txt(...ajustar(nomeCid ? `${nomeEmp} · ${dia}` : dia, [4 * u]), "#7a6a5a", m, topo + 20 * u);
     // o selo: 18x22 u, serrilhado, com a paisagem da região
-    const cena = SELO[regiao] || SELO.cidade, sw = 18 * u, sh = 22 * u, sx = W - m - sw, sy = topo + 3 * u;
+    const cena = SELO[regiao] || SELO.cidade;
     q(sx, sy, sw, sh, "#fffaf0");
     for (let k = 0; k < sw; k += 2 * u) { q(sx + k, sy, u, u, "#f4efe6"); q(sx + k, sy + sh - u, u, u, "#f4efe6"); }
     for (let k = 0; k < sh; k += 2 * u) { q(sx, sy + k, u, u, "#f4efe6"); q(sx + sw - u, sy + k, u, u, "#f4efe6"); }

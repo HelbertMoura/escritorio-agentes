@@ -12,6 +12,16 @@ for (const c of cidades) {
   assert.equal(r.Regiao.de(c.lat, c.lon) === "litoral", c.litoral, `${c.id}: litoral pela costa = mundo.json`);
   assert.equal(r.Regiao.de(c.lat, c.lon, c.litoral), r.Regiao.de(c.lat, c.lon), `${c.id}: com ou sem a marca do mundo.json`);
 }
+// e nas 50 médias (niveis.brasil.medias: sem lat/lon, só o x,y da grade de 0,1° do mapa: lon = -74 + x/10, lat = 6 - y/10)
+const { medias } = JSON.parse(fs.readFileSync("static/mundo/mundo.json", "utf8")).niveis.brasil;
+assert.equal(medias.length, 50);
+for (const m of medias) {
+  const lat = 6 - m.y / 10, lon = -74 + m.x / 10;
+  assert.equal(typeof m.litoral, "boolean", m.id);
+  assert.equal(r.Regiao.de(lat, lon) === "litoral", m.litoral, `${m.id}: litoral pela costa = mundo.json`);
+}
+assert.equal(r.Regiao.de(-26.3, -48.9), "litoral", "Joinville");
+assert.equal(r.Regiao.de(-21.7, -41.4), "serra", "Campos, no interior");
 const casos = { "Petrolina": [-9.39, -40.5, "sertao"], "Teresina": [-5.09, -42.8, "sertao"], "Campina Grande": [-7.23, -35.88, "sertao"],
   "Gramado": [-29.38, -50.87, "serra"], "São Paulo": [-23.55, -46.63, "serra"], "Belo Horizonte": [-19.92, -43.94, "serra"],
   "Recife": [-8.05, -34.88, "litoral"], "Santos": [-23.96, -46.33, "litoral"], "Manaus": [-3.12, -60.02, null],

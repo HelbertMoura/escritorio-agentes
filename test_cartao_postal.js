@@ -12,6 +12,8 @@ function canvasFalso() {
       if (k === "fillRect") return (x, y, w, h) => registro.rects.push([x, y, w, h]);
       if (k === "fillText") return (t, x, y) => registro.textos.push([t, x, y, o.font]);
       if (k === "drawImage") return (...a) => registro.imagens.push(a);
+      // a Silkscreen medida no Chrome dá ~0,61 em por caractere em texto longo; aqui, 0,62 (um pouco folgado)
+      if (k === "measureText") return t => ({ width: String(t).length * Number(/^(\d+)px/.exec(o.font)[1]) * 0.62 });
       return k in o ? o[k] : () => {};
     },
     set: (o, k, v) => { if (k === "imageSmoothingEnabled") registro.suavizar.push(v); o[k] = v; return true; },
@@ -50,6 +52,32 @@ for (const [fw, fh, dpr, u] of [[1072, 515, 1, 4], [716, 1126, 2, 4], [300, 200,
 }
 const sem = postal({ width: 400, height: 300 }, { empresa: "Firma", data }).registro.textos.map(t => t[0]);
 assert.ok(sem.includes("LEMBRANÇA DE") && sem.includes("FIRMA") && sem.includes("28/11/2026"), "sem cidade: lembrança da empresa");
+
+// nome longo (auditoria F5): o nome da cidade e a linha da empresa não passam por baixo do carimbo (as ondas vão até
+// sx - 38u): a cidade cai de 8u para 4u e, se ainda passar, é cortada com "…"; o mesmo na linha da empresa
+const largura = (t, fonte) => String(t).length * Number(/^(\d+)px/.exec(fonte)[1]) * 0.62;
+const EMP40 = "COOPERATIVA AGROINDUSTRIAL DO VALE VERDE";   // 40 caracteres
+assert.equal(EMP40.length, 40);
+for (const [fw, fh, dpr, u] of [[1072, 515, 1, 4], [716, 1126, 2, 4], [300, 200, 1, 2], [1600, 900, 3, 6]]) {
+  for (const cidade of ["Santo Antônio do Descoberto", "Vila Bela da Santíssima Trindade", "Recife"]) {
+    const out = postal({ width: fw, height: fh }, { empresa: EMP40, cidade, regiao: "serra", data, dpr });
+    const m = 10 * u, limite = out.width - m - 18 * u - 38 * u - m;
+    const [, nome, empresa] = out.registro.textos;
+    for (const [t, x, , fonte] of [nome, empresa]) assert.ok(x + largura(t, fonte) <= out.width - m - 18 * u - 38 * u, `${t} (${fonte}) passa do carimbo em ${fw}px`);
+    const tam = Number(/^(\d+)px/.exec(nome[3])[1]), cheio = cidade.toUpperCase();
+    if (largura(cheio, `${8 * u}px`) <= limite) assert.deepEqual([nome[0], tam], [cheio, 8 * u], `${cidade} cabe em 8u em ${fw}px`);
+    else if (largura(cheio, `${4 * u}px`) <= limite) assert.deepEqual([nome[0], tam], [cheio, 4 * u], `${cidade} cai para 4u em ${fw}px`);
+    else assert.ok(nome[0].endsWith("…") && cheio.startsWith(nome[0].slice(0, -1).trimEnd()) && tam === 4 * u, `${cidade} cortado com … em ${fw}px`);
+    const linha = `${EMP40} · 28/11/2026`;
+    assert.ok(empresa[0] === linha || (empresa[0].endsWith("…") && linha.startsWith(empresa[0].slice(0, -1).trimEnd())), empresa[0]);
+  }
+}
+// num cartão estreito, a cidade longa é de fato reduzida e cortada (e a curta, não)
+assert.equal(postal({ width: 300, height: 200 }, { empresa: EMP40, cidade: "Vila Bela da Santíssima Trindade", data }).registro.textos[1][0], "VILA BELA DA SANTÍSSIMA TRINDADE");   // 4u, inteira
+const estreito = postal({ width: 200, height: 150 }, { empresa: EMP40, cidade: "Vila Bela da Santíssima Trindade", data }).registro.textos;
+assert.ok(estreito[1][0].endsWith("…") && estreito[1][3].startsWith("8px"), `cortada: ${estreito[1]}`);
+assert.ok(estreito[2][0].endsWith("…"), `empresa cortada: ${estreito[2][0]}`);
+assert.equal(postal({ width: 716, height: 1126 }, { empresa: "Firma", cidade: "Vila Bela da Santíssima Trindade", data, dpr: 2 }).registro.textos[1][3].slice(0, 4), "16px");   // 4u, inteira
 
 // o botão do modo foto chama o cartão
 const fonte = fs.readFileSync("static/brincar.js", "utf8");
