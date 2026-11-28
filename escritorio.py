@@ -36,6 +36,7 @@ import signal
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -5322,22 +5323,33 @@ class Pagina(BaseHTTPRequestHandler):
             if sum(self.server.envios.values()) >= ENVIOS_MAX or self.server.envios[usuario]:
                 return self._json(*erro(429, "limite", "Outro envio está em andamento; espere ele terminar."))
             self.server.envios[usuario] += 1
+        # a vaga de "um envio por vez" sai antes da resposta: quem manda o próximo arquivo assim que ela chega não leva 429
+        try:
+            resposta = self._receber_anexo(andar, eq, usuario, canal, tam, nome, texto)
+        finally:
+            with self.server.trava_anexos:
+                self.server.envios[usuario] -= 1
+        if resposta:
+            return self._json(*resposta)
+
+    def _receber_anexo(self, andar, eq, usuario, canal, tam, nome, texto):
+        """Grava o corpo do envio e publica a mensagem: (status, objeto) da resposta, ou None se a conexão caiu."""
         token = None
         try:
             disco = shutil.disk_usage(andar.pasta)
             if disco.free - tam < (PISO_DISCO if PISO_DISCO is not None else max(2 * 1024 ** 3, disco.total // 10)):
                 log(evento="anexo", resultado="piso_de_disco", andar=andar.id)
-                return self._json(*erro(507, "disco", "O disco do escritório está quase cheio; avise quem administra."))
+                return erro(507, "disco", "O disco do escritório está quase cheio; avise quem administra.")
             try:
                 token = eq.reservar(usuario, tam)
             except CotaCheia:
-                return self._json(*erro(507, "cota", "A empresa usou toda a cota de 5 GB de anexos. Apague arquivos antigos."))
+                return erro(507, "cota", "A empresa usou toda a cota de 5 GB de anexos. Apague arquivos antigos.")
             temporario = eq.temporario(token)
             with os.fdopen(os.open(temporario, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600),
                            "wb") as f:
                 if self.lido is not None:   # até 128 KB o do_POST já leu
                     if len(self.lido) != tam:
-                        return self._json(*erro(400, "pedido", "O arquivo chegou pela metade."))
+                        return erro(400, "pedido", "O arquivo chegou pela metade.")
                     f.write(self.lido)
                 else:
                     prazo, falta = time.monotonic() + PRAZO_ANEXO, tam
@@ -5353,7 +5365,7 @@ class Pagina(BaseHTTPRequestHandler):
             try:
                 tipo, arquivo = anexos.validar(temporario, nome)
             except anexos.Recusado as x:
-                return self._json(*erro(415, "tipo", str(x)))
+                return erro(415, "tipo", str(x))
             soma = hashlib.sha256()
             with open(temporario, "rb") as f:
                 for bloco in iter(lambda: f.read(BLOCO_ANEXO), b""):
@@ -5364,23 +5376,21 @@ class Pagina(BaseHTTPRequestHandler):
                             texto, mencoes)
             token = None
             self._depois_de_enviar(andar, eq, usuario, nome_pub, msg, mencoes)
-            return self._json(200, {"mensagem": self._publicas(andar, [msg])[0]})
+            return 200, {"mensagem": self._publicas(andar, [msg])[0]}
         except TimeoutError:   # o prazo total ou 15 s parado num bloco
             self.close_connection = True
-            return self._json(*erro(408, "prazo", "O envio demorou demais. Tente de novo numa conexão melhor."))
+            return erro(408, "prazo", "O envio demorou demais. Tente de novo numa conexão melhor.")
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             self.close_connection = True
         except SemAcesso:
-            return self._nao_existe()
+            return erro(404, "nao_existe", "Isso não existe mais.")
         except ValueError as x:
             if "não está mais no andar" in str(x):
-                return self._json(*erro(409, "outro_saiu", "A outra pessoa não está mais no andar."))
-            return self._json(*erro(400, "pedido", "Pedido inválido."))
+                return erro(409, "outro_saiu", "A outra pessoa não está mais no andar.")
+            return erro(400, "pedido", "Pedido inválido.")
         finally:
             if token:
                 eq.liberar(token)
-            with self.server.trava_anexos:
-                self.server.envios[usuario] -= 1
 
     def _esquecer_na_equipe(self, usuario, ids):
         """A conta saiu destes andares: nas conversas deles ela vira ex-membro (D8 a). Só abre o store que já existe."""
@@ -5702,7 +5712,7 @@ def main():
     if PONTE_CHAVE_BRUTA and not ponte_espelho.chave_valida(PONTE_CHAVE_BRUTA):
         sys.exit("ESCRITORIO_PONTE_CHAVE precisa ter 64 letras hexadecimais (0 a 9, a a f); gere com: openssl rand -hex 32")
     # o docker stop (e o systemctl stop) mandam SIGTERM; como PID 1 num container, o Python o ignoraria até o SIGKILL.
-    # Toda gravação é atômica, então sair na hora não deixa arquivo pela metade
+    # Com o servidor criado, a saída passa pelo encerrar()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:  # antes de ler o agentes.chat e de abrir a porta: usuarios.json ilegível não sobe nada
         contas = Acesso(DADOS)
@@ -5723,6 +5733,21 @@ def main():
         sys.exit(motivo)
     srv = Servidor((BIND, PORTA), Pagina)  # 127.0.0.1: a Tailscale (serve) publica só na rede privada
     srv.trava_servico, srv.acesso, srv.registro_andares = trava, contas, registro
+    codigo = 1
+    try:
+        servir(srv)
+        codigo = 0
+    except (KeyboardInterrupt, SystemExit) as x:
+        codigo = codigo_de_saida(x)
+    except BaseException:
+        traceback.print_exc()
+    finally:
+        encerrar(srv, codigo)
+
+
+def servir(srv):
+    """Sobe as threads do prédio e atende até o serviço parar."""
+    contas, registro = srv.acesso, srv.registro_andares
     # nasce sempre: a cidade pode chegar pela tela depois. As cidades próprias dos andares entram no mesmo Clima
     clima = Clima(lambda: clima_vigente()[0],
                   lambda: [c for c in map(clima_proprio, list(getattr(srv, "andares", {}).values())) if c])
@@ -5785,6 +5810,38 @@ def main():
     log(evento="inicio", versao=VERSAO, onde=f"{BIND}:{PORTA}", base=BASE, terreo="saguao" if registro.saguao else "classico",
         espelho_ponte=srv.espelho_ponte.origem() or "desligado", ponte_decisores=len(PONTE_DECISORES))   # a chave nunca vai ao log
     srv.serve_forever()
+
+
+def codigo_de_saida(x):
+    """O código de saída de um SystemExit como o Python o daria: None é 0, número é ele mesmo e texto vai ao stderr e
+    vale 1. O Ctrl+C (KeyboardInterrupt, sem .code) vale 0."""
+    codigo = getattr(x, "code", None)
+    if codigo is None or isinstance(codigo, int):
+        return codigo or 0
+    print(codigo, file=sys.stderr)
+    return 1
+
+
+def encerrar(srv, codigo):
+    """Termina o processo sem a finalização do Python: uma thread daemon parada no meio de um print segura a trava do
+    stdout, e a finalização aborta ("_enter_buffered_busy"). Antes, espera (até 5 s cada) a gravação em andamento nas
+    contas, na linha do tempo e nos bancos das conversas, e não solta as travas: nenhuma outra começa. Os demais
+    arquivos de dados saem pelo gravar(), atômico e com fsync."""
+    try:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)   # um segundo SIGTERM não interrompe a saída
+        srv.acesso.trava.acquire(timeout=5)
+        for andar in (srv, *srv.andares.values()):
+            linha = getattr(andar, "linha", None)
+            if linha:
+                linha.trava.acquire(timeout=5)
+        srv.trava_equipes.acquire(timeout=5)
+        for equipe in list(srv.equipes.values()):
+            if equipe.trava.acquire(timeout=5):
+                equipe.con.close()   # o último fechamento leva o -wal para o banco
+        sys.stdout.flush()
+        sys.stderr.flush()
+    finally:
+        os._exit(codigo)
 
 
 def motivo_da_migracao(dados):

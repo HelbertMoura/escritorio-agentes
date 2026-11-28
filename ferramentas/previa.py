@@ -245,8 +245,8 @@ print("dados temporários:", os.environ["ESCRITORIO_DADOS"], flush=True)   # som
 codigo = 0
 try:
     srv.serve_forever()
-except (KeyboardInterrupt, SystemExit):   # Ctrl+C, SIGTERM e Ctrl+Break: sai limpo, sem traceback
-    pass
+except (KeyboardInterrupt, SystemExit) as x:   # Ctrl+C, SIGTERM e Ctrl+Break saem com 0, sem traceback
+    codigo = e.codigo_de_saida(x)
 except BaseException:   # erro de verdade: o os._exit abaixo não pode engolir
     traceback.print_exc()
     codigo = 1
