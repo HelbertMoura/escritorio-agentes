@@ -118,4 +118,13 @@ const BICO = "#ffc94a";
   for (const [x0, y0, x1, y1] of chamadas) assert.ok(x0 >= 0 && y0 >= 0 && x1 <= 22 && y1 <= 24, `cabe na miniatura: ${[x0, y0, x1, y1]}`);
 }
 
+// o registro de famílias por provedor (FAMILIAS): o nome exato do ponte.js; o resto (e o que vem do protótipo) é terminal
+{
+  const { S } = carregar();
+  assert.equal(S.familia({ provedor: "Tucano" }), S.tucano);
+  for (const p of ["tucano", "Codex", "Terminal", "constructor", "__proto__", "toString"]) assert.equal(S.familia({ provedor: p }), null, p);
+  assert.equal(S.familia(null), null);
+  assert.match(FONTE, /var FAMILIAS = \{ Tucano: tucano \};/);
+  assert.match(FONTE, /var familia = familiaDe\(quem\);[^\n]*\n\s*if \(familia\) return familia\(c, x, pes, f, esquerda, v, agora, acao, quem\);/);
+}
 console.log("test_sprites_tucano: ok");

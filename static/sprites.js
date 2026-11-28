@@ -208,7 +208,8 @@
   // quem (opcional): { provedor, nome, papel, gerente } do terminal (ponte.js). Com ele, a cor é a do programa e o papel
   // ganha o acessório (coroa, óculos ou capacete); sem ele, a cor sai da semente v, como antes
   function terminal(c, x, pes, f, esquerda, v, agora, acao, quem) {
-    if (ehTucano(quem)) return tucano(c, x, pes, f, esquerda, v, agora, acao, quem);   // os agentes do Tucano são tucaninhos
+    var familia = familiaDe(quem);   // um provedor com família própria (o Tucano: tucaninhos) desenha a dele
+    if (familia) return familia(c, x, pes, f, esquerda, v, agora, acao, quem);
     acao = acao || 'andar'; agora = agora || 0;
     var g = quem ? PROGRAMAS[quem.provedor] || PROGRAMAS.Terminal : MOLDURAS[v % 5], t = agora + v * 997, papel = quem ? papelDe(quem) : '';
     var piscando = (t % 3600) < 140, cursor = Math.floor(t / 420) % 2;
@@ -287,7 +288,11 @@
     passa2:   ['.....pq.......', '.....pq.......', '.....pqq......']};
   // as cores dos setores (o band do Tucano): o mesmo setor tem sempre a mesma cor do colete
   var SETORES = ['#3fb35c', '#3a92e6', '#e8574a', '#9566e6', '#f5b83d', '#33b3a0'];
-  function ehTucano(quem) { return !!quem && quem.provedor === 'Tucano'; }
+  // famílias de sprite por provedor (o quem.provedor exato do ponte.js): quem não está aqui é terminalzinho. Um bot novo
+  // ganha a função de desenho dele (mesma assinatura e grade 14x18 do terminal) e uma linha aqui (docs/provedores.md)
+  var FAMILIAS = { Tucano: tucano };
+  function familiaDe(quem) { return quem && Object.prototype.hasOwnProperty.call(FAMILIAS, quem.provedor) ? FAMILIAS[quem.provedor] : null; }
+  function ehTucano(quem) { return familiaDe(quem) === tucano; }
   function corSetor(quem, v) {
     var k = quem ? String(quem.band || quem.setor || '') : '', h = 0;
     if (!k) return SETORES[(v >>> 0) % SETORES.length];
@@ -447,5 +452,5 @@
     for (k in faixa) c.fillRect(faixa[k][0], faixa[k][1], 1, 1);
   }
 
-  window.Sprites = { cantoneiras: cantoneiras, gente: gente, terminal: terminal, tucano: tucano, ehTucano: ehTucano, corSetor: corSetor, bichinho: bichinho, veiculo: veiculo, balao: balao, larguras: { carro: 28, van: 30, moto: 12 } };
+  window.Sprites = { cantoneiras: cantoneiras, gente: gente, terminal: terminal, tucano: tucano, ehTucano: ehTucano, familia: familiaDe, corSetor: corSetor, bichinho: bichinho, veiculo: veiculo, balao: balao, larguras: { carro: 28, van: 30, moto: 12 } };
 })();
