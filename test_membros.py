@@ -382,6 +382,42 @@ class Membros(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(self.srv.avisos.apagou, [("esquecer", "ana")])   # pelo nome normalizado da conta
 
+    def test_excluir_a_propria_conta(self):
+        """A exclusão pelo app (exigência da Play): senha e EXCLUIR; sai a conta, as sessões, a presença e o push."""
+        ana = self.membro("ana")
+        outra = self.cookie(self.srv.acesso.entrar("ana", SENHA))   # a sessão de outro aparelho cai junto
+        self.srv.avisos = self.Avisos()
+        self.addCleanup(delattr, self.srv, "avisos")
+        with contextlib.redirect_stdout(io.StringIO()):
+            for corpo, esperado in (({"senha": SENHA}, 400), ({"senha": SENHA, "confirmar": "excluir"}, 400),
+                                    ({"senha": SENHA, "confirmar": "EXCLUIR", "x": 1}, 400),
+                                    ({"senha": "errada-123", "confirmar": "EXCLUIR"}, 403)):
+                self.assertEqual(self.post("/api/conta/excluir", corpo, ana)[0], esperado, corpo)
+            self.assertIn("ana", self.srv.acesso.usuarios)   # nada saiu nas recusas
+            self.assertEqual(self.post("/api/conta/excluir", {"senha": SENHA, "confirmar": "EXCLUIR"}, ana,
+                                       origem="https://outro.example")[0], 403)
+            st, corpo, h = self.post("/api/conta/excluir", {"senha": SENHA, "confirmar": "EXCLUIR"}, ana)
+        self.assertEqual((st, corpo), (200, {"ok": True}))
+        self.assertTrue(any("Max-Age=0" in c for c in h.get_all("Set-Cookie")))
+        self.assertNotIn("ana", self.srv.acesso.usuarios)
+        self.assertEqual(self.get("/api/estado", ana)[0], 401)
+        self.assertEqual(self.get("/api/estado", outra)[0], 401)
+        self.assertEqual(self.srv.avisos.apagou, [("esquecer", "ana")])
+        self.assertEqual(self.get("/api/estado", self.dono)[0], 200)   # quem administra segue
+
+    def test_ultimo_admin_nao_se_exclui(self):
+        acesso = self.srv.acesso
+        for outra in [u for u in acesso.usuarios if u != "dono" and acesso.papel(u) == "admin"]:
+            acesso.remover(outra)   # outro teste pode ter deixado um segundo admin
+        with contextlib.redirect_stdout(io.StringIO()):
+            st, corpo, _ = self.post("/api/conta/excluir", {"senha": SENHA_DONO, "confirmar": "EXCLUIR"}, self.dono)
+        self.assertEqual((st, corpo.get("erro")), (409, "ultimo_admin"), corpo)
+        self.assertIn("dono", self.srv.acesso.usuarios)
+        self.assertEqual(self.get("/api/estado", self.dono)[0], 200)
+
+    def test_excluir_sem_sessao(self):
+        self.assertEqual(self.post("/api/conta/excluir", {"senha": SENHA, "confirmar": "EXCLUIR"})[0], 401)
+
 
 class EmpresasNoSaguao(unittest.TestCase):
     """1.6, modo saguão (andares.json v2): a Dev Maniac's (A) e a empresa B em andares próprios, o térreo vira o saguão.

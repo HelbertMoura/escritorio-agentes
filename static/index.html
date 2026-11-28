@@ -587,6 +587,15 @@
               <div class="st-linha"><input id="st-senha" type="password" autocomplete="current-password" maxlength="256" required aria-describedby="st-ajuda st-aviso"><button id="st-sair" class="botao secundario" type="submit">Sair de todos os aparelhos</button></div>
               <p id="st-aviso" class="aviso-form" role="status"></p>
             </form>
+            <h3 id="t-excluir">Excluir a sua conta</h3>
+            <p id="ex-ajuda" class="ajuda">Apaga de vez o seu login, o seu perfil, as suas sessões e os avisos no celular. Nas conversas, as mensagens que você mandou ficam sem o seu nome (“ex-membro”); reações, leituras, status e DMs saem. Não dá para desfazer. Detalhes em <a href="/excluir-conta" target="_blank" rel="noopener">excluir conta</a> e na <a href="/privacidade" target="_blank" rel="noopener">política de privacidade</a>.</p>
+            <form id="form-excluir" class="sair-todos" novalidate aria-labelledby="t-excluir">
+              <label for="ex-senha">Sua senha</label>
+              <input id="ex-senha" type="password" autocomplete="current-password" maxlength="256" required aria-describedby="ex-ajuda ex-aviso">
+              <label for="ex-confirmar">Para confirmar, digite EXCLUIR</label>
+              <div class="st-linha"><input id="ex-confirmar" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" required aria-describedby="ex-aviso"><button id="ex-excluir" class="botao perigo" type="submit">Excluir minha conta</button></div>
+              <p id="ex-aviso" class="aviso-form" role="status"></p>
+            </form>
           </section>
         </div>
       </section>
