@@ -39,6 +39,13 @@ DESENHADOS = {"onibus-cima-1": [44, 17], "onibus-cima-2": [44, 17], "bici-1": [1
 # peças de festa que podem faltar na arte: entram no atlas quando existem, na metade como o mobiliário
 OPCIONAIS = {"festa-arvore-natal", "festa-fogueira", "festa-barraca-junina", "festa-abobora", "festa-ovo-pascoa",
              "festa-carro-alegorico", "festa-palco-anonovo"}
+# as peças das festas da fase 3 (arte/festas, 1x) e o maior tamanho de cada uma, [L, A] (spec F3.2 b.1; os bois de Parintins
+# cabem no vão de 17 px ao lado da fonte de Manaus, até 23 de altura)
+FESTAS_1X = {"festa-berlinda": (20, 28), "festa-boi-garantido": (16, 14), "festa-boi-caprichoso": (16, 14),
+             "festa-boi-bumba": (24, 20), "festa-barril": (22, 20), "festa-uva": (20, 20), "festa-balaio-iemanja": (22, 16),
+             "festa-altar-muertos": (28, 24), "festa-sakura": (28, 30)}
+PASTA_FESTAS = os.path.join(RAIZ, "arte", "festas")
+TETO_ATLAS = 819_772   # 778 812 bytes da fase 2 mais 40 KB
 # a arte de cidade (Recife, Manaus e a serra de BH): opcional; a serra entra no atlas reduzida a 96x36 (o original fica 128x48)
 ARTES_CIDADE = {"cidade-recife", "cidade-manaus", "cidade-bh-serra-curral", "recife-frente", "recife-pedra"}
 TAM_CIDADE = {"cidade-recife": (78, 55), "cidade-manaus": (90, 58), "cidade-bh-serra-curral": (96, 36),
@@ -249,6 +256,36 @@ class ConteudoPng(unittest.TestCase):
             self.assertNotEqual(mm.conteudo_png(self.png(cor, bits, w, outras, [4] * 10)), zero, (cor, bits))
 
 
+class FestasFase3(unittest.TestCase):
+    """As 9 peças da fase 3: a fonte .aseprite e o PNG em arte/festas, a proveniência com o sha256, o tamanho no atlas e o
+    teto do atlas."""
+
+    def test_lista_igual_a_do_montar(self):
+        import montar_mundo as mm
+        self.assertEqual(set(mm.FESTAS_1X), set(FESTAS_1X))
+
+    def test_fonte_png_e_proveniencia(self):
+        with open(os.path.join(PASTA_FESTAS, "PROVENIENCIA.md"), encoding="utf-8") as f:
+            linhas = {c[1]: c for c in ([x.strip() for x in l.split("|")] for l in f if l.startswith("| festa-"))}
+        for nome in FESTAS_1X:
+            for ext in (".png", ".aseprite"):
+                self.assertTrue(os.path.exists(os.path.join(PASTA_FESTAS, nome + ext)), nome + ext)
+            self.assertIn(nome, linhas)
+            with open(os.path.join(PASTA_FESTAS, nome + ".png"), "rb") as f:
+                self.assertEqual(linhas[nome][5], hashlib.sha256(f.read()).hexdigest(), nome)
+
+    def test_tamanho_no_atlas_e_teto(self):
+        with open(os.path.join(RAIZ, "static", "mundo", "atlas.json"), encoding="utf-8") as f:
+            quadros = json.load(f)["quadros"]
+        for nome, (largura, altura) in FESTAS_1X.items():
+            self.assertIn(nome, quadros)
+            self.assertLessEqual(quadros[nome][2], largura, nome)
+            self.assertLessEqual(quadros[nome][3], altura, nome)
+        for boi in ("festa-boi-garantido", "festa-boi-caprichoso"):
+            self.assertLessEqual(quadros[boi][2], 17); self.assertLessEqual(quadros[boi][3], 23)
+        self.assertLessEqual(os.path.getsize(os.path.join(RAIZ, "static", "mundo", "atlas.png")), TETO_ATLAS)
+
+
 class Montagem(unittest.TestCase):
     """Roda ferramentas/montar_mundo.py como processo, igual ao uso real. Com -I o teste não vê o Pillow
     do site-packages do usuário; o processo filho (sem -I) vê."""
@@ -367,6 +404,7 @@ class Montagem(unittest.TestCase):
         self.assertEqual(set(atlas), {"versao", "quadros", "janelas"})
         self.assertIsInstance(atlas["versao"], int)
         presentes = {n for n in OPCIONAIS | ARTES_CIDADE if os.path.exists(os.path.join(ARTE, n + ".png"))}
+        presentes |= {n for n in FESTAS_1X if os.path.exists(os.path.join(PASTA_FESTAS, n + ".png"))}
         self.assertEqual(set(atlas["quadros"]), marcos | GENERICOS | set(DESENHADOS) | presentes | MINIS)
         for nome in ARTES_CIDADE & presentes:   # a arte de cidade entra no tamanho combinado (a serra, derivada a 96x36)
             self.assertEqual(atlas["quadros"][nome][2:], list(TAM_CIDADE[nome]), nome)
