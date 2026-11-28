@@ -339,7 +339,7 @@
     var topo = pes - linhas.length - sobe, x0 = esquerda ? x - 2 : x;   // o corpo fica no mesmo lugar ao virar
     sombra(c, x + 1, pes, 11);
     sprite(c, linhas, cores, x0, topo, esquerda);
-    if (erro && !(quem && quem.balao === true)) sprite(c, NUVEM_ERRO, CORES_BALAO, x + 2 + (Math.floor(agora / 400) % 2), topo - 5, false);   // a nuvenzinha do erro sobre a cabeça
+    if (erro && !(quem && quem.balao === true)) sprite(c, NUVEM_ERRO, CORES_BALAO, x + 2 + (Math.floor(agora / 400) % 2), Math.max(1, topo - 5), false);   // na miniatura (22 px) encosta no topo, com o contorno   // a nuvenzinha do erro sobre a cabeça
     if (acao === 'esperar' && quem && quem.balao === true) balao(c, balaoEstado(quem), x + 1, topo - 11 - (Math.floor(agora / 500) % 2));
   }
 

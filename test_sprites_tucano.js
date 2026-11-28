@@ -92,4 +92,30 @@ const BICO = "#ffc94a";
   assert.ok(!desenhar(S, TUCA(), "ficar").cores.has("#5fa8ff"));
 }
 
+{ // regra do Helbert: o agente do Tucano é SEMPRE o tucaninho, em toda tela com personagem (mapa no desktop e no
+  // celular, ficha, widget, cartão da recepção e miniatura). Todo desenho de terminal da ponte passa pelo
+  // Sprites.terminal com o dado (quem), e nenhum outro avatar recebe o dado de um terminal
+  const app = fs.readFileSync("static/app.js", "utf8");
+  const corpo = nome => { const i = app.indexOf(`function ${nome}(`); assert.ok(i >= 0, nome); return app.slice(i, app.indexOf("\n}\n", i)); };
+  assert.match(corpo("desenharTerminal"), /Sprites\.terminal\(ctx, [^;]*, d\);/, "mapa: o dado vai para o Sprites.terminal");
+  assert.match(corpo("miniTerminal"), /Sprites\.terminal\(c, [^;]*, d\);/, "miniatura: o dado vai para o Sprites.terminal");
+  for (const nome of ["linhaTerminal", "renderFichaTerminal"]) {
+    assert.match(corpo(nome), /miniTerminal\(d, /, `${nome}: o retrato é o miniTerminal`);
+    assert.doesNotMatch(corpo(nome), /Avatar\.|mini\(|bichinho\(|gente\(/, `${nome}: nenhum outro avatar`);
+  }
+  // as chamadas do Sprites.terminal no site: com o dado (quem), menos o terminalzinho decorativo da tela de entrar
+  for (const arq of fs.readdirSync("static").filter(f => f.endsWith(".js") && f !== "sprites.js")) {
+    for (const m of fs.readFileSync("static/" + arq, "utf8").matchAll(/\.terminal\(([^;]*)\);/g)) {
+      if (arq === "entrar.js") continue;
+      assert.match(m[1], /, (d|quem)\)?$/, `${arq}: Sprites.terminal sem o dado: ${m[0]}`);
+    }
+  }
+  // e o desenho cabe na miniatura (44 px em escala 2 = 22): o tucaninho com a coroa e a nuvem do erro
+  const S = carregar().S, chamadas = [];
+  const c = { fillStyle: "", fillRect(x, y, w, h) { chamadas.push([x, y, x + w, y + h]); }, drawImage(img, x, y) { chamadas.push([x, y, x + img.width, y + img.height]); } };
+  for (const quem of [TUCA({ gerente: true, estado: "ocupado" }), TUCA({ estado: "erro" }), TUCA({ estado: "aprovacao" })])
+    for (const acao of ["parar", "esperar", "erro"]) S.terminal(c, 5, 22, 0, false, 1, 0, acao, quem);
+  for (const [x0, y0, x1, y1] of chamadas) assert.ok(x0 >= 0 && y0 >= 0 && x1 <= 22 && y1 <= 24, `cabe na miniatura: ${[x0, y0, x1, y1]}`);
+}
+
 console.log("test_sprites_tucano: ok");
