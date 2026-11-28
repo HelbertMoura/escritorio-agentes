@@ -49,6 +49,9 @@ assert.match(css, /height: calc\(100vw \* var\(--prop, \.42\) \+ 56px\)/, "no ce
 const html = fs.readFileSync("static/mundo.html", "utf8"), mjs = fs.readFileSync("static/mundo.js", "utf8"), perto = fs.readFileSync("static/mundo_mapa_perto.js", "utf8");
 assert.match(html, /<details id="mundo-ajuda" class="mundo-ajuda">/, "Como explorar começa recolhido");
 assert.doesNotMatch(mjs, /sincronizarAjuda/, "nenhum script reabre a ajuda no computador");
+const ajudaHtml = html.slice(html.indexOf('<details id="mundo-ajuda"'), html.indexOf("</details>"));
+assert.ok(html.includes('<p id="mundo-texto-bairro" hidden>') && !ajudaHtml.includes("mundo-texto-bairro"),
+  "a dica do bairro fica fora da ajuda recolhida: aparece no bairro sem abrir Como explorar");
 assert.match(perto, /ctx\.globalAlpha = r\.tipo === "estado" \? 0\.85 : 1;/, "o país fica opaco, com o contorno inteiro");
 assert.match(perto, /\["#120e16", \[\[-1, 0\], \[1, 0\], \[0, -1\], \[0, 1\], \[1, 1\]\]\]/, "o contorno escuro de 1 px");
 

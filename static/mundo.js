@@ -107,7 +107,7 @@ const Mundo = (() => {
   if (!canvas) return { Camera, rotuloVista, rotuloVoltar };
   const ctx = canvas.getContext("2d"), $ = id => document.getElementById(id);
   const estado = $("mundo-estado"), botaoEntrar = $("entrar"), voltar = $("mundo-voltar"), caixaAlvos = $("mundo-alvos"), dica = $("mundo-dica");
-  const vista = $("mundo-vista"), cena = $("mundo-cena"), ajuda = $("mundo-ajuda");
+  const vista = $("mundo-vista"), cena = $("mundo-cena");
   const mundoEl = document.querySelector ? document.querySelector(".mundo") : null;
   const textoLongo = $("mundo-texto"), textoBairro = $("mundo-texto-bairro");
   const menos = $("mundo-menos");

@@ -307,18 +307,19 @@ const Brincar = (() => {
     const dia = data.toLocaleDateString("pt-BR");
     const nomeEmp = String(empresa || "Escritório").toUpperCase(), nomeCid = String(cidade || "").toUpperCase();
     const sw = 18 * u, sh = 22 * u, sx = W - m - sw, sy = topo + 3 * u;
-    // o texto acaba antes das ondas do carimbo (sx - 38u): o nome longo cai de 8u para 4u e, se ainda passar, é cortado com "…"
+    // o texto acaba antes das ondas do carimbo (sx - 38u): o nome longo cai de 8u para 4u e, se ainda passar, é cortado com
+    // "…"; o fim (" · data") nunca é cortado: sai o fim do nome da empresa
     const limite = sx - 38 * u - m, cabe = (t, tam) => { c.font = `${tam}px Silkscreen, monospace`; return c.measureText(t).width <= limite; };
-    const ajustar = (t, tams) => {
-      for (const tam of tams) if (cabe(t, tam)) return [t, tam];
+    const ajustar = (t, tams, fim = "") => {
+      for (const tam of tams) if (cabe(t + fim, tam)) return [t + fim, tam];
       const tam = tams[tams.length - 1]; let s = t;
-      while (s.length > 1 && !cabe(s.trimEnd() + "…", tam)) s = s.slice(0, -1);
-      return [s.trimEnd() + "…", tam];
+      while (s.length > 1 && !cabe(s.trimEnd() + "…" + fim, tam)) s = s.slice(0, -1);
+      return [s.trimEnd() + "…" + fim, tam];
     };
     txt(nomeCid ? "SAUDAÇÕES DE" : "LEMBRANÇA DE", 4 * u, "#7a6a5a", m, topo + 5 * u);
     const [titulo, tamTitulo] = ajustar(nomeCid || nomeEmp, [8 * u, 4 * u]);
     txt(titulo, tamTitulo, "#3a3040", m, topo + (tamTitulo === 8 * u ? 10 : 12) * u);
-    txt(...ajustar(nomeCid ? `${nomeEmp} · ${dia}` : dia, [4 * u]), "#7a6a5a", m, topo + 20 * u);
+    txt(...(nomeCid ? ajustar(nomeEmp, [4 * u], ` · ${dia}`) : ajustar(dia, [4 * u])), "#7a6a5a", m, topo + 20 * u);
     // o selo: 18x22 u, serrilhado, com a paisagem da região
     const cena = SELO[regiao] || SELO.cidade;
     q(sx, sy, sw, sh, "#fffaf0");

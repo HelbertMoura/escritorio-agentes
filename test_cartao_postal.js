@@ -69,14 +69,14 @@ for (const [fw, fh, dpr, u] of [[1072, 515, 1, 4], [716, 1126, 2, 4], [300, 200,
     else if (largura(cheio, `${4 * u}px`) <= limite) assert.deepEqual([nome[0], tam], [cheio, 4 * u], `${cidade} cai para 4u em ${fw}px`);
     else assert.ok(nome[0].endsWith("…") && cheio.startsWith(nome[0].slice(0, -1).trimEnd()) && tam === 4 * u, `${cidade} cortado com … em ${fw}px`);
     const linha = `${EMP40} · 28/11/2026`;
-    assert.ok(empresa[0] === linha || (empresa[0].endsWith("…") && linha.startsWith(empresa[0].slice(0, -1).trimEnd())), empresa[0]);
+    assert.ok(empresa[0] === linha || (empresa[0].endsWith("… · 28/11/2026") && EMP40.startsWith(empresa[0].slice(0, -14).trimEnd())), empresa[0]);
   }
 }
 // num cartão estreito, a cidade longa é de fato reduzida e cortada (e a curta, não)
 assert.equal(postal({ width: 300, height: 200 }, { empresa: EMP40, cidade: "Vila Bela da Santíssima Trindade", data }).registro.textos[1][0], "VILA BELA DA SANTÍSSIMA TRINDADE");   // 4u, inteira
 const estreito = postal({ width: 200, height: 150 }, { empresa: EMP40, cidade: "Vila Bela da Santíssima Trindade", data }).registro.textos;
 assert.ok(estreito[1][0].endsWith("…") && estreito[1][3].startsWith("8px"), `cortada: ${estreito[1]}`);
-assert.ok(estreito[2][0].endsWith("…"), `empresa cortada: ${estreito[2][0]}`);
+assert.ok(/^CO[A-Z ]*… · 28\/11\/2026$/.test(estreito[2][0]), `no estreito, sai o fim da empresa e a data fica: ${estreito[2][0]}`);
 assert.equal(postal({ width: 716, height: 1126 }, { empresa: "Firma", cidade: "Vila Bela da Santíssima Trindade", data, dpr: 2 }).registro.textos[1][3].slice(0, 4), "16px");   // 4u, inteira
 
 // o botão do modo foto chama o cartão

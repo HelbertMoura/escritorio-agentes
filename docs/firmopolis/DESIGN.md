@@ -55,7 +55,7 @@ A biblioteca de UI em pixel do Firmópolis: os tokens e as cinco peças (botão,
 - Anel de seleção do agente: elipse vazada na cor da marca com sombra de 1 px, 2 quadros de 400 ms.
 - Transição do Mundo: cortina em pontilhado Bayer de blocos inteiros, 6 degraus de 50 ms para fechar e 6 para abrir (um degrau por quadro, no mínimo).
 - Confete da tarefa concluída: 24 papéis de 1 px em 3 cores (`#facc15`, `#22d3ee`, `#f43f5e`) saindo de cima da mesa. Aprovação pendente: a sala tinge de âmbar a 10% com um filete de 2 px no alto, 700 ms aceso e 700 ms apagado.
-- Nomes no mapa do Brasil: Silkscreen com contorno de 1 px `#120e16`, sempre opacos (o contorno só funciona sem transparência). Vizinho `#e6dcc4`: 14:1 sobre o contorno, e o contorno fica ≥ 3,4:1 sobre o verde e a areia do mapa.
+- Nomes no mapa do Brasil: Silkscreen com contorno de 1 px `#120e16`, sempre opacos (o contorno só funciona sem transparência). Vizinho `#e6dcc4`: 14:1 sobre o contorno; em todo fundo, a letra ou o contorno ≥ 4,5:1.
 - Modo construção: o palco tem a proporção do prédio (`--ar`), então o mapa inteiro encosta no topo e na base, sem tarja; no celular, o zoom fica numa faixa de 56 px embaixo do mapa.
 
 ## Conferência antes de entregar
