@@ -206,7 +206,7 @@ async function principal() {
   assert.ok(c.intervalos.includes(15 * 60 * 1000));
 
   // Esc no bairro sobe para a cidade; Esc na cidade sobe para o Brasil. O bairro usa o tempo da cidade (a casa).
-  // (aqui os quadros são de 100 ms: cada troca de nível, 0,48 s de cortina, cabe em 12 quadros)
+  // (aqui os quadros são de 100 ms: cada troca de nível, 2 metades de 6 degraus de cortina, cabe em 12 quadros)
   const e = await abrir("#cidade=recife", { clima: { ...CLIMA, casa: "recife" }, passo: 100 });
   assert.equal(e.M.nivel, "cidade");
   e.M.ir("bairro"); e.rodar(12);
@@ -721,7 +721,7 @@ async function principal() {
   assert.equal(cam().z, 1); dentro();
   assert.equal(a.M.nivel, "brasil");
   // afastar mais uma vez no mínimo do mapa volta ao globo, logo que ele chega (a pausa é só da roda)
-  a.elementos["mundo-menos"].disparar("click"); a.rodar(4);
+  a.elementos["mundo-menos"].disparar("click"); a.rodar(7);   // a cortina fecha em 6 degraus, um por quadro
   assert.equal(a.M.nivel, "globo", "o − no mínimo do Brasil sobe ao globo");
 
   // zoom centrado no cursor: o ponto do mapa sob ele é o mesmo antes e depois (roda e duplo clique, medidos antes do gesto)
@@ -890,19 +890,15 @@ async function principal() {
   ze.rodar(110);
   assert.equal(ze.elementos["mundo-estado"].textContent, daCapital, "o tempo da etiqueta da cidade não troca o status do Brasil");
 
-  // vista curta e hora/clima junto da cena: reaproveitam o nível e a cidade atuais; no celular a ajuda longa começa recolhida
+  // vista curta e hora/clima junto da cena: reaproveitam o nível e a cidade atuais; a ajuda longa começa recolhida
   const vv = await abrir("#globo");
   await carregar(vv);
   assert.equal(vv.elementos["mundo-vista"].textContent, "Globo");
   assert.equal(vv.elementos["mundo-cena"].textContent, "12:00 · céu limpo");
-  assert.equal(vv.elementos["mundo-ajuda"].open, false, "no celular a ajuda vira o disclosure recolhido");
-  vv.elementos["mundo-ajuda"].open = true;   // a pessoa abriu: um resize de altura (barra do navegador) não pode reencolher
-  vv.redimensionar(640, 500);
-  assert.equal(vv.elementos["mundo-ajuda"].open, true, "resize de altura no mesmo breakpoint preserva a ajuda aberta");
-  vv.redimensionar(1024, 400);
-  assert.equal(vv.elementos["mundo-ajuda"].open, true, "no computador a ajuda fica aberta como antes");
-  vv.redimensionar(640, 400);
-  assert.equal(vv.elementos["mundo-ajuda"].open, false, "ao cruzar de volta para o celular, recolhe");
+  assert.match(fs.readFileSync("static/mundo.html", "utf8"), /<details id="mundo-ajuda" class="mundo-ajuda">/, "a ajuda longa começa recolhida em Como explorar");
+  vv.elementos["mundo-ajuda"].open = true;   // a pessoa abriu: nenhum resize reencolhe
+  vv.redimensionar(640, 500); vv.redimensionar(1024, 400);
+  assert.equal(vv.elementos["mundo-ajuda"].open, true, "resize preserva a ajuda que a pessoa abriu");
   const vc = await abrir("#cidade=recife");
   await carregar(vc);
   assert.equal(vc.elementos["mundo-vista"].textContent, "Recife · PE");

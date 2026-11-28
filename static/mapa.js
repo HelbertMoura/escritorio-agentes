@@ -77,6 +77,78 @@ function mistura(a, b, k) {
 }
 const corDoTime = s => hex6(s.cor, CORES_CARPETE[semente(s.nome) % CORES_CARPETE.length]);
 
+// Ícones 8x8 das placas: "#" = cor principal, "+" = brilho (o app.js soma os ícones da interface)
+const ICONES = {
+  codigo:   ["........", ".#....#.", "#..+...#", "#..+...#", "#...+..#", "#...+..#", ".#....#.", "........"],
+  megafone: ["......#.", "....###.", "#.#####.", "########", "########", "#.#####.", "...#.##.", "...#..#."],
+  servidor: ["########", "#+.....#", "########", "#+.....#", "########", "#+.....#", "########", "..#..#.."],
+  coroa:    ["........", "#..#...#", "##.##.##", "########", "#+#+#+##", "########", ".######.", "........"],
+  sino:     "...##...|..####..|.######.|.######.|.######.|########|........|...##...".split("|"),
+  controle: ["........", ".######.", "#+#..#.#", "###.#.##", "#+#..#.#", "########", "##....##", "........"],
+  xicara:   ["..+.+...", "...+.+..", "######..", "#++++###", "#++++#.#", "#++++###", ".####...", "######.."],
+  pessoas:  [".##..##.", ".##..##.", "........", "###.####", "####.###", "####.###", "........", "........"],
+  grafico:  ["......#.", ".....##.", "....#.#.", "#..#..#.", "##.#..#.", "#.##..#.", "#..#..#.", "########"],
+  pincel:   [".....##.", "....###.", "...###..", "..###...", ".+##....", "#++.....", "##......", "#......."],
+  camera:   ["........", "..##....", "########", "#..++..#", "#.+..+.#", "#.+..+.#", "#..++..#", "########"],
+  radio:    ["......#.", ".....#..", "########", "#++..#.#", "#++.#+##", "#++..#.#", "########", ".#....#."],
+  estrela:  ["...#....", "...#....", "..###...", "#######.", ".#####..", "..#.#...", ".#...#..", "........"],
+  wc:       [".#.+.##.", "###+.##.", "###+.##.", "###+####", "###+####", "#.#+####", "#.#+.##.", "#.#+.##."],
+};
+const ICONE_DO_TIPO = { recepcao: "sino", gabinete: "coroa", ops: "servidor", reuniao: "pessoas", lounge: "controle", cozinha: "xicara", banheiro: "wc" };
+const CORES_TIME = ["#3b82f6", "#e8587a", "#22c55e", "#f59e0b", "#8b5cf6", "#14b8a6", "#f97316"];
+
+function corDaSala(s) {
+  if (s.cor) return s.cor;
+  const fixas = { recepcao: cor("destaque"), reuniao: "#0ea5e9", lounge: "#a855f7", cozinha: "#f97316", banheiro: "#2f5fb3", gabinete: "#eab308", ops: "#10b981" };
+  if (fixas[s.tipo]) return fixas[s.tipo];
+  let h = 0; for (const ch of s.nome) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return CORES_TIME[h % CORES_TIME.length];
+}
+
+function iconeDaSala(s) {
+  if (s.icone && ICONES[s.icone]) return s.icone;
+  if (ICONE_DO_TIPO[s.tipo]) return ICONE_DO_TIPO[s.tipo];
+  const n = s.nome.toLowerCase();
+  if (/dev|eng|tec|código|codigo/.test(n)) return "codigo";
+  if (/market|social|comun/.test(n)) return "megafone";
+  if (/dado|anal|bi|estrat/.test(n)) return "grafico";
+  if (/design|arte|cria/.test(n)) return "pincel";
+  return "estrela";
+}
+
+function clarear(hex, k) {
+  const n = parseInt(hex.slice(1), 16), f = c => Math.max(0, Math.min(255, Math.round(c + (k > 0 ? (255 - c) * k : c * k))));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
+
+// tinta do nome sobre a cor da placa: escura ou clara, a de mais contraste (WCAG), como o textoSobre do app.js
+function tintaSobre(hex) {
+  const lum = h => { const n = parseInt(h.slice(1), 16), c = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * c(n >> 16) + 0.7152 * c((n >> 8) & 255) + 0.0722 * c(n & 255); };
+  const k = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  return k(hex, "#1a1408") >= k(hex, "#ffffff") ? "#1a1408" : "#ffffff";
+}
+// A placa da sala em pixel (moldura, face, brilho, sombra, parafusos, ícone e nome), no tamanho do mundo: a mesma no
+// mapa (app.js, que cola o contador ao lado) e no Modo construção (construir.js)
+function pintarPlaca(c, s, x, y, w) {
+  const px = (x, y, w, h, k) => { c.fillStyle = k; c.fillRect(x, y, w, h); };
+  const corS = hex6(corDaSala(s), "#3b82f6"), txt = nomePlaca(s.nome).toUpperCase(), h = PLACA_H;
+  c.font = PLACA_FONTE; c.textBaseline = "middle"; c.textAlign = "left";
+  px(x - 1, y - 1, w + 2, h + 2, "#1b1a26");                 // moldura
+  px(x, y, w, h, clarear(corS, -0.45));
+  px(x + 1, y + 1, w - 2, h - 3, corS);                       // face
+  px(x + 1, y + 1, w - 2, 1, clarear(corS, 0.35));            // brilho
+  px(x + 1, y + h - 2, w - 2, 1, clarear(corS, -0.3));        // sombra
+  px(x + 2, y + 3, 1, 1, "#e5e7eb"); px(x + w - 3, y + 3, 1, 1, "#e5e7eb"); // parafusos
+  px(x + 2, y + h - 4, 1, 1, "#9ca3af"); px(x + w - 3, y + h - 4, 1, 1, "#9ca3af");
+  px(x + 4, y + 2, 10, 10, clarear(corS, -0.55));            // fundo do ícone
+  ICONES[iconeDaSala(s)].forEach((linha, iy) => [...linha].forEach((ch, ix) => { if (ch !== ".") px(x + 5 + ix, y + 3 + iy, 1, 1, ch === "+" ? clarear(corS, 0.6) : "#ffffff"); }));
+  const tinta = tintaSobre(corS);   // placa clara (ex.: a recepção na cor da marca "Gelo") pede letra escura
+  c.fillStyle = tinta === "#ffffff" ? "rgba(0,0,0,.35)" : "rgba(255,255,255,.3)"; c.fillText(txt, x + 17.5, y + h / 2 + 1.5, w - 23);
+  c.fillStyle = tinta; c.fillText(txt, x + 17, y + h / 2 + 1, w - 23);
+}
+
 // Função do time (pelo ícone ou pelo nome; sem pista, sorteada pelo nome): define a peça-assinatura da sala
 const FUNCOES = ["dev", "marketing", "vendas", "produto"];
 function funcaoDaSala(s) {
@@ -250,8 +322,9 @@ function pintarCabine(c, x, chao) {
   pintaPx(c, x + 2, fy, w + 2, 2, "rgba(30,40,60,.18)");                                                             // sombra
 }
 // a bancada de mármore claro sobre o gabinete de madeira, com duas cubas, as torneiras, o sabonete e o espelho em cima
+const cubasDaBancada = (x, w) => [x + Math.round(w * 0.27), x + Math.round(w * 0.73)];
 function pintarBancada(c, x, chao, w) {
-  const cubas = [x + Math.round(w * 0.27), x + Math.round(w * 0.73)];
+  const cubas = cubasDaBancada(x, w);
   // espelho: moldura, vidro azulado e o reflexo na diagonal
   const ex = x + 2, ey = chao - 27, ew = w - 4, eh = 19;
   pintaPx(c, ex, ey, ew, eh, "#6b7682"); pintaPx(c, ex + 1, ey + 1, ew - 2, eh - 2, "#bcdcec");
@@ -288,13 +361,25 @@ function pintarLixeiraWc(c, x, base) {
   pintaPx(c, x + 3, base - 1, 3, 1, "#3a3f48");                                                // o pedal
   pintaPx(c, x, base, 10, 1, "rgba(0,0,0,.18)");
 }
-// por cima do fundo, a cada quadro: o sinal do trinco (verde vago, vermelho ocupado) e, ocupada, os pés na fresta da porta
-function desenharCabines(c, b) {
+// por cima do fundo, a cada quadro: o sinal do trinco (verde vago, vermelho ocupado) e, ocupada, os pés na fresta da porta.
+// A torneira mal fechada pinga: uma gota de 1 px cai em 4 degraus até a cuba e respinga num quadro (t = 0, com menos
+// movimento: parada na boca da torneira)
+function desenharCabines(c, b, t = 0) {
   for (const k of (b && b.cabines) || []) {
     const fy = k.chao + CABINE.fundo, topo = fy - CABINE.alto, x = k.px + CABINE.w - 5;
     pintaPx(c, x, topo + 10, 2, 2, k.ocupada ? "#e5484d" : "#3fbf5f");
     if (k.ocupada) { pintaPx(c, k.x - 4, fy - 2, 3, 2, "#1d1b26"); pintaPx(c, k.x + 1, fy - 2, 3, 2, "#1d1b26"); }
   }
+  if (b && b.sensor) { // o sensor de presença no alto da parede: o led fica verde com a luz acesa
+    pintaPx(c, b.sensor.x, b.sensor.y, 5, 3, "#7d8a97"); pintaPx(c, b.sensor.x + 1, b.sensor.y, 3, 2, "#eef1f4");
+    pintaPx(c, b.sensor.x + 2, b.sensor.y + 1, 1, 1, b.sala && b.sala.luz >= 0.5 ? "#3fbf5f" : "#8a2f33");
+  }
+  ((b && b.torneiras) || []).forEach((g, i) => {
+    const f = Math.floor((t + i * 1300) / 120) % 22;   // 2,6 s por gota, cada torneira no seu tempo
+    if (f < 4) pintaPx(c, g.x, g.y + f, 1, 1, "#7fc4f2");
+    else if (f === 4) { pintaPx(c, g.x - 1, g.y + 3, 1, 1, "#bfe3fa"); pintaPx(c, g.x + 1, g.y + 3, 1, 1, "#bfe3fa"); }
+    else if (!t) pintaPx(c, g.x, g.y, 1, 1, "#7fc4f2");
+  });
 }
 
 // A identidade do time: um tapete (9-slice em pixel art) sob o grupo de mesas, na cor do time, e um filete dela no alto
@@ -877,7 +962,9 @@ function montar(atlas, config, grupos, planta) {
   {
     const s = reuniao, cx = s.px + s.pw / 2, chao = s.chao;
     // a porta fica no meio da parede: a tela vai para a esquerda dela (a placa vai para a direita) e a janela no canto
-    naParede(tem("tela_reuniao") ? "tela_reuniao" : "lousa", s.px + 50, chao - 3);
+    const tv = naParede(tem("tela_reuniao") ? "tela_reuniao" : "lousa", s.px + 50, chao - 3);
+    // a apresentação troca de slide na tela (efeitos.js: animado "slides"); o vidro vai de (3, 2) a (31, 18) no sprite
+    if (tv && tv.nome === "tela_reuniao") animados.push({ tipo: "slides", parede: true, x: tv.x + 3, y: tv.y + 2, w: 29, h: 17, sala: s });
     janela(s.px + 16, chao - 14, 22, 22);
     obj("tapete3", cx, chao + 5.4 * T + 6);   // tapete ancorando a mesa
     const mesa = obj("reuniao", cx, chao + 5.4 * T);
@@ -925,7 +1012,7 @@ function montar(atlas, config, grupos, planta) {
   }
   // Banheiro: piso de pastilhas, três cabines na parede do fundo (o vago e o ocupado são do vida.js; app.js: desenharCabines),
   // a bancada com duas cubas e o espelho, o secador de mãos com a lixeira e um vaso no canto. A porta fica na ponta direita
-  const cabines = [];
+  const cabines = [], torneiras = [];
   {
     const s = wc, chao = s.chao, L = s.px;
     pintarBanheiro(c, s);
@@ -941,6 +1028,7 @@ function montar(atlas, config, grupos, planta) {
     pintarLixeiraWc(c, xb + 3, chao + 18); pegadas.push({ x: xb + 2, y: chao + 6, w: 12, h: 12 });
     const bx = xb + 14, bw = s.portas[0] - 22 - bx;   // a bancada vai até perto da porta
     pintarBancada(c, bx, chao, bw); pegadas.push({ x: bx, y: chao - 2, w: bw, h: 22 });
+    torneiras.push(...cubasDaBancada(bx, bw).map(x => ({ x, y: chao - 2 })));   // a gota pinga da boca de cada torneira (desenharCabines)
     paredeOcupada.push({ x: bx, w: bw, y: chao - 28 });
     obj("planta_alta", L + 18, fimB - 4, false);
     obj("planta_fina", L + s.pw - 16, fimB - 4, false);
@@ -1410,7 +1498,7 @@ function montar(atlas, config, grupos, planta) {
     paredeOcupada.push({ x: lugar.x - 4, w: w + 8, y: lugar.y });
   }
   // o banheiro para o vida.js e a zeladoria: a porta (no corredor, onde a fila se forma), a sala e a frente de cada cabine
-  const banheiro = { x: wc.portas[0], y: corredorY, sala: wc, cabines };
+  const banheiro = { x: wc.portas[0], y: corredorY, sala: wc, cabines, torneiras, sensor: { x: wc.portas[0] - 12, y: wc.py + 7 } };   // o sensor de presença, entre a placa e a porta
   // caminho da entrada lateral até a calçada fica livre (nenhuma árvore ou banco no meio)
   pegadas.push({ x: predioRet.x - 46, y: corredor.ty * T - 10, w: 62, h: predioRet.y + predioRet.h + 24 - corredor.ty * T, livre: true });
   const externos = montarExterior(atlas, (n, x, y) => obj(n, x, y, true, true), W, H, predioRet, marca, corredor.ty * T);
@@ -1609,6 +1697,6 @@ function desenharPlacaReuniao(c, s) {
   c.restore();
 }
 
-return { pintarQuadroPlacar, desenharCabines, iconeStatus, desenharStatus, placaReuniao, desenharPlacaReuniao, nomePlaca, montarPredio, desenharMesa, lampadaX, desenharCadeira, mistura, hex6, cor, rgb, funcaoDaSala, T, TELAS, PLACA_FONTE, PLACA_H, CATALOGO, FIXOS, SEM_ESPELHO, tamanho };
+return { pintarPlaca, ICONES, corDaSala, iconeDaSala, clarear, pintarQuadroPlacar, desenharCabines, iconeStatus, desenharStatus, placaReuniao, desenharPlacaReuniao, nomePlaca, montarPredio, desenharMesa, lampadaX, desenharCadeira, mistura, hex6, cor, rgb, funcaoDaSala, T, TELAS, PLACA_FONTE, PLACA_H, CATALOGO, FIXOS, SEM_ESPELHO, tamanho };
 })();
 window.Mapa = Mapa;

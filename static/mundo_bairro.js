@@ -33,6 +33,47 @@ const MundoBairro = (() => {
     return true;
   }
   function dentro(p, x, y) { return x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h; }
+  // o vidro de cada peça (x, y, w, h no desenho): à noite, só os pixels azulados ou cinzentos dele acendem (a moldura de
+  // madeira fica). A janela da direita da casa fica apagada: nem toda casa está com a luz acesa
+  const VIDROS = {
+    escritorio: [[18, 19, 12, 13], [42, 19, 12, 13], [16, 45, 19, 16]],
+    vizinho_cafe: [[16, 31, 8, 10], [29, 28, 20, 15]],
+    vizinho_casa: [[12, 25, 11, 12]],
+  };
+  const vidroAceso = {};   // nome -> canvas com o vidro aceso em 2 tons (o alto mais claro), feito uma vez
+  function vidro(n) {
+    if (n in vidroAceso) return vidroAceso[n];
+    const s = arte.mapa && arte.mapa[n]; vidroAceso[n] = null;
+    if (!s || typeof document === "undefined") return null;
+    const cv = document.createElement("canvas"); cv.width = s[2]; cv.height = s[3];
+    const g = cv.getContext("2d"); g.drawImage(arte.img, s[0], s[1], s[2], s[3], 0, 0, s[2], s[3]);
+    const px = g.getImageData(0, 0, s[2], s[3]), sai = g.createImageData(s[2], s[3]);
+    for (const [x0, y0, w, h] of VIDROS[n] || []) for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      const i = (y * s[2] + x) * 4, [r, gg, b, a] = px.data.slice(i, i + 4);
+      if (a < 200 || r > b + 8 || r + gg + b > 600) continue;   // madeira (avermelhada) e brilho branco ficam de fora
+      const cor = y - y0 < 3 ? [255, 236, 170] : [250, 206, 112];
+      sai.data.set([...cor, 235], i);
+    }
+    g.clearRect(0, 0, s[2], s[3]); g.putImageData(sai, 0, 0);
+    return (vidroAceso[n] = cv);
+  }
+  // poça de luz em pixel: 3 degraus duros (elipse de raios rx e ry), sem degradê liso
+  function poca(ctx, cx, cy, rx, ry, rgb, a) {
+    for (const k of [1, 2 / 3, 1 / 3]) {
+      const ax = rx * k, ay = ry * k; ctx.fillStyle = `rgba(${rgb},${a})`;
+      for (let dy = -Math.floor(ay); dy <= Math.floor(ay); dy++) {
+        const m = Math.floor(ax * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ay * ay))));
+        ctx.fillRect(Math.round(cx) - m, Math.round(cy) + dy, 2 * m + 1, 1);
+      }
+    }
+  }
+  // o farol: cone de pixel que abre 1 px a cada 5 e enfraquece em 3 faixas
+  function farol(ctx, x, y, comp, a) {
+    for (let k = 0; k < comp; k++) {
+      const meia = 1 + Math.floor(k / 5), faixa = Math.floor((k * 3) / comp);
+      ctx.fillStyle = `rgba(255,240,170,${(a * (3 - faixa)) / 3})`; ctx.fillRect(Math.round(x) + k, Math.round(y) - meia, 1, 2 * meia);
+    }
+  }
 
   // reduzido (prefers-reduced-motion): sem as partículas de chuva e neve e sem o clarão do raio; o céu fechado fica.
   // destaque: a setinha da porta da firma (some no modo TV, que não navega)
@@ -64,7 +105,7 @@ const MundoBairro = (() => {
         ctx.fillStyle = "#2a1d14"; ctx.fillRect(c.x + c.w / 2 - 18, topo - 6, 36, 9);
         ctx.fillStyle = "#f2e6c8"; ctx.font = "7px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText("RECEPÇÃO", c.x + c.w / 2, topo - 1.5);
-        if (noite) { ctx.fillStyle = "rgba(255,217,119,.25)"; ctx.beginPath(); ctx.arc(p.x + 6, p.y - 2, 16, 0, Math.PI * 2); ctx.fill(); }
+
       }
     }
     function arvore(x, neve) { // a copa balança com o vento (o tronco fica)
@@ -133,19 +174,25 @@ const MundoBairro = (() => {
       ctx.fillStyle = "#d94a3a"; ctx.fillRect(car.x, RUA + 4, 26, 7); ctx.fillRect(car.x + 5, RUA, 14, 5);
       ctx.fillStyle = "#9fc4e0"; ctx.fillRect(car.x + 7, RUA + 1, 4, 3); ctx.fillRect(car.x + 13, RUA + 1, 4, 3);
       ctx.fillStyle = "#1c1c22"; ctx.fillRect(car.x + 3, RUA + 10, 5, 3); ctx.fillRect(car.x + 18, RUA + 10, 5, 3); }
-      if (noite) { const f = pronta ? 7 : 0; ctx.fillStyle = "rgba(255,240,170,.35)"; ctx.beginPath(); ctx.moveTo(car.x + 26 + f, RUA + 6); ctx.lineTo(car.x + 56 + f, RUA + 1); ctx.lineTo(car.x + 56 + f, RUA + 13); ctx.fill(); }
+
       for (const p of estado.passaros) { p.x += p.vx * dt; p.y += p.vy * dt; ctx.fillStyle = "#2a2a30"; ctx.fillRect(p.x, p.y, 2, 1); ctx.fillRect(p.x + 2, p.y - (Math.floor(t / 120) % 2), 1, 1); }
       estado.passaros = estado.passaros.filter(p => p.y > -5 && p.x < W + 5);
       if (ceu.escuro > 0) { ctx.fillStyle = `rgba(10,14,40,${ceu.escuro * 0.45})`; ctx.fillRect(0, 0, W, H); }
       if (noite) { // luzes acesas por cima do escuro
         ctx.fillStyle = "rgba(255,217,119,.55)";
         if (!pronta) for (const c of CHALES) { const topo = CALCADA - c.h; ctx.fillRect(c.x + 7, topo + 10, 8, 7); if (!c.vizinho) ctx.fillRect(c.x + c.w - 15, topo + 10, 8, 7); }
-        else { // com a arte: a luz da porta do escritório e os lampiões dos postes
-          ctx.fillStyle = "rgba(255,217,119,.28)"; ctx.beginPath(); ctx.arc(alvo.x + 8, alvo.y + 4, 18, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "rgba(255,217,119,.5)"; ctx.fillRect(142, 94, 12, 15); ctx.fillRect(166, 94, 12, 15);   // as janelas de cima do escritório
-          ctx.fillStyle = "rgba(255,217,119,.28)";
-          for (const x of POSTES) { ctx.beginPath(); ctx.arc(x, CALCADA - 41, 10, 0, Math.PI * 2); ctx.fill(); }
+        else { // com a arte: as janelas acesas, a luz da porta do escritório e os lampiões dos postes, tudo em degraus de pixel
+          for (const c of CHALES) {
+            const v = vidro(c.arte), sp = arte.mapa[c.arte];
+            if (v) ctx.drawImage(v, Math.round(c.x + c.w / 2 - sp[2] / 2), Math.round(CALCADA + 3 - sp[3]));
+          }
+          poca(ctx, alvo.x + 9, CALCADA + 4, 16, 4, "255,217,119", 0.12);   // a luz da porta no chão da calçada
+          for (const x of POSTES) {
+            poca(ctx, x, CALCADA - 41, 8, 8, "255,217,119", 0.2);           // o halo do lampião
+            poca(ctx, x, CALCADA + 5, 14, 4, "255,217,119", 0.12);          // a poça no chão
+          }
         }
+        farol(ctx, car.x + 26 + (pronta ? 7 : 0), RUA + 7, 32, 0.4);
       }
       if (destaque) portaDestaque(t);
       // o bairro tem céu (o raio aparece nele); som só se a pessoa já ligou o som no escritório (mesma config)

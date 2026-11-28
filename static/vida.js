@@ -368,8 +368,8 @@ const Vida = (() => {
   // tarefa terminou: sai de trás da mesa (para aparecer), pula com confete (efeitos.js) e os colegas aplaudem
   function comemorar(m, b, agora) {
     falar(b, FRASES.estado.pronto, 4);
-    m.eventos.push({ nome: "pronto" });
     const k = b.lugar && b.lugar.tipo === "mesa" && !b.rota.length && b.lugar.mesa;
+    m.eventos.push(k ? { nome: "pronto", x: k.x, y: k.topo - 4 } : { nome: "pronto" });   // na mesa, o confete sai de cima dela (efeitos.js)
     if (k) irPara(m, b, { tipo: "vaga", vaga: { sala: k.sala, x: k.saida, y: k.pe + 2, tipo: "festa", mesa: k, olha: "baixo", chave: k.topo + 18, temp: true } });
     else festejar(m, b, agora);
     for (const o of m.lista) if (o !== b && !o.rota.length && o.lugar && o.lugar.tipo !== "fora" && Math.hypot(o.x - b.x, o.y - b.y) < 130 && Math.random() < 0.7)

@@ -22,7 +22,7 @@ body.construir { overflow: hidden; }
 .ed-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
 
 /* ---------------- palco: canvas + camada de peças focáveis (mesma câmera) */
-.palco-ed { position: relative; min-width: 0; min-height: 0; background: #0b0d11; }
+.palco-ed { position: relative; min-width: 0; min-height: 0; background: #0b0d11; align-self: start; aspect-ratio: var(--ar, auto); max-height: 100%; }   /* a proporção do prédio (construir.js): sem tarja em volta do mapa */
 .palco-area { position: absolute; inset: 0; overflow: clip; cursor: default; touch-action: none; }
 .palco-area.pondo { cursor: crosshair; }
 .palco-area.arrastando, .palco-area.arrastando .peca { cursor: grabbing; }
@@ -114,7 +114,10 @@ body.construir { overflow: hidden; }
   .ed-topo { flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px; }
   .ed-acoes { width: 100%; }
   .ed-acoes .ed-ic, .ed-acoes .botao, .zoom .ed-ic { min-height: 44px; min-width: 44px; }
-  .ed-corpo { grid-template-columns: minmax(0, 1fr); grid-template-rows: clamp(245px, 38dvh, 420px) auto; }
+  .ed-corpo { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+  .palco-ed { aspect-ratio: auto; height: calc(100vw * var(--prop, .42) + 56px); max-height: none; }   /* o mapa inteiro na largura e o zoom numa faixa embaixo dele */
+  .palco-area { bottom: 56px; }
+  .zoom { bottom: 4px; }
   .ed-painel { overflow: visible; border-left: 0; border-top: 1px solid var(--borda); }
   .ed-status { position: static; }
   .dica-teclado { display: none; }

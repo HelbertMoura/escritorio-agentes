@@ -123,14 +123,6 @@ const Mundo = (() => {
     if (voltar) voltar.setAttribute("aria-label", rotuloVoltar(nome, c));
     if (mundoEl) mundoEl.classList.toggle("no-bairro", nome === "bairro");
   }
-  // no computador a ajuda longa fica aberta como sempre; no celular ela começa recolhida em "Como explorar".
-  // Só age no primeiro cálculo e ao cruzar o breakpoint: um resize de altura não reencolhe o que a pessoa abriu.
-  let ajudaModo = null;
-  function sincronizarAjuda() {
-    if (!ajuda) return;
-    const estreita = window.innerWidth <= 760;
-    if (ajudaModo === null || ajudaModo !== estreita) { ajuda.open = !estreita; ajudaModo = estreita; }
-  }
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], FUNDO = "#0b0d12";
 
   // o convite, se veio no link, sai da barra já e segue só pela porta do chalé
@@ -375,7 +367,7 @@ const Mundo = (() => {
         w: Math.round((b.width + 2 * f) * dpr), h: Math.round((b.height + 2 * f) * dpr) }));
     return cam;
   }
-  function cortina(k) {   // transição em pontilhado (Bayer 4x4) de blocos inteiros: fecha e abre sem borrão
+  function cortina(k) {   // transição em pontilhado (Bayer 4x4) de blocos inteiros, em 6 degraus: fecha e abre sem borrão
     if (k <= 0) return;
     const b = Math.max(4, Math.round(8 * dpr)), limite = k * 16;
     ctx.fillStyle = FUNDO; ctx.beginPath();
@@ -391,7 +383,7 @@ const Mundo = (() => {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = FUNDO; ctx.fillRect(0, 0, W, H);
     if (nivel) {
-      if (trans && (trans.k += dt / 0.24) >= 1) {
+      if (trans && (trans.k += Math.min(dt, 0.05) / 0.3) >= 1) {   // cada metade da cortina: 6 quadros de 50 ms (depois de um travão da carga, nenhum degrau é pulado)
         if (trans.fase === 0) { const { a, opcoes } = trans; trans = null; trocar(a, opcoes); trans = { fase: 1, k: 0 }; } else trans = null;
       }
       const cam = nivel.camera;
@@ -405,7 +397,7 @@ const Mundo = (() => {
       // nenhuma, para não criar o áudio sem nada tocando
       if (nome === "cidade" || nome === "bairro") restoChuva = 360;
       else if (restoChuva > 0) { restoChuva--; if (window.Som && Som.ligado) Som.chuva(0); }
-      if (trans) cortina(trans.fase === 0 ? trans.k : 1 - trans.k);
+      if (trans) { const k = Math.ceil(Math.min(1, trans.k) * 6) / 6; cortina(trans.fase === 0 ? k : 1 - k); }   // em degraus, não contínua
       posicionar();
       if (acao && !trans) executar(acao);
     }
@@ -514,8 +506,6 @@ const Mundo = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { anterior = performance.now(); pedir(); } });
   window.addEventListener("hashchange", () => { if (nivel) { const a = ler(location.hash); ir(a.ir, a, { substituir: true }); } });
   if (window.ResizeObserver) new ResizeObserver(medir).observe(canvas); else window.addEventListener("resize", medir);
-  window.addEventListener("resize", sincronizarAjuda);
-  sincronizarAjuda();
   medir();
   pedir();
 

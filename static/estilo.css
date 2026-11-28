@@ -402,7 +402,7 @@ body.travado { overflow: hidden; }
 
 /* ficha do agente: fica aberta, com ações (busca, lista e toque no mapa) */
 .ficha { position: absolute; left: 12px; bottom: 12px; z-index: 7; width: min(340px, calc(100% - 24px)); padding: 14px 14px 20px; border-radius: 0; background: var(--cartao);
-  border: 1px solid var(--borda-forte); box-shadow: 6px 6px 0 rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: 10px; animation: subir var(--medio); outline: none;
+  border: 1px solid var(--borda-forte); box-shadow: 6px 6px 0 rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: 10px; animation: subir-pixel 160ms steps(4, end); outline: none;
   max-height: calc(100% - 24px); overflow-y: auto; overscroll-behavior: contain; }   /* com as amizades, a ficha não passa do topo do mapa */
 /* fundo opaco: o mapa não vaza por trás do cartão (o relógio e as placas apareciam por cima do título) */
 .ficha::after { content: ""; display: block; height: 24px; margin: -24px -14px -20px; flex: none; pointer-events: none; }   /* respiro da base: o último botão não encosta na borda */
@@ -973,6 +973,7 @@ body.lateral-recolhida .modo-resposta { top: calc(var(--faixa, 0px) + 60px); }
 /* ---------------- movimento */
 @keyframes surgir { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes subir { from { opacity: 0; transform: translateY(8px); } }
+@keyframes subir-pixel { from { opacity: 0; transform: translateY(16px); } }   /* o cartão do agente sobe em 4 degraus de 4 px, sem deslizar */
 @keyframes chegar { from { opacity: 0; transform: translateX(-10px); } }
 @keyframes pulsar { 50% { opacity: .35; } }
 @keyframes aparecer { from { opacity: 0; } }

@@ -562,7 +562,10 @@ function quadro(t) {
       && !document.body.classList.contains("tv") && !document.body.classList.contains("modo-foto")
       && !document.documentElement.classList.contains("apresentacao");
     Vida.passo(mundo, dt, mostrarChegada);
-    for (const e of mundo.eventos.splice(0)) Som.evento(e.nome || e, e);
+    for (const e of mundo.eventos.splice(0)) {
+      Som.evento(e.nome || e, e);
+      if (e.nome === "pronto" && e.x != null) Efeitos.confete(e.x, e.y);   // tarefa concluída: confete em cima da mesa
+    }
     Som.teclado(Vida.digitando(mundo), t);
     Som.ambiente(true);
     desenharCena(t);
@@ -598,7 +601,7 @@ function desenharCena(t) {
   Efeitos.festaChao(ctx, festa);
   const Z = window.Zeladoria && window.Sprites ? Zeladoria : null, npcs = Z ? Z.npcs() : [];   // a equipe do prédio (zeladoria.js)
   if (Z) Z.chao(ctx);   // migalhas e copos no chão, e a sujeira do banheiro
-  if (predio.banheiro) Mapa.desenharCabines(ctx, predio.banheiro);   // vago ou ocupado em cada cabine (vida.js)
+  if (predio.banheiro) Mapa.desenharCabines(ctx, predio.banheiro, ta);   // vago ou ocupado em cada cabine (vida.js) e a torneira pingando
   Efeitos.robo(ctx, dtQuadro, t, ceu);
   for (const a of predio.animados) if (a.parede) desenharAnimado(a, ta);
   for (const s of [...predio.salas, ...predio.baixo]) if (s.mural) desenharMural(s.mural);
@@ -630,6 +633,7 @@ function desenharCena(t) {
   desenharMarcasDeSala(ceu);   // antes do multiply da noite: a placa pertence à parede e recebe a luz da sala
   desenharLuzes(dt0(t), ceu);
   desenharLuzesDasSalas(ceu);
+  desenharAlertaDasSalas(menosMovimento.matches ? 0 : t);
   Clima.desenhar(ctx, predio, dtQuadro, t, Som.ligado ? Som : null);   // depois da noite: a chuva (só lá fora) não some no escuro
   Efeitos.luzesNoite(ctx, ceu);
   Efeitos.festaAr(ctx, festa, t, dtQuadro, ceu);
@@ -805,8 +809,22 @@ function desenharBoneco(b, t) {
   const { x, y } = Avatar.boneco(ctx, b, t, escala);   // sombra, pose e direção (avatar.js); x,y = canto do quadro 22x22
   Efeitos.chapeu(ctx, b, x, y, festa);
   if (est && est.classe === "aprovacao") maoLevantada(b, x, y, t);
-  if (selecionado === b.id || realce === b.id) { ctx.strokeStyle = Mapa.cor("destaque"); ctx.lineWidth = Math.max(2, escala); ctx.strokeRect((x + 3) * escala, (y + 6) * escala, 16 * escala, 16 * escala); }
   ctx.globalAlpha = 1;
+}
+// o anel de seleção em pixel: uma elipse vazada na cor do destaque, com contorno escuro, que pulsa em 2 quadros
+// (abre 1 px a cada 400 ms); com menos movimento, fica parada no quadro menor. Vai na camada das etiquetas (por cima
+// da mesa: sentado, o pé fica atrás do tampo); em volta do anel de quem espera você, um número maior
+function anelDeSelecao(b, t, fora) {
+  const abre = t && Math.floor(t / 400) % 2, rx = (fora ? 13 : 9) + abre, ry = (fora ? 5 : 3) + abre, cx = Math.round(b.x), cy = Math.round(b.y), S = escala;
+  const meia = dy => Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / ((ry + 0.5) * (ry + 0.5)))));   // meio pixel a mais: o topo não vira um ponto
+  const linha = (dy, cor) => {   // em cima e embaixo, a linha inteira; nos lados, o degrau até a linha de fora (sem buraco)
+    const m = meia(dy), d = Math.max(1, m - meia(Math.abs(dy) + 1));
+    ctx.fillStyle = cor;
+    if (Math.abs(dy) === ry) ctx.fillRect((cx - m) * S, (cy + dy) * S, (2 * m + 1) * S, S);
+    else { ctx.fillRect((cx - m) * S, (cy + dy) * S, d * S, S); ctx.fillRect((cx + m - d + 1) * S, (cy + dy) * S, d * S, S); }
+  };
+  ctx.save(); ctx.translate(0, S); for (let dy = -ry; dy <= ry; dy++) linha(dy, "#14121c"); ctx.restore();   // a sombra do anel, 1 px abaixo
+  for (let dy = -ry; dy <= ry; dy++) linha(dy, Mapa.cor("destaque"));
 }
 
 // terminalzinho da ponte local (sprites.js): andando, dá o passo; parado, a telinha mostra o estado (código subindo
@@ -869,11 +887,14 @@ function desenharLuzes(dt, ceu) {
   // com movimento reduzido e na hora simulada (?hora): o estado atual aparece já no primeiro quadro.
   const aberto = !Expediente.fora(ceu.h), banheiro = banheiroEmUso();
   const semFade = menosMovimento.matches || document.hidden || luzDeVolta || HORA_SIMULADA;
+  const agora = performance.now();
   for (const s of todas) {
-    const funcional = ocupadas.has(s) || (s.tipo === "banheiro" && banheiro);
+    // o banheiro tem sensor de presença: acende de estalo com alguém lá dentro e só apaga 4 s depois de vazio
+    const sensor = s.tipo === "banheiro" && (banheiro ? (s.sensorAte = agora + 4000) : agora < (s.sensorAte || 0));
+    const funcional = ocupadas.has(s) || sensor;
     const alvo = funcional ? 1 : s.tipo === "recepcao" ? (aberto ? 1 : PORTARIA_FECHADA) : 0;
     if (!s.luzPronta) { s.luz = alvo; s.luzPronta = true; }   // carga inicial e troca de andar: nada de arrastar do 1
-    else if (semFade) s.luz = alvo;
+    else if (semFade || sensor) s.luz = alvo;   // o sensor acende de estalo, sem fade
     else {
       s.luz += (alvo - s.luz) * Math.min(1, dt * 2.5);   // acende e apaga num fade curto, sem piscar
       if (Math.abs(alvo - s.luz) < 0.01) s.luz = alvo;   // chega no estado final e para de repetir o resto
@@ -932,6 +953,18 @@ function desenharLuzes(dt, ceu) {
       brilho(Mapa.lampadaX(o.mesa) + 2.5, o.mesa.topo + 1, 20, `rgba(255,200,120,${noite * 0.5})`);
     ctx.globalCompositeOperation = "source-over";
   }
+}
+
+// aprovação pendente: a sala de quem espera a sua aprovação pisca em âmbar (700 ms acesa, 700 ms apagada), em cima da luz
+// do dia ou da noite. Com menos movimento, fica acesa sem piscar
+function desenharAlertaDasSalas(t) {
+  if (t && Math.floor(t / 700) % 2) return;
+  const salas = new Set();
+  for (const b of mundo.bonecos.values())
+    if (b.trabalho && estadoDe(b.trabalho.status).classe === "aprovacao" && b.lugar && b.lugar.tipo === "mesa" && b.lugar.mesa.sala) salas.add(b.lugar.mesa.sala);
+  if (!salas.size) return;
+  ctx.fillStyle = `rgba(${Mapa.rgb(Mapa.cor("ambar"))},.1)`;
+  for (const s of salas) { ctx.fillRect(s.px, s.py, s.pw, s.ph); ctx.fillRect(s.px, s.py, s.pw, 2); }   // a sala tingida e um filete forte no alto
 }
 
 // número de 0 a 1 fixo para (dia, i): o mesmo em toda carga do dia, sem Math.random
@@ -1069,6 +1102,7 @@ function desenharEtiqueta(b, t, ocupadas) {
     if (sel || !bate(y)) pilula = { x, y, w, h };
   }
   ctx.globalAlpha = combina(b) ? 1 : 0.35;
+  if (sel || realce === b.id) anelDeSelecao(b, menosMovimento.matches ? 0 : t, espera);
   if (pilula) {
     const { x, y } = pilula;
     ocupadas.push(pilula); b.etq = pilula;
@@ -1178,71 +1212,18 @@ function desenharBalao(b, ocupadas) {
   ctx.fillText(b.fala, x + tam * 0.6, y + h / 2 + 1, w - tam * 1.2);
 }
 
-// Ícones 8x8 das placas: "#" = cor principal, "+" = brilho
-const ICONES = {
-  codigo:   ["........", ".#....#.", "#..+...#", "#..+...#", "#...+..#", "#...+..#", ".#....#.", "........"],
-  megafone: ["......#.", "....###.", "#.#####.", "########", "########", "#.#####.", "...#.##.", "...#..#."],
-  servidor: ["########", "#+.....#", "########", "#+.....#", "########", "#+.....#", "########", "..#..#.."],
-  coroa:    ["........", "#..#...#", "##.##.##", "########", "#+#+#+##", "########", ".######.", "........"],
-  sino:     "...##...|..####..|.######.|.######.|.######.|########|........|...##...".split("|"),
-  controle: ["........", ".######.", "#+#..#.#", "###.#.##", "#+#..#.#", "########", "##....##", "........"],
-  xicara:   ["..+.+...", "...+.+..", "######..", "#++++###", "#++++#.#", "#++++###", ".####...", "######.."],
-  pessoas:  [".##..##.", ".##..##.", "........", "###.####", "####.###", "####.###", "........", "........"],
-  grafico:  ["......#.", ".....##.", "....#.#.", "#..#..#.", "##.#..#.", "#.##..#.", "#..#..#.", "########"],
-  pincel:   [".....##.", "....###.", "...###..", "..###...", ".+##....", "#++.....", "##......", "#......."],
-  camera:   ["........", "..##....", "########", "#..++..#", "#.+..+.#", "#.+..+.#", "#..++..#", "########"],
-  radio:    ["......#.", ".....#..", "########", "#++..#.#", "#++.#+##", "#++..#.#", "########", ".#....#."],
-  estrela:  ["...#....", "...#....", "..###...", "#######.", ".#####..", "..#.#...", ".#...#..", "........"],
-  wc:       [".#.+.##.", "###+.##.", "###+.##.", "###+####", "###+####", "#.#+####", "#.#+.##.", "#.#+.##."],
-};
-const ICONE_DO_TIPO = { recepcao: "sino", gabinete: "coroa", ops: "servidor", reuniao: "pessoas", lounge: "controle", cozinha: "xicara", banheiro: "wc" };
-const CORES_TIME = ["#3b82f6", "#e8587a", "#22c55e", "#f59e0b", "#8b5cf6", "#14b8a6", "#f97316"];
-
-function corDaSala(s) {
-  if (s.cor) return s.cor;
-  const fixas = { recepcao: Mapa.cor("destaque"), reuniao: "#0ea5e9", lounge: "#a855f7", cozinha: "#f97316", banheiro: "#2f5fb3", gabinete: "#eab308", ops: "#10b981" };
-  if (fixas[s.tipo]) return fixas[s.tipo];
-  let h = 0; for (const ch of s.nome) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return CORES_TIME[h % CORES_TIME.length];
-}
-
-function iconeDaSala(s) {
-  if (s.icone && ICONES[s.icone]) return s.icone;
-  if (ICONE_DO_TIPO[s.tipo]) return ICONE_DO_TIPO[s.tipo];
-  const n = s.nome.toLowerCase();
-  if (/dev|eng|tec|código|codigo/.test(n)) return "codigo";
-  if (/market|social|comun/.test(n)) return "megafone";
-  if (/dado|anal|bi|estrat/.test(n)) return "grafico";
-  if (/design|arte|cria/.test(n)) return "pincel";
-  return "estrela";
-}
-
-function clarear(hex, k) {
-  const n = parseInt(hex.slice(1), 16), f = c => Math.max(0, Math.min(255, Math.round(c + (k > 0 ? (255 - c) * k : c * k))));
-  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
-}
+// Ícones 8x8 das placas, cor e ícone da sala e a placa em pixel: moram no mapa.js (o Modo construção usa a mesma placa)
+const { ICONES, corDaSala, iconeDaSala, clarear } = Mapa;
 
 // Placa da sala em pixel art presa na parede, junto da porta (moldura, parafusos, ícone, nome) + quem está na mesa.
 // Tamanho fixo no mundo: cresce e diminui com o zoom como o resto do prédio; o mapa.js já reservou o espaço.
 function desenharPlaca(s) {
   const p = s.placa, c = ctx; if (!p) return;
   const px = (x, y, w, h, cor) => { c.fillStyle = cor; c.fillRect(x, y, w, h); };
-  const cor = corDaSala(s), txt = Mapa.nomePlaca(s.nome).toUpperCase(), h = Mapa.PLACA_H, contador = s.mesas && s.mesas.length && !s.projeto;
+  const h = Mapa.PLACA_H, contador = s.mesas && s.mesas.length && !s.projeto;
   const w = Math.max(30, Math.min(p.w, p.max - (contador ? p.total - p.w : 0))), x = p.x, y = p.y;
   s.placaRet = { x, y, w, h };
-  c.font = Mapa.PLACA_FONTE; c.textBaseline = "middle"; c.textAlign = "left";
-  px(x - 1, y - 1, w + 2, h + 2, "#1b1a26");                 // moldura
-  px(x, y, w, h, clarear(cor, -0.45));
-  px(x + 1, y + 1, w - 2, h - 3, cor);                        // face
-  px(x + 1, y + 1, w - 2, 1, clarear(cor, 0.35));             // brilho
-  px(x + 1, y + h - 2, w - 2, 1, clarear(cor, -0.3));         // sombra
-  px(x + 2, y + 3, 1, 1, "#e5e7eb"); px(x + w - 3, y + 3, 1, 1, "#e5e7eb"); // parafusos
-  px(x + 2, y + h - 4, 1, 1, "#9ca3af"); px(x + w - 3, y + h - 4, 1, 1, "#9ca3af");
-  px(x + 4, y + 2, 10, 10, clarear(cor, -0.55));             // fundo do ícone
-  ICONES[iconeDaSala(s)].forEach((linha, iy) => [...linha].forEach((ch, ix) => { if (ch !== ".") px(x + 5 + ix, y + 3 + iy, 1, 1, ch === "+" ? clarear(cor, 0.6) : "#ffffff"); }));
-  const tinta = textoSobre(cor);   // placa clara (ex.: a recepção na cor da marca "Gelo") pede letra escura
-  c.fillStyle = tinta === "#ffffff" ? "rgba(0,0,0,.35)" : "rgba(255,255,255,.3)"; c.fillText(txt, x + 17.5, y + h / 2 + 1.5, w - 23);
-  c.fillStyle = tinta; c.fillText(txt, x + 17, y + h / 2 + 1, w - 23);
+  Mapa.pintarPlaca(c, s, x, y, w);
   if (contador && cam.k / dpr >= 1) {                         // quem está na mesa, colado na placa (só quando dá para ler)
     const na = [...mundo.bonecos.values()].filter(b => b.lugar && b.lugar.tipo === "mesa" && b.lugar.mesa.sala === s && b.trabalho).length;
     const etq = `${na}/${s.mesas.filter(m => m.handle).length}`, lw = Math.ceil(c.measureText(etq).width) + 6;
@@ -1803,6 +1784,7 @@ function focarAgente(b, { seguir: seg = false, foco = false } = {}) {
   selecionado = b.id;
   seguir = seg ? b.id : null;
   moverCamera({ x: b.x, y: b.y - 10, k: Math.max(cam.k, 3.2 * dpr) });
+  Som.evento("selecionar");   // um bipe curto de 2 notas, só com o som ligado
   abrirFicha(b, foco);
   if (innerWidth <= 760 && !$("palco-cartao").classList.contains("cheio")) $("palco-cartao").scrollIntoView({ block: "start", behavior: menosMovimento.matches ? "auto" : "smooth" });
   desenharPainel();
