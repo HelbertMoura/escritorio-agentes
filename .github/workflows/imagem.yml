@@ -11,7 +11,33 @@ permissions:
   contents: read
 
 jobs:
+  porteiro:
+    # Em push na main, só segue se o commit veio de um PR mesclado: push direto (por exemplo de um
+    # agente) não roda nada na dm-maestri, nem build, nem imagem, nem deploy. Roda no runner isolado.
+    runs-on: [self-hosted, linux, pr-isolado]
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Push na main só com PR mesclado
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            n=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/commits/$SHA/pulls" \
+              | jq '[.[] | select(.merged_at != null and .base.ref == "main")] | length')
+            [ "${n:-0}" -gt 0 ] && { echo "veio de PR mesclado"; exit 0; }
+            sleep 10
+          done
+          echo "::error::push direto na main, sem PR mesclado: nada roda na dm-maestri"
+          exit 1
+
   testes:
+    needs: porteiro
     runs-on: ${{ github.event_name == 'pull_request' && fromJSON('["self-hosted","linux","pr-isolado"]') || fromJSON('["self-hosted","linux","dm-maestri"]') }}
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +71,7 @@ jobs:
 
   imagem:
     if: github.event_name == 'push'
-    needs: testes
+    needs: [porteiro, testes]
     runs-on: ${{ github.event_name == 'pull_request' && fromJSON('["self-hosted","linux","pr-isolado"]') || fromJSON('["self-hosted","linux","dm-maestri"]') }}
     permissions:
       contents: read
