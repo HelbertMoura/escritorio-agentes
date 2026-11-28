@@ -162,6 +162,16 @@ const Mundo = (() => {
   const hojeE = (f = festa) => (f ? ` Hoje é ${f.nome}.` : "");
   const niveis = { bairro: nivelBairro() }, toques = new Map();
 
+  // a região da cidade (regiao.js) pela posição dela no mapa do Brasil (a caixa do mundo.json diz os graus de cada px);
+  // o "litoral" vem das cidades médias, e nas capitais sai da costa (o mesmo do mundo.json). Fora do Brasil: null
+  let brasil = null;
+  function regiaoDa(c) {
+    const b = brasil;
+    if (!c || c.fora || !window.Regiao || !b || !Array.isArray(b.caixa) || !(b.w > 0) || !(b.h > 0)) return null;
+    const [x0, y0, x1, y1] = b.caixa;
+    return Regiao.de(y1 - c.y * (y1 - y0) / b.h, x0 + c.x * (x1 - x0) / b.w, c.media ? c.litoral : undefined);
+  }
+
   // o bairro de hoje, desenhado 1:1 num quadro de 320x180 e ampliado pela câmera sempre em escala inteira; o céu
   // que sobra em cima da tela é a cor do topo da cena, esticada
   function nivelBairro() {
@@ -169,6 +179,7 @@ const Mundo = (() => {
     const camera = Camera([0, 0, MundoBairro.W, MundoBairro.H], { inteira: "ceu" });
     const quadro = document.createElement("canvas"); quadro.width = MundoBairro.W; quadro.height = MundoBairro.H;
     const qctx = quadro.getContext("2d");
+    let regiaoDe;   // a casa da última região calculada
     const porta = { id: "porta", x: p.x + p.w / 2, y: p.y + p.h / 2, alto: 0, titulo: "Recepção",
       texto: convite ? "Entrar com convite" : "Entrar na recepção", rotulo: "Porta do chalé com a placa: entrar na recepção" };
     return {
@@ -176,6 +187,8 @@ const Mundo = (() => {
       // entra com o recorte na porta da firma e o chão encostado embaixo
       entrar() { climaDaCidade(); camera.x = porta.x; camera.y = MundoBairro.H; camera.limitar(); }, sair() {},
       quadro(c, dt, t) {
+        const casa = mapa && mapa.casa ? mapa.porId.get(mapa.casa) : null;   // o chalé e a planta da região da casa (regiao.js)
+        if (casa !== regiaoDe) { regiaoDe = casa; cena.definirRegiao(regiaoDa(casa)); }
         qctx.imageSmoothingEnabled = false; cena.quadro(qctx, dt, t); c.drawImage(quadro, 0, 0);
         c.fillStyle = cena.corDoTopo(); c.fillRect(-MundoBairro.W, -4 * MundoBairro.H, 3 * MundoBairro.W, 4 * MundoBairro.H);   // o céu esticado
       },
@@ -527,6 +540,7 @@ const Mundo = (() => {
   fetch("/mundo/mundo.json", { credentials: "omit", cache: "no-cache" })
     .then(r => r.ok ? r.json() : Promise.reject(new Error("mundo.json " + r.status)))
     .then(dados => {
+      brasil = dados && dados.niveis && dados.niveis.brasil || null;
       mapa = MundoMapa.criar({ dados, Camera, reduzido, festa: () => festa });
       Object.assign(niveis, mapa.niveis, {
         cidade: MundoCidade.criar({ dados, Camera, reduzido, mapa, clima: climaDaCidade, festa: festaDaCidade,

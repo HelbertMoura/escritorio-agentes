@@ -58,4 +58,14 @@ for (const [pagina, antes] of [["static/index.html", "mapa.js"], ["static/constr
 }
 const servidor = fs.readFileSync("escritorio.py", "utf8");
 assert.match(servidor, /"regiao\.js": "text\/javascript; charset=utf-8"/);
+// ---------- mundo_bairro.js: a região aceita só as três conhecidas; o mundo.js a passa pela casa
+const mb = { console }; mb.window = mb;
+vm.runInNewContext(fs.readFileSync("static/mundo_bairro.js", "utf8"), mb);
+const cena = mb.MundoBairro.cena(() => {});
+assert.equal(cena.regiao(), null, "começa sem região");
+for (const r of ["litoral", "sertao", "serra"]) { cena.definirRegiao(r); assert.equal(cena.regiao(), r); }
+for (const r of ["norte", "", null, "__proto__", "constructor"]) { cena.definirRegiao(r); assert.equal(cena.regiao(), null, `região ${r}`); }
+const mundoJs = fs.readFileSync("static/mundo.js", "utf8");
+assert.match(mundoJs, /cena\.definirRegiao\(regiaoDa\(casa\)\)/, "o bairro recebe a região da casa");
+assert.match(fs.readFileSync("static/mundo_bairro.js", "utf8"), /bairro\.png\?v=2"/, "a folha nova fura o cache");
 console.log("test_regiao: ok");

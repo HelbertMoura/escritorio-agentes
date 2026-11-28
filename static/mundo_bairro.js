@@ -15,13 +15,16 @@ const MundoBairro = (() => {
     { x: 226, w: 72, h: 38, parede: "#8fae7a", telhado: "#5a3a6a", vizinho: true, arte: "vizinho_casa" },
   ];
   const ARVORES = [10, 110, 212, 308], POSTES = [104, 216], BANCO = 268;
+  // Capricho F5: com a região da cidade do escritório (regiao.js), o chalé ganha a versão dela e a árvore à direita
+  // dele vira a planta da região. Sem região (ou sem a peça na folha), a arte de sempre.
+  const PLANTA = { litoral: "coqueiro", sertao: "mandacaru", serra: "araucaria" }, ARVORE_DA_REGIAO = 2;
   // a porta de vidro da arte fica à esquerda do meio do prédio (x 16 a 34 do desenho de 72 px), com 24 px de altura
   function porta(c) { return c.vizinho ? { x: c.x + c.w / 2 - 8, y: CALCADA - 20, w: 16, h: 20 } : { x: c.x + 16, y: CALCADA - 24, w: 18, h: 24 }; }
   const arte = { img: null, mapa: null };
   if (typeof Image !== "undefined" && typeof fetch === "function") {
     fetch("/mundo/bairro.json", { credentials: "omit" }).then(r => (r.ok ? r.json() : null)).then(m => {
       if (!m) return;
-      const img = new Image(); img.onload = () => { arte.img = img; arte.mapa = m; }; img.src = "/mundo/bairro.png?v=1";
+      const img = new Image(); img.onload = () => { arte.img = img; arte.mapa = m; }; img.src = "/mundo/bairro.png?v=2";
     }).catch(() => {});
   }
   // desenha a peça com a base em "base" e centrada em cx (espelho: virada para a esquerda)
@@ -43,6 +46,10 @@ const MundoBairro = (() => {
       cao: { x: 200, pulo: 0 }, aviao: { x: -40, espera: 2 }, passaros: [], nuvens: [{ x: 40, y: 24 }, { x: 190, y: 14 }, { x: 280, y: 34 }],
     };
     const principal = CHALES.find(c => !c.vizinho), alvo = porta(principal);
+    let regiao = null;
+    const temPeca = n => !!(arte.mapa && arte.mapa[n]);
+    const arteChale = c => (!c.vizinho && regiao && temPeca(`${c.arte}_${regiao}`) ? `${c.arte}_${regiao}` : c.arte);
+    const arteArvore = i => (i === ARVORE_DA_REGIAO && regiao && temPeca(PLANTA[regiao]) ? PLANTA[regiao] : i % 2 ? "arvore2" : "arvore1");
 
     function janela(x, y, acesa) {
       ctx.fillStyle = acesa ? "#ffd977" : "#9fc4e0"; ctx.fillRect(x, y, 8, 7);
@@ -112,10 +119,10 @@ const MundoBairro = (() => {
       ctx.fillStyle = neve ? "#e9eef5" : "#5c9a4a"; ctx.fillRect(0, 96, W, CALCADA - 96);           // colina e grama
       ctx.fillStyle = neve ? "#d8e0ea" : "#4b8a3e"; ctx.beginPath(); ctx.ellipse(250, 100, 120, 18, 0, Math.PI, 0); ctx.fill();
       const pronta = !!arte.img;
-      ARVORES.forEach((x, i) => { if (!pronta || !peca(ctx, i % 2 ? "arvore2" : "arvore1", x, CALCADA + 1)) arvore(x, neve); });
+      ARVORES.forEach((x, i) => { if (!pronta || !peca(ctx, arteArvore(i), x, CALCADA + 1)) arvore(x, neve); });
       ctx.fillStyle = "#b9b4a6"; ctx.fillRect(0, CALCADA, W, RUA - CALCADA);                     // calçada
       ctx.fillStyle = "#a59f90"; for (let x = 0; x < W; x += 10) ctx.fillRect(x, CALCADA, 1, RUA - CALCADA);
-      for (const c of CHALES) if (!pronta || !peca(ctx, c.arte, c.x + c.w / 2, CALCADA + 3)) chale(c, noite, neve);
+      for (const c of CHALES) if (!pronta || !peca(ctx, arteChale(c), c.x + c.w / 2, CALCADA + 3)) chale(c, noite, neve);
       if (pronta) { for (const x of POSTES) peca(ctx, "poste", x, CALCADA + 9); peca(ctx, "banco", BANCO, CALCADA + 8); }
       ctx.fillStyle = "#3a3a42"; ctx.fillRect(0, RUA, W, H - RUA);                               // rua
       ctx.fillStyle = "#e9e3c9"; for (let x = 4; x < W; x += 24) ctx.fillRect(x, RUA + 14, 12, 2);
@@ -173,7 +180,9 @@ const MundoBairro = (() => {
       if (!reduzido && ["garoa", "chuva", "tempestade"].includes(Clima.tipo())) c = sobre(c, [30, 40, 70], 0.1);   // depois, o chão molhado do Clima.desenhar pinta o quadro todo
       return `rgb(${c.map(Math.round).join(",")})`;
     }
-    return { quadro, clique, sobre: (x, y) => dentro(alvo, x, y), porta: alvo, corDoTopo };
+    // a região da cidade do escritório: "litoral" | "sertao" | "serra" | null (o mundo.js passa quando a casa chega)
+    function definirRegiao(r) { regiao = Object.prototype.hasOwnProperty.call(PLANTA, r) ? r : null; }
+    return { quadro, clique, sobre: (x, y) => dentro(alvo, x, y), porta: alvo, corDoTopo, definirRegiao, regiao: () => regiao };
   }
 
   function criar(canvas, destino) {
