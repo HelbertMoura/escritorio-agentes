@@ -117,14 +117,6 @@ const Mundo = (() => {
     if (voltar) voltar.setAttribute("aria-label", rotuloVoltar(nome, c));
     if (mundoEl) mundoEl.classList.toggle("no-bairro", nome === "bairro");
   }
-  // no computador a ajuda longa fica aberta como sempre; no celular ela começa recolhida em "Como explorar".
-  // Só age no primeiro cálculo e ao cruzar o breakpoint: um resize de altura não reencolhe o que a pessoa abriu.
-  let ajudaModo = null;
-  function sincronizarAjuda() {
-    if (!ajuda) return;
-    const estreita = window.innerWidth <= 760;
-    if (ajudaModo === null || ajudaModo !== estreita) { ajuda.open = !estreita; ajudaModo = estreita; }
-  }
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], FUNDO = "#0b0d12";
 
   // o convite, se veio no link, sai da barra já e segue só pela porta do chalé
@@ -508,8 +500,6 @@ const Mundo = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { anterior = performance.now(); pedir(); } });
   window.addEventListener("hashchange", () => { if (nivel) { const a = ler(location.hash); ir(a.ir, a, { substituir: true }); } });
   if (window.ResizeObserver) new ResizeObserver(medir).observe(canvas); else window.addEventListener("resize", medir);
-  window.addEventListener("resize", sincronizarAjuda);
-  sincronizarAjuda();
   medir();
   pedir();
 

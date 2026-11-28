@@ -1212,71 +1212,18 @@ function desenharBalao(b, ocupadas) {
   ctx.fillText(b.fala, x + tam * 0.6, y + h / 2 + 1, w - tam * 1.2);
 }
 
-// Ícones 8x8 das placas: "#" = cor principal, "+" = brilho
-const ICONES = {
-  codigo:   ["........", ".#....#.", "#..+...#", "#..+...#", "#...+..#", "#...+..#", ".#....#.", "........"],
-  megafone: ["......#.", "....###.", "#.#####.", "########", "########", "#.#####.", "...#.##.", "...#..#."],
-  servidor: ["########", "#+.....#", "########", "#+.....#", "########", "#+.....#", "########", "..#..#.."],
-  coroa:    ["........", "#..#...#", "##.##.##", "########", "#+#+#+##", "########", ".######.", "........"],
-  sino:     "...##...|..####..|.######.|.######.|.######.|########|........|...##...".split("|"),
-  controle: ["........", ".######.", "#+#..#.#", "###.#.##", "#+#..#.#", "########", "##....##", "........"],
-  xicara:   ["..+.+...", "...+.+..", "######..", "#++++###", "#++++#.#", "#++++###", ".####...", "######.."],
-  pessoas:  [".##..##.", ".##..##.", "........", "###.####", "####.###", "####.###", "........", "........"],
-  grafico:  ["......#.", ".....##.", "....#.#.", "#..#..#.", "##.#..#.", "#.##..#.", "#..#..#.", "########"],
-  pincel:   [".....##.", "....###.", "...###..", "..###...", ".+##....", "#++.....", "##......", "#......."],
-  camera:   ["........", "..##....", "########", "#..++..#", "#.+..+.#", "#.+..+.#", "#..++..#", "########"],
-  radio:    ["......#.", ".....#..", "########", "#++..#.#", "#++.#+##", "#++..#.#", "########", ".#....#."],
-  estrela:  ["...#....", "...#....", "..###...", "#######.", ".#####..", "..#.#...", ".#...#..", "........"],
-  wc:       [".#.+.##.", "###+.##.", "###+.##.", "###+####", "###+####", "#.#+####", "#.#+.##.", "#.#+.##."],
-};
-const ICONE_DO_TIPO = { recepcao: "sino", gabinete: "coroa", ops: "servidor", reuniao: "pessoas", lounge: "controle", cozinha: "xicara", banheiro: "wc" };
-const CORES_TIME = ["#3b82f6", "#e8587a", "#22c55e", "#f59e0b", "#8b5cf6", "#14b8a6", "#f97316"];
-
-function corDaSala(s) {
-  if (s.cor) return s.cor;
-  const fixas = { recepcao: Mapa.cor("destaque"), reuniao: "#0ea5e9", lounge: "#a855f7", cozinha: "#f97316", banheiro: "#2f5fb3", gabinete: "#eab308", ops: "#10b981" };
-  if (fixas[s.tipo]) return fixas[s.tipo];
-  let h = 0; for (const ch of s.nome) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return CORES_TIME[h % CORES_TIME.length];
-}
-
-function iconeDaSala(s) {
-  if (s.icone && ICONES[s.icone]) return s.icone;
-  if (ICONE_DO_TIPO[s.tipo]) return ICONE_DO_TIPO[s.tipo];
-  const n = s.nome.toLowerCase();
-  if (/dev|eng|tec|código|codigo/.test(n)) return "codigo";
-  if (/market|social|comun/.test(n)) return "megafone";
-  if (/dado|anal|bi|estrat/.test(n)) return "grafico";
-  if (/design|arte|cria/.test(n)) return "pincel";
-  return "estrela";
-}
-
-function clarear(hex, k) {
-  const n = parseInt(hex.slice(1), 16), f = c => Math.max(0, Math.min(255, Math.round(c + (k > 0 ? (255 - c) * k : c * k))));
-  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
-}
+// Ícones 8x8 das placas, cor e ícone da sala e a placa em pixel: moram no mapa.js (o Modo construção usa a mesma placa)
+const { ICONES, corDaSala, iconeDaSala, clarear } = Mapa;
 
 // Placa da sala em pixel art presa na parede, junto da porta (moldura, parafusos, ícone, nome) + quem está na mesa.
 // Tamanho fixo no mundo: cresce e diminui com o zoom como o resto do prédio; o mapa.js já reservou o espaço.
 function desenharPlaca(s) {
   const p = s.placa, c = ctx; if (!p) return;
   const px = (x, y, w, h, cor) => { c.fillStyle = cor; c.fillRect(x, y, w, h); };
-  const cor = corDaSala(s), txt = Mapa.nomePlaca(s.nome).toUpperCase(), h = Mapa.PLACA_H, contador = s.mesas && s.mesas.length && !s.projeto;
+  const h = Mapa.PLACA_H, contador = s.mesas && s.mesas.length && !s.projeto;
   const w = Math.max(30, Math.min(p.w, p.max - (contador ? p.total - p.w : 0))), x = p.x, y = p.y;
   s.placaRet = { x, y, w, h };
-  c.font = Mapa.PLACA_FONTE; c.textBaseline = "middle"; c.textAlign = "left";
-  px(x - 1, y - 1, w + 2, h + 2, "#1b1a26");                 // moldura
-  px(x, y, w, h, clarear(cor, -0.45));
-  px(x + 1, y + 1, w - 2, h - 3, cor);                        // face
-  px(x + 1, y + 1, w - 2, 1, clarear(cor, 0.35));             // brilho
-  px(x + 1, y + h - 2, w - 2, 1, clarear(cor, -0.3));         // sombra
-  px(x + 2, y + 3, 1, 1, "#e5e7eb"); px(x + w - 3, y + 3, 1, 1, "#e5e7eb"); // parafusos
-  px(x + 2, y + h - 4, 1, 1, "#9ca3af"); px(x + w - 3, y + h - 4, 1, 1, "#9ca3af");
-  px(x + 4, y + 2, 10, 10, clarear(cor, -0.55));             // fundo do ícone
-  ICONES[iconeDaSala(s)].forEach((linha, iy) => [...linha].forEach((ch, ix) => { if (ch !== ".") px(x + 5 + ix, y + 3 + iy, 1, 1, ch === "+" ? clarear(cor, 0.6) : "#ffffff"); }));
-  const tinta = textoSobre(cor);   // placa clara (ex.: a recepção na cor da marca "Gelo") pede letra escura
-  c.fillStyle = tinta === "#ffffff" ? "rgba(0,0,0,.35)" : "rgba(255,255,255,.3)"; c.fillText(txt, x + 17.5, y + h / 2 + 1.5, w - 23);
-  c.fillStyle = tinta; c.fillText(txt, x + 17, y + h / 2 + 1, w - 23);
+  Mapa.pintarPlaca(c, s, x, y, w);
   if (contador && cam.k / dpr >= 1) {                         // quem está na mesa, colado na placa (só quando dá para ler)
     const na = [...mundo.bonecos.values()].filter(b => b.lugar && b.lugar.tipo === "mesa" && b.lugar.mesa.sala === s && b.trabalho).length;
     const etq = `${na}/${s.mesas.filter(m => m.handle).length}`, lw = Math.ceil(c.measureText(etq).width) + 6;

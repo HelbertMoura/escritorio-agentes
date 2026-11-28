@@ -77,6 +77,78 @@ function mistura(a, b, k) {
 }
 const corDoTime = s => hex6(s.cor, CORES_CARPETE[semente(s.nome) % CORES_CARPETE.length]);
 
+// Ícones 8x8 das placas: "#" = cor principal, "+" = brilho (o app.js soma os ícones da interface)
+const ICONES = {
+  codigo:   ["........", ".#....#.", "#..+...#", "#..+...#", "#...+..#", "#...+..#", ".#....#.", "........"],
+  megafone: ["......#.", "....###.", "#.#####.", "########", "########", "#.#####.", "...#.##.", "...#..#."],
+  servidor: ["########", "#+.....#", "########", "#+.....#", "########", "#+.....#", "########", "..#..#.."],
+  coroa:    ["........", "#..#...#", "##.##.##", "########", "#+#+#+##", "########", ".######.", "........"],
+  sino:     "...##...|..####..|.######.|.######.|.######.|########|........|...##...".split("|"),
+  controle: ["........", ".######.", "#+#..#.#", "###.#.##", "#+#..#.#", "########", "##....##", "........"],
+  xicara:   ["..+.+...", "...+.+..", "######..", "#++++###", "#++++#.#", "#++++###", ".####...", "######.."],
+  pessoas:  [".##..##.", ".##..##.", "........", "###.####", "####.###", "####.###", "........", "........"],
+  grafico:  ["......#.", ".....##.", "....#.#.", "#..#..#.", "##.#..#.", "#.##..#.", "#..#..#.", "########"],
+  pincel:   [".....##.", "....###.", "...###..", "..###...", ".+##....", "#++.....", "##......", "#......."],
+  camera:   ["........", "..##....", "########", "#..++..#", "#.+..+.#", "#.+..+.#", "#..++..#", "########"],
+  radio:    ["......#.", ".....#..", "########", "#++..#.#", "#++.#+##", "#++..#.#", "########", ".#....#."],
+  estrela:  ["...#....", "...#....", "..###...", "#######.", ".#####..", "..#.#...", ".#...#..", "........"],
+  wc:       [".#.+.##.", "###+.##.", "###+.##.", "###+####", "###+####", "#.#+####", "#.#+.##.", "#.#+.##."],
+};
+const ICONE_DO_TIPO = { recepcao: "sino", gabinete: "coroa", ops: "servidor", reuniao: "pessoas", lounge: "controle", cozinha: "xicara", banheiro: "wc" };
+const CORES_TIME = ["#3b82f6", "#e8587a", "#22c55e", "#f59e0b", "#8b5cf6", "#14b8a6", "#f97316"];
+
+function corDaSala(s) {
+  if (s.cor) return s.cor;
+  const fixas = { recepcao: cor("destaque"), reuniao: "#0ea5e9", lounge: "#a855f7", cozinha: "#f97316", banheiro: "#2f5fb3", gabinete: "#eab308", ops: "#10b981" };
+  if (fixas[s.tipo]) return fixas[s.tipo];
+  let h = 0; for (const ch of s.nome) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return CORES_TIME[h % CORES_TIME.length];
+}
+
+function iconeDaSala(s) {
+  if (s.icone && ICONES[s.icone]) return s.icone;
+  if (ICONE_DO_TIPO[s.tipo]) return ICONE_DO_TIPO[s.tipo];
+  const n = s.nome.toLowerCase();
+  if (/dev|eng|tec|código|codigo/.test(n)) return "codigo";
+  if (/market|social|comun/.test(n)) return "megafone";
+  if (/dado|anal|bi|estrat/.test(n)) return "grafico";
+  if (/design|arte|cria/.test(n)) return "pincel";
+  return "estrela";
+}
+
+function clarear(hex, k) {
+  const n = parseInt(hex.slice(1), 16), f = c => Math.max(0, Math.min(255, Math.round(c + (k > 0 ? (255 - c) * k : c * k))));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
+
+// tinta do nome sobre a cor da placa: escura ou clara, a de mais contraste (WCAG), como o textoSobre do app.js
+function tintaSobre(hex) {
+  const lum = h => { const n = parseInt(h.slice(1), 16), c = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * c(n >> 16) + 0.7152 * c((n >> 8) & 255) + 0.0722 * c(n & 255); };
+  const k = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  return k(hex, "#1a1408") >= k(hex, "#ffffff") ? "#1a1408" : "#ffffff";
+}
+// A placa da sala em pixel (moldura, face, brilho, sombra, parafusos, ícone e nome), no tamanho do mundo: a mesma no
+// mapa (app.js, que cola o contador ao lado) e no Modo construção (construir.js)
+function pintarPlaca(c, s, x, y, w) {
+  const px = (x, y, w, h, k) => { c.fillStyle = k; c.fillRect(x, y, w, h); };
+  const corS = hex6(corDaSala(s), "#3b82f6"), txt = nomePlaca(s.nome).toUpperCase(), h = PLACA_H;
+  c.font = PLACA_FONTE; c.textBaseline = "middle"; c.textAlign = "left";
+  px(x - 1, y - 1, w + 2, h + 2, "#1b1a26");                 // moldura
+  px(x, y, w, h, clarear(corS, -0.45));
+  px(x + 1, y + 1, w - 2, h - 3, corS);                       // face
+  px(x + 1, y + 1, w - 2, 1, clarear(corS, 0.35));            // brilho
+  px(x + 1, y + h - 2, w - 2, 1, clarear(corS, -0.3));        // sombra
+  px(x + 2, y + 3, 1, 1, "#e5e7eb"); px(x + w - 3, y + 3, 1, 1, "#e5e7eb"); // parafusos
+  px(x + 2, y + h - 4, 1, 1, "#9ca3af"); px(x + w - 3, y + h - 4, 1, 1, "#9ca3af");
+  px(x + 4, y + 2, 10, 10, clarear(corS, -0.55));            // fundo do ícone
+  ICONES[iconeDaSala(s)].forEach((linha, iy) => [...linha].forEach((ch, ix) => { if (ch !== ".") px(x + 5 + ix, y + 3 + iy, 1, 1, ch === "+" ? clarear(corS, 0.6) : "#ffffff"); }));
+  const tinta = tintaSobre(corS);   // placa clara (ex.: a recepção na cor da marca "Gelo") pede letra escura
+  c.fillStyle = tinta === "#ffffff" ? "rgba(0,0,0,.35)" : "rgba(255,255,255,.3)"; c.fillText(txt, x + 17.5, y + h / 2 + 1.5, w - 23);
+  c.fillStyle = tinta; c.fillText(txt, x + 17, y + h / 2 + 1, w - 23);
+}
+
 // Função do time (pelo ícone ou pelo nome; sem pista, sorteada pelo nome): define a peça-assinatura da sala
 const FUNCOES = ["dev", "marketing", "vendas", "produto"];
 function funcaoDaSala(s) {
@@ -1625,6 +1697,6 @@ function desenharPlacaReuniao(c, s) {
   c.restore();
 }
 
-return { pintarQuadroPlacar, desenharCabines, iconeStatus, desenharStatus, placaReuniao, desenharPlacaReuniao, nomePlaca, montarPredio, desenharMesa, lampadaX, desenharCadeira, mistura, hex6, cor, rgb, funcaoDaSala, T, TELAS, PLACA_FONTE, PLACA_H, CATALOGO, FIXOS, SEM_ESPELHO, tamanho };
+return { pintarPlaca, ICONES, corDaSala, iconeDaSala, clarear, pintarQuadroPlacar, desenharCabines, iconeStatus, desenharStatus, placaReuniao, desenharPlacaReuniao, nomePlaca, montarPredio, desenharMesa, lampadaX, desenharCadeira, mistura, hex6, cor, rgb, funcaoDaSala, T, TELAS, PLACA_FONTE, PLACA_H, CATALOGO, FIXOS, SEM_ESPELHO, tamanho };
 })();
 window.Mapa = Mapa;

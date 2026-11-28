@@ -884,19 +884,15 @@ async function principal() {
   ze.rodar(110);
   assert.equal(ze.elementos["mundo-estado"].textContent, daCapital, "o tempo da etiqueta da cidade não troca o status do Brasil");
 
-  // vista curta e hora/clima junto da cena: reaproveitam o nível e a cidade atuais; no celular a ajuda longa começa recolhida
+  // vista curta e hora/clima junto da cena: reaproveitam o nível e a cidade atuais; a ajuda longa começa recolhida
   const vv = await abrir("#globo");
   await carregar(vv);
   assert.equal(vv.elementos["mundo-vista"].textContent, "Globo");
   assert.equal(vv.elementos["mundo-cena"].textContent, "12:00 · céu limpo");
-  assert.equal(vv.elementos["mundo-ajuda"].open, false, "no celular a ajuda vira o disclosure recolhido");
-  vv.elementos["mundo-ajuda"].open = true;   // a pessoa abriu: um resize de altura (barra do navegador) não pode reencolher
-  vv.redimensionar(640, 500);
-  assert.equal(vv.elementos["mundo-ajuda"].open, true, "resize de altura no mesmo breakpoint preserva a ajuda aberta");
-  vv.redimensionar(1024, 400);
-  assert.equal(vv.elementos["mundo-ajuda"].open, true, "no computador a ajuda fica aberta como antes");
-  vv.redimensionar(640, 400);
-  assert.equal(vv.elementos["mundo-ajuda"].open, false, "ao cruzar de volta para o celular, recolhe");
+  assert.match(fs.readFileSync("static/mundo.html", "utf8"), /<details id="mundo-ajuda" class="mundo-ajuda">/, "a ajuda longa começa recolhida em Como explorar");
+  vv.elementos["mundo-ajuda"].open = true;   // a pessoa abriu: nenhum resize reencolhe
+  vv.redimensionar(640, 500); vv.redimensionar(1024, 400);
+  assert.equal(vv.elementos["mundo-ajuda"].open, true, "resize preserva a ajuda que a pessoa abriu");
   const vc = await abrir("#cidade=recife");
   await carregar(vc);
   assert.equal(vc.elementos["mundo-vista"].textContent, "Recife · PE");
