@@ -66,6 +66,7 @@ O passo a passo, com o comando de cada sistema, está em [Ponte local](#ponte-lo
 
 - 🏢 **Prédio montado pelos seus times:** recepção com o seu logo, uma sala por time (cresce com o número de agentes), corredor, sala de reunião, sala comunal, cozinha e banheiro. Agente novo ganha mesa na sala "Novos". São no máximo 6 salas por fileira: os times a mais e as salas do Maestri descem para blocos mais abaixo, com as salas de projeto juntas sob a placa "Projetos".
 - 🖥️ **Terminais deste computador:** com a ponte local, cada terminal vira um terminalzinho no mapa. Ocupado, trabalha na sala do time (com o Maestri, cada workspace em uso ganha a sua sala sozinho); quando espera você, vai para a recepção com o "!" ou o "?"; livre, toma café e conversa no corredor com outro terminal livre. A cor diz o programa e o acessório diz o papel (coroa no Maestro, óculos e lupa no Auditor, capacete no Braçal). Terminais de outra máquina chegam pelo espelho, sem túnel (veja [Ponte local](#ponte-local-os-terminais-deste-computador)).
+- 🐦 **Tucaninhos:** quem usa o [Tucano](https://tucano.sh) vê os agentes dele no mapa como tucaninhos, na sala Ninho, com o "!" e o "?" de quem espera você. Somente leitura e desligado até você ligar com `ponte setup --tucano` (veja o [README da ponte](./ponte/README.md#7-tucano-os-agentes-de-um-tucano-no-mapa-opcional)).
 - ✅ **Responder pelo escritório:** os pedidos de permissão do Claude Code, do Codex e do OpenCode ganham **Permitir** e **Negar** no cartão do terminal, e as perguntas dos terminais do Maestri e do OpenCode ganham um campo **Responder**, também no celular (veja [Responder pelo escritório](#responder-pelo-escritório-permitir-ou-negar-de-qualquer-lugar)).
 - 📻 **Rádio da firma:** três estações compostas na hora pelo navegador, sem arquivo de áudio, e uma rádio da internet opcional (veja [Rádio da firma](#rádio-da-firma)).
 - 🧹 **Zeladoria:** o banheiro suja e é interditado, a faxineira limpa, o zelador conserta o que quebra e o porteiro cuida da entrada (veja [Zeladoria](#zeladoria)).
@@ -86,7 +87,7 @@ O passo a passo, com o comando de cada sistema, está em [Ponte local](#ponte-lo
 - 🙈 **Modo apresentação:** troca os nomes por "Agente 1" e "Pessoa 2" e esconde o que é sensível, para mostrar a tela a um cliente (veja [Modo apresentação](#modo-apresentação)).
 - 👀 **Visitantes:** quem mais da equipe está com o escritório aberto aparece no mapa com o próprio nome e boneco (veja [Visitantes](#visitantes)).
 - 🚪 **Visitas por convite:** um link de 1 hora traz alguém de fora para a sala de reunião, sem senha (veja [Visitas por convite](#visitas-por-convite)).
-- 🌎 **Mundo:** uma página pública que desce do globo ao Brasil, à cidade e à porta da recepção, com o tempo real de 28 cidades (veja [Mundo](#mundo)).
+- 🌎 **Mundo:** uma página pública que desce do globo ao Brasil, à cidade e à porta da recepção, com o tempo real de 28 cidades e as festas de cada uma, das nacionais às regionais (Parintins, Círio de Nazaré, São João...) e às de cada país de fora (veja [Mundo](#mundo)).
 - 📰 **Jornal da semana:** manchete, notas e os números de cada agente nesta semana e na passada (veja [Jornal](#jornal)).
 - 🎞️ **Time-lapse do dia:** o dia do escritório num vídeo de uns 30 s, gravado só no seu navegador (veja [Time-lapse](#time-lapse)).
 - 📸 **Modo foto:** esconde a interface e salva um PNG do escritório.
