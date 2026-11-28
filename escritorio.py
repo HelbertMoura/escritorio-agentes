@@ -2572,11 +2572,11 @@ def equipe_ligada(srv):
 class Baldes:
     """Balde de fichas por (tipo, chave): taxa por segundo e rajada. Só na memória."""
 
-    def __init__(self):
-        self.trava, self.baldes = threading.Lock(), {}
+    def __init__(self, relogio=time.monotonic):
+        self.trava, self.baldes, self.relogio = threading.Lock(), {}, relogio   # o relógio é trocável só nos testes
 
     def gastar(self, chave, taxa, rajada, agora=None):
-        agora = time.monotonic() if agora is None else agora
+        agora = self.relogio() if agora is None else agora
         with self.trava:
             fichas, antes = self.baldes.get(chave, (rajada, agora))
             fichas = min(rajada, fichas + (agora - antes) * taxa)
@@ -5732,6 +5732,8 @@ def main():
     motivo = motivo_da_migracao(DADOS)
     if motivo:
         sys.exit(motivo)
+    if varrer_temporarios(DADOS):   # com a trava presa: nenhum outro processo grava na pasta
+        log(evento="inicio", aviso="temporários de uma gravação interrompida apagados")
     srv = Servidor((BIND, PORTA), Pagina)  # 127.0.0.1: a Tailscale (serve) publica só na rede privada
     srv.trava_servico, srv.acesso, srv.registro_andares = trava, contas, registro
     codigo = 1
@@ -5823,21 +5825,41 @@ def codigo_de_saida(x):
     return 1
 
 
+ENCERRAR_PRAZO = 8   # segundos, somando todas as travas do encerrar()
+
+
+def varrer_temporarios(dados):
+    """Apaga os temporários do gravar() (.grava-*) que uma queda deixou na pasta de dados e nas subpastas. Só no boot,
+    com a trava do serviço presa: nenhuma gravação está em andamento. Devolve quantos apagou."""
+    apagados = 0
+    for pasta, _, nomes in os.walk(dados):
+        for nome in nomes:
+            if nome.startswith(".grava-"):
+                try:
+                    os.unlink(os.path.join(pasta, nome))
+                    apagados += 1
+                except FileNotFoundError:
+                    pass
+    return apagados
+
+
 def encerrar(srv, codigo):
     """Termina o processo sem a finalização do Python: uma thread daemon parada no meio de um print segura a trava do
-    stdout, e a finalização aborta ("_enter_buffered_busy"). Antes, espera (até 5 s cada) a gravação em andamento nas
-    contas, na linha do tempo e nos bancos das conversas, e não solta as travas: nenhuma outra começa. Os demais
-    arquivos de dados saem pelo gravar(), atômico e com fsync."""
+    stdout, e a finalização aborta ("_enter_buffered_busy"). Antes, espera a gravação em andamento nas contas, na linha
+    do tempo e nos bancos das conversas, com prazo total de ENCERRAR_PRAZO segundos (o systemd e o docker matam aos 10),
+    e não solta as travas: nenhuma outra começa. Os demais arquivos de dados saem pelo gravar(), atômico e com fsync."""
+    limite = time.monotonic() + ENCERRAR_PRAZO
+    resta = lambda: max(0.0, limite - time.monotonic())
     try:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)   # um segundo SIGTERM não interrompe a saída
-        srv.acesso.trava.acquire(timeout=5)
+        srv.acesso.trava.acquire(timeout=resta())
         for andar in (srv, *srv.andares.values()):
             linha = getattr(andar, "linha", None)
             if linha:
-                linha.trava.acquire(timeout=5)
-        srv.trava_equipes.acquire(timeout=5)
+                linha.trava.acquire(timeout=resta())
+        srv.trava_equipes.acquire(timeout=resta())
         for equipe in list(srv.equipes.values()):
-            if equipe.trava.acquire(timeout=5):
+            if equipe.trava.acquire(timeout=resta()):
                 equipe.con.close()   # o último fechamento leva o -wal para o banco
         sys.stdout.flush()
         sys.stderr.flush()

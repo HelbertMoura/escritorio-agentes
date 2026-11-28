@@ -1361,6 +1361,36 @@ e.main()
                                                              SystemExit("não subiu"))], [0, 0, 3, 0, 1])
         self.assertEqual(erro.getvalue(), "não subiu\n")
 
+    def test_boot_varre_os_temporarios_orfaos_do_gravar(self):
+        pasta = tempfile.mkdtemp(prefix="escritorio-saida-")
+        self.addCleanup(shutil.rmtree, pasta, ignore_errors=True)
+        andar = os.path.join(pasta, "andares", "a1")
+        os.makedirs(andar)
+        for caminho in (os.path.join(pasta, ".grava-abc"), os.path.join(andar, ".grava-def"),
+                        os.path.join(pasta, "usuarios.json"), os.path.join(andar, "planta.json")):
+            open(caminho, "w").close()
+        self.assertEqual(e.varrer_temporarios(pasta), 2)
+        self.assertEqual(sorted(os.listdir(pasta)), ["andares", "usuarios.json"])
+        self.assertEqual(os.listdir(andar), ["planta.json"])
+        self.assertEqual(e.varrer_temporarios(os.path.join(pasta, "nao-existe")), 0)
+
+    def test_encerrar_tem_prazo_total_e_nao_por_trava(self):
+        """Com todas as travas presas, o encerrar() espera o ENCERRAR_PRAZO no total, não o prazo vezes as travas."""
+        trava = lambda: (lambda t: (t.acquire(), t)[1])(threading.Lock())   # já presa: acquire() só volta no timeout
+        equipe = mock.Mock(trava=trava())
+        srv = mock.Mock(acesso=mock.Mock(trava=trava()), linha=mock.Mock(trava=trava()), trava_equipes=trava(),
+                        andares={"a": mock.Mock(linha=mock.Mock(trava=trava()))}, equipes={"a": equipe})
+        saidas = []
+        with mock.patch.object(e, "ENCERRAR_PRAZO", 0.4), mock.patch.object(e.signal, "signal"), \
+                mock.patch.object(e.os, "_exit", saidas.append):
+            inicio = time.monotonic()
+            e.encerrar(srv, 3)
+            gasto = time.monotonic() - inicio
+        self.assertEqual(saidas, [3])
+        self.assertLess(gasto, 1.5)   # cinco travas presas: 5 x 0,4 s seria 2 s
+        equipe.con.close.assert_not_called()   # trava da equipe não veio: o banco não é fechado no meio de uma escrita
+        self.assertEqual(e.ENCERRAR_PRAZO, 8)
+
     def test_gravar_faz_fsync_antes_de_trocar_o_arquivo(self):
         pasta = tempfile.mkdtemp(prefix="escritorio-saida-")
         self.addCleanup(shutil.rmtree, pasta, ignore_errors=True)
