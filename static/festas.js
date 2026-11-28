@@ -120,25 +120,83 @@ const Festas = (() => {
   // chave, janela(ano) -> [início, fim] em ms UTC (dias inteiros locais) ou null, e base: a chave do catálogo que, desligada
   // na instalação, leva a festa junto, ou null (sempre ligada). As de LOCAIS têm também as cidades (ids do mundo.json).
   // Cidade de fora com a lista vazia segue o calendário daqui; com festas próprias, só elas e as universais.
-  const LOCAIS = [];
-  const exterior = (fuso, neve = false) => ({ fuso, neve, festas: [] });
+  // janelas (ano -> [início, fim] em ms UTC, dias inteiros e inclusivos, ou null quando não há no ano)
+  const fixa = (de, ate) => ano => [utc(ano, +de.slice(0, 2), +de.slice(3)), utc(ano, +ate.slice(0, 2), +ate.slice(3))];
+  const daPascoa = (a, b) => ano => { const p = pascoa(ano).getTime(); return [p + a * DIA, p + b * DIA]; };
+  const porAno = tabela => ano => (Object.hasOwn(tabela, ano) ? fixa(...tabela[ano])(ano) : null);
+  const cirio = ano => { const d = nDomingo(ano, 10, 2); return [d - 2 * DIA, d]; };   // 2º domingo de outubro e os 2 dias antes
+  // a festa do catálogo, com a mesma chave e o mesmo tema (EXTRAS e chapéu seguem valendo), noutra janela
+  const doCatalogo = (k, janela) => ({ chave: k, ...FESTAS[k], base: k, janela });
+  const festa = (chave, nome, cores, enfeites, janela, base, chapeu = null, pecas) =>
+    ({ chave, nome, cores, enfeites, chapeu, falas: [], janela, base, ...(pecas ? { pecas } : {}) });
+  const LOCAIS = [
+    { cidades: ["salvador"], ...festa("iemanja", "Festa de Iemanjá", ["#f8fafc", "#7dd3fc", "#1e3a8a"], ["fitas", "flores"],
+      fixa("02-01", "02-02"), null, null, ["festa-balaio-iemanja"]) },
+    { cidades: ["caruaru", "campina-grande", "mossoro"], ...festa("saojoao", "São João", FESTAS.junina.cores, ["bandeirinhas", "fogueira"],
+      fixa("06-01", "06-30"), "junina", "palha", ["festa-barraca-junina"]) },
+    { cidades: ["sao-luis"], ...festa("bumba-meu-boi", "Bumba-meu-boi", ["#dc2626", "#facc15", "#16a34a", "#1d4ed8"],
+      ["bandeirinhas", "fitas", "fogueira"], fixa("06-23", "06-30"), "junina", "palha", ["festa-boi-bumba"]) },
+    { cidades: ["manaus"], ...festa("parintins", "Festival de Parintins", ["#dc2626", "#1d4ed8", "#f8fafc"], ["bandeirinhas", "fitas"],
+      ano => fimDeSemana(ano, 6), "junina", null, ["festa-boi-garantido", "festa-boi-caprichoso"]) },
+    { cidades: ["porto-alegre", "pelotas", "caxias-do-sul", "santa-maria"], ...festa("farroupilha", "Semana Farroupilha",
+      ["#15803d", "#dc2626", "#facc15"], ["bandeirinhas", "fogueira"], fixa("09-14", "09-20"), "independencia") },
+    { cidades: ["belem"], ...festa("cirio", "Círio de Nazaré", ["#f8fafc", "#1e40af", "#facc15"], ["fitas", "flores", "velas"],
+      cirio, null, null, ["festa-berlinda"]) },
+    // oficial: Prefeitura de Blumenau (notícia 134811, 25/10/2026) e o cartaz de 2027; sem regra recorrente, um ano por linha
+    { cidades: ["blumenau"], ...festa("oktoberfest", "Oktoberfest", ["#1d4ed8", "#f8fafc", "#facc15"], ["bandeirinhas", "pisca"],
+      porAno({ 2027: ["10-06", "10-24"] }), null, "festa", ["festa-barril"]) },
+    // prevista (festadauva.com.br); reconferir quando a Prefeitura de Caxias confirmar
+    { cidades: ["caxias-do-sul"], ...festa("festa-da-uva", "Festa Nacional da Uva", ["#7e22ce", "#16a34a", "#facc15"],
+      ["bandeirinhas", "flores"], porAno({ 2028: ["02-24", "03-12"] }), null, null, ["festa-uva"]) },
+  ];
+  const exterior = (fuso, neve = false, festas = []) => ({ fuso, neve, festas });
+  const PASCOA = () => doCatalogo("pascoa", daPascoa(-3, 1)), HALLOWEEN = () => doCatalogo("halloween", fixa("10-25", "11-01"));
+  const CARNAVAL = () => doCatalogo("carnaval", daPascoa(-51, -46));
+  const ARGENTINA = ["#60a5fa", "#f8fafc", "#facc15"];
   const EXTERIOR = {
-    lisboa: exterior("Europe/Lisbon"), luanda: exterior("Africa/Luanda"), maputo: exterior("Africa/Maputo"),
-    "buenos-aires": exterior("America/Argentina/Buenos_Aires"), montevideu: exterior("America/Montevideo"),
-    santiago: exterior("America/Santiago"), "cidade-do-mexico": exterior("America/Mexico_City"),
-    "nova-york": exterior("America/New_York", true), londres: exterior("Europe/London", true),
-    paris: exterior("Europe/Paris", true), madri: exterior("Europe/Madrid"), toquio: exterior("Asia/Tokyo"),
+    lisboa: exterior("Europe/Lisbon", false, [PASCOA(),
+      festa("santos-populares", "Santos Populares", ["#16a34a", "#facc15", "#e11d48", "#3b82f6"], ["bandeirinhas", "flores"], fixa("06-01", "06-30"), "junina")]),
+    luanda: exterior("Africa/Luanda", false, [CARNAVAL(), PASCOA(),
+      festa("independencia-ao", "Independência de Angola", ["#dc2626", "#111827", "#facc15"], ["bandeirinhas", "fogos"], fixa("11-10", "11-11"), "independencia")]),
+    maputo: exterior("Africa/Maputo", false, [PASCOA(),
+      festa("independencia-mz", "Independência de Moçambique", ["#16a34a", "#111827", "#facc15", "#dc2626"], ["bandeirinhas", "fogos"], fixa("06-24", "06-25"), "independencia")]),
+    "buenos-aires": exterior("America/Argentina/Buenos_Aires", false, [PASCOA(),
+      festa("25-de-mayo", "Revolução de Maio", ARGENTINA, ["bandeirinhas"], fixa("05-24", "05-25"), "independencia"),
+      festa("9-de-julio", "Independência da Argentina", ARGENTINA, ["bandeirinhas"], fixa("07-08", "07-09"), "independencia")]),
+    montevideu: exterior("America/Montevideo", false, [CARNAVAL(), PASCOA(),
+      festa("independencia-uy", "Independência do Uruguai", ["#1d4ed8", "#f8fafc", "#facc15"], ["bandeirinhas", "fogos"], fixa("08-24", "08-25"), "independencia")]),
+    santiago: exterior("America/Santiago", false, [PASCOA(),
+      festa("fiestas-patrias", "Fiestas Patrias", ["#1d4ed8", "#f8fafc", "#dc2626"], ["bandeirinhas", "fogos"], fixa("09-17", "09-19"), "independencia")]),
+    "cidade-do-mexico": exterior("America/Mexico_City", false, [PASCOA(),
+      festa("independencia-mx", "Independência do México", ["#15803d", "#f8fafc", "#dc2626"], ["bandeirinhas", "fogos"], fixa("09-15", "09-16"), "independencia"),
+      festa("muertos", "Día de Muertos", ["#f97316", "#a855f7", "#facc15", "#ec4899"], ["bandeirinhas", "velas", "flores"], fixa("10-31", "11-02"), null, null, ["festa-altar-muertos"])]),
+    "nova-york": exterior("America/New_York", true, [PASCOA(),
+      festa("independencia-eua", "Dia da Independência dos EUA", ["#b91c1c", "#f8fafc", "#1d4ed8"], ["bandeirinhas", "fogos", "pisca"], fixa("07-03", "07-04"), "independencia"),
+      HALLOWEEN()]),
+    londres: exterior("Europe/London", true, [PASCOA(), HALLOWEEN(),
+      festa("bonfire", "Noite das Fogueiras", ["#f97316", "#facc15", "#7c3aed"], ["fogueira", "fogos"], fixa("11-04", "11-05"), null)]),
+    paris: exterior("Europe/Paris", true, [PASCOA(),
+      festa("14-juillet", "14 de Julho", ["#1d4ed8", "#f8fafc", "#dc2626"], ["bandeirinhas", "fogos"], fixa("07-13", "07-14"), "independencia")]),
+    madri: exterior("Europe/Madrid", false, [
+      festa("reyes", "Dia de Reis", ["#facc15", "#7c3aed", "#dc2626"], ["pisca", "presentes"], fixa("01-05", "01-06"), null, "festa"),
+      PASCOA(),
+      festa("san-isidro", "Festa de San Isidro", ["#dc2626", "#f8fafc", "#16a34a"], ["bandeirinhas", "flores"], fixa("05-14", "05-15"), null)]),
+    toquio: exterior("Asia/Tokyo", false, [
+      // perto da normal de floração de Tóquio (fim de março); fixa e aproximada, sem tabela anual
+      festa("hanami", "Hanami", ["#f9a8d4", "#fce7f3", "#a7f3d0"], ["lanternas", "flores"], fixa("03-25", "04-07"), null, null, ["festa-sakura"]),
+      festa("tanabata", "Tanabata", ["#38bdf8", "#facc15", "#f472b6", "#a3e635"], ["bandeirinhas", "lanternas"], fixa("07-06", "07-07"), null)]),
   };
   const UNIVERSAIS = new Set(["natal", "anonovo", "programador"]);
-  // o n-ésimo domingo do mês e o último fim de semana (sexta a domingo) dele, em ms UTC
+  // o n-ésimo domingo do mês e o último fim de semana dele, em ms UTC
   const diaDaSemana = ms => new Date(ms).getUTCDay();
   function nDomingo(ano, mes, n) {
     const primeiro = utc(ano, mes, 1);
     return primeiro + ((7 - diaDaSemana(primeiro)) % 7 + 7 * (n - 1)) * DIA;
   }
+  // a última sexta-feira do mês e o sábado e domingo seguintes (Parintins)
   function fimDeSemana(ano, mes) {
-    const ultimo = utc(ano, mes + 1, 0), domingo = ultimo - diaDaSemana(ultimo) * DIA;
-    return [domingo - 2 * DIA, domingo];
+    const ultimo = utc(ano, mes + 1, 0), sexta = ultimo - ((diaDaSemana(ultimo) + 2) % 7) * DIA;
+    return [sexta, sexta + 2 * DIA];
   }
   // a festa da cidade { id, uf } no instante `agora`, pela data local: regional > calendário nacional > universal
   function naCidade({ id, uf }, agora = new Date()) {

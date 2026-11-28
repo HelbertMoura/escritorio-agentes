@@ -642,7 +642,8 @@ OPCIONAIS = ["festa-arvore-natal", "festa-fogueira", "festa-barraca-junina", "fe
              "festa-carro-alegorico", "festa-palco-anonovo"]
 # as peças de chão das festas novas, desenhadas no Aseprite em arte/festas (fonte .aseprite e .png ao lado), no tamanho
 # original (1x); cada uma entra com a sua linha de proveniência. Sem o PNG, fica de fora, como as OPCIONAIS
-FESTAS_1X = []
+FESTAS_1X = ["festa-berlinda", "festa-boi-garantido", "festa-boi-caprichoso", "festa-boi-bumba", "festa-barril", "festa-uva",
+             "festa-balaio-iemanja", "festa-altar-muertos", "festa-sakura"]
 PASTA_FESTAS = os.path.join(RAIZ, "arte", "festas")
 # a arte de cidade de Recife, Manaus e Belo Horizonte: opcional como as festas, mas no tamanho original (1x)
 ARTES_CIDADE = ["cidade-recife", "cidade-manaus", "cidade-bh-serra-curral", "recife-frente", "recife-pedra"]

@@ -80,11 +80,14 @@ async function principal() {
                      pascoa: ["festa-ovo-pascoa"], carnaval: ["festa-carro-alegorico"], anonovo: ["festa-palco-anonovo"] };
   const DATAS = { natal: "2026-12-25", junina: "2026-06-24", halloween: "2026-10-31", pascoa: "2026-04-05", carnaval: "2027-02-07",
                   anonovo: "2026-12-31" };
-  const faltas = [], vistas = [];
+  // a cidade com regional no dia (fase 3) sai do laço: a festa dela é outra
+  const faltas = [], vistas = [], regionais = [];
   for (const [chave, pecas] of Object.entries(DA_PRACA)) {
     const v = await abrir("#cidade=" + MUNDO.cidades[0].id, { busca: "?data=" + DATAS[chave], reduzido: true });
     await carregar(v);
     for (const cc of MUNDO.cidades) {
+      const daCidade = v.contexto.window.Festas.naCidade({ id: cc.id, uf: cc.uf });
+      if (!daCidade || daCidade.chave !== chave) { regionais.push(`${cc.id}/${chave}`); continue; }
       v.M.ir("cidade", { cidade: cc.id }); v.rodar(3);
       const e = v.M.niveis.cidade.enfeites, desenhadas = e.pecas.map(([n]) => n);
       assert.equal(e.chave, chave, cc.id);
@@ -93,6 +96,7 @@ async function principal() {
     }
   }
   assert.equal(faltas.join(", "), "", "peças sem lugar");
+  assert.deepEqual(regionais, ["sao-luis/junina"], "só São Luís tem regional nas datas do laço");
   for (const [onde, fila, pecas, fonte] of vistas) {
     assert.ok(fonte[0] >= fila[0] && fonte[2] <= fila[2], `${onde}: a fonte fora da fila da praça`);
     for (const [n, ...r] of pecas) {

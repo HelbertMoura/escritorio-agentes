@@ -128,7 +128,7 @@ async function semAtlasComFesta() {
       assert.equal(JSON.stringify([c.carros, c.pedestres]) === antes, reduzido, `${data}: vida ${reduzido ? "parada" : "andando"}`);
       assert.match(c.rotulo(), /a cidade está enfeitada/);
       await atlas(m);
-      vistas.push(festaNaPraca(c, data));
+      vistas.push(festaNaPraca(c, data, m.contexto.window.Festas.naCidade({ id: "recife", uf: "PE" }), m.contexto.window.MundoFesta));
       assert.deepEqual(m.contexto.erros || [], []);
     }
     festasDaCidade(vistas, JSON.parse(readFileSync("static/mundo/cenas/recife.json", "utf8")).praca, "Recife");
