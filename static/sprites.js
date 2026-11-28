@@ -426,28 +426,26 @@
     return 'rgb(' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) { return Math.round(v + (255 - v) * 0.3); }).join(',') + ')';
   }
 
-  // anel no chão em pixel: a faixa da cor é uma elipse em degraus na grade do mundo (fillRect inteiro, sem antialias), e o
-  // contorno escuro a abraça por fora e por dentro (os pixels a até e dela). e: a largura de cada faixa, em pixels do
-  // mundo (a vista geral engrossa). rx e ry: o tamanho por fora do contorno
-  function meiaLinha(R, Ry, dy) {   // meia largura da linha dy da elipse (meio pixel a mais: o topo não vira um ponto)
-    return Ry < 0 || Math.abs(dy) > Ry ? -1 : Math.round(R * Math.sqrt(Math.max(0, 1 - (dy * dy) / ((Ry + 0.5) * (Ry + 0.5)))));
-  }
-  function anel(c, cx, cy, rx, ry, escura, cor, e) {
+  // marcador de quem espera você: 4 cantoneiras em L (braço de 3 blocos) em volta da caixa [x0, y0, x1, y1] do boneco
+  // (inclusiva), na cor por dentro e com o contorno escuro em volta (os pixels a até e dela, em cruz). e: o tamanho do
+  // bloco em pixels do mundo (a vista geral engrossa); abre: 1 afasta as cantoneiras um bloco (o pulso). fillRect inteiro
+  function cantoneiras(c, x0, y0, x1, y1, escura, cor, e, abre) {
     e = Math.max(1, Math.round(e || 1));
-    var R = rx - e, Ry = ry - e, faixa = {}, contorno = {}, dy, x, i, j;
-    for (dy = -Ry; dy <= Ry; dy++) {
-      var fora = meiaLinha(R, Ry, dy), dentro = meiaLinha(R - e, Ry - e, dy);
-      for (x = -fora; x <= fora; x++) if (Math.abs(x) > dentro) faixa[x + "," + dy] = [x, dy];
-    }
-    for (var k in faixa) for (i = -e; i <= e; i++) for (j = Math.abs(i) - e; j <= e - Math.abs(i); j++) {   // em cruz: 1 px, sem engrossar nas quinas
-      var q = (faixa[k][0] + i) + "," + (faixa[k][1] + j);
+    var d = (abre ? 1 : 0) * e, L = 3 * e, X0 = x0 - d, Y0 = y0 - d, X1 = x1 + d, Y1 = y1 + d, faixa = {}, contorno = {}, k, i, j;
+    var marcar = function (x, y, w, h) { for (i = 0; i < w; i++) for (j = 0; j < h; j++) faixa[(x + i) + ',' + (y + j)] = [x + i, y + j]; };
+    marcar(X0, Y0, L, e); marcar(X0, Y0, e, L);                       // em cima à esquerda
+    marcar(X1 - L + 1, Y0, L, e); marcar(X1 - e + 1, Y0, e, L);       // em cima à direita
+    marcar(X0, Y1 - e + 1, L, e); marcar(X0, Y1 - L + 1, e, L);       // embaixo à esquerda
+    marcar(X1 - L + 1, Y1 - e + 1, L, e); marcar(X1 - e + 1, Y1 - L + 1, e, L);   // embaixo à direita
+    for (k in faixa) for (i = -e; i <= e; i++) for (j = Math.abs(i) - e; j <= e - Math.abs(i); j++) {
+      var q = (faixa[k][0] + i) + ',' + (faixa[k][1] + j);
       if (!faixa[q]) contorno[q] = [faixa[k][0] + i, faixa[k][1] + j];
     }
     c.fillStyle = escura;
-    for (k in contorno) c.fillRect(cx + contorno[k][0], cy + contorno[k][1], 1, 1);
+    for (k in contorno) c.fillRect(contorno[k][0], contorno[k][1], 1, 1);
     c.fillStyle = cor;
-    for (k in faixa) c.fillRect(cx + faixa[k][0], cy + faixa[k][1], 1, 1);
+    for (k in faixa) c.fillRect(faixa[k][0], faixa[k][1], 1, 1);
   }
 
-  window.Sprites = { anel: anel, gente: gente, terminal: terminal, tucano: tucano, ehTucano: ehTucano, corSetor: corSetor, bichinho: bichinho, veiculo: veiculo, balao: balao, larguras: { carro: 28, van: 30, moto: 12 } };
+  window.Sprites = { cantoneiras: cantoneiras, gente: gente, terminal: terminal, tucano: tucano, ehTucano: ehTucano, corSetor: corSetor, bichinho: bichinho, veiculo: veiculo, balao: balao, larguras: { carro: 28, van: 30, moto: 12 } };
 })();

@@ -1082,6 +1082,9 @@ function fonte(peso, mult) { return `${peso} ${tamMundo(mult)}px Figtree, system
 // O nome sobre o boneco. Na vista geral (zoom abaixo de 2x) só o boneco e o selo "!"/"?" de quem espera você; de 2x
 // para cima, o nome curto ("Maestro · Opus High · Claude Code" → "Maestro"; o completo fica no cartão). Nome nunca
 // encavala: sem lugar, some (o selo fica). Corpo fora da tela: nada, e quem espera você vira uma setinha na borda
+// a caixa do boneco em volta do pé (x, y), em pixels do mundo, para as cantoneiras de quem espera você: o quadro 22x22
+// do avatar (gente e bichinhos) e o 14x18 dos terminalzinhos e tucaninhos (Sprites.terminal), com 1 px de folga
+const CAIXA_BONECO = [-10, -22, 10, 1], CAIXA_TERMINAL = [-8, -20, 9, 1];
 const nomeCurto = n => String(n || "").split(" · ")[0];
 function desenharEtiqueta(b, t, ocupadas) {
   const S = escala, topo = (b.y - Avatar.TAM - 1) * S, v = vistaMundo(), bx0 = b.x * S;
@@ -1112,13 +1115,15 @@ function desenharEtiqueta(b, t, ocupadas) {
     ctx.fillText(nome, x + w / 2 + iw / 2, y + h / 2 + 1);
     if (px) Mapa.desenharStatus(ctx, b.status, Math.round(x + tam * 0.4), Math.round(y + (h - 9 * px) / 2), px);
   }
-  if (espera) { // o anel no chão de quem espera você: na vista geral o selo fica pequeno, o anel diz na hora quem precisa de você
-    // em pixel, como o anel de seleção: contorno escuro de 1 px e a cor por dentro, pulso de 2 quadros (400 ms), parado
-    // com movimento reduzido. Na vista geral, cada faixa ganha mais pixels do mundo (nunca menos que ~1 px de tela)
+  if (espera) { // o marcador de quem espera você: na vista geral o selo fica pequeno, as cantoneiras dizem na hora quem precisa de você
+    // 4 cantoneiras em pixel em volta do boneco, na camada das etiquetas (por cima da mesa, sem pousar em móvel):
+    // contorno escuro de 1 px e a cor por dentro, pulso de 2 quadros (400 ms; afastam 1 px e voltam), paradas com
+    // movimento reduzido. Na vista geral, o bloco ganha mais pixels do mundo (nunca menos que ~1 px de tela)
     const e = Math.max(1, Math.ceil((0.9 * dpr) / (S * cam.k))), abre = menosMovimento.matches ? 0 : Math.floor(t / 400) % 2;
-    const rx = Math.round(Avatar.TAM * 0.45) + 3 * (e - 1) + abre, ry = Math.round(Avatar.TAM * 0.16) + 3 * (e - 1) + abre;   // 3 faixas
+    const [ex0, ey0, ex1, ey1] = b.dado ? CAIXA_TERMINAL : CAIXA_BONECO, cx = Math.round(b.x), cy = Math.round(b.y);
     if (S !== 1) { ctx.save(); ctx.scale(S, S); }
-    Sprites.anel(ctx, Math.round(b.x), Math.round(b.y), rx, ry, "#14121c", Mapa.cor(est.classe === "aprovacao" ? "ambar" : "azul"), e);
+    Sprites.cantoneiras(ctx, cx + ex0 - e + 1, cy + ey0 - e + 1, cx + ex1 + e - 1, cy + ey1 + e - 1, "#14121c",
+      Mapa.cor(est.classe === "aprovacao" ? "ambar" : "azul"), e, abre);
     if (S !== 1) ctx.restore();
     // selo "!" (aprovação) ou "?" (pergunta): sempre aparece; pulsa até a pessoa resolver no agentes.chat
     const r = tam * (est.classe === "aprovacao" ? 1.1 : 0.9);   // sozinho (vista geral), do mesmo tamanho
