@@ -168,7 +168,8 @@ func TestTetoDe32Setores(t *testing.T) {
 		e.Agentes = append(e.Agentes, Agente{ID: fmt.Sprint("c", i), Nome: chefe}, Agente{ID: fmt.Sprint("f", i), Nome: fmt.Sprintf("A%02d", i), Chefe: chefe})
 	}
 	ws, ms := Montar(e, nil, agora, nil, nil)
-	if len(ws.Bands) != 32 || ws.Bands[0].ID != "tucano:setor:c0" || ws.Bands[31].ID != "tucano:setor:c31" || len([]rune(ws.Bands[0].Nome)) != 49 {
+	// 40 setores; só os 24 com alguém no teto de moradores viram band (setor vazio não entra, nem gasta o teto de 32)
+	if len(ws.Bands) != 24 || ws.Bands[0].ID != "tucano:setor:c0" || ws.Bands[23].ID != "tucano:setor:c23" || len([]rune(ws.Bands[0].Nome)) != 49 {
 		t.Fatalf("%d %+v", len(ws.Bands), ws.Bands[0])
 	}
 	nas := map[mundo.Opcional]bool{"": true}
@@ -176,11 +177,7 @@ func TestTetoDe32Setores(t *testing.T) {
 		nas[mundo.Opcional(b.ID)] = true
 	}
 	for j, b := range ws.Bands { // só os membros que aparecem no teto de 24 (A00..A23; os chefes Cnn ficam de fora)
-		quer := []string{} // nunca null no JSON
-		if j < 24 {
-			quer = []string{fmt.Sprint("tucano:f", j)}
-		}
-		if !reflect.DeepEqual(b.Membros, quer) {
+		if quer := []string{fmt.Sprint("tucano:f", j)}; !reflect.DeepEqual(b.Membros, quer) {
 			t.Errorf("%s: %v", b.ID, b.Membros)
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,7 +17,9 @@ import (
 // no ps e no histórico do shell) e nunca é mostrada inteira.
 func setupTucano(dir, endereco, arquivo string, aplicar bool, saida io.Writer) error {
 	if endereco == "" {
-		if _, ok := tucano.LerConfig(dir); !ok {
+		// pela existência do arquivo, não pelo LerConfig: um tucano.json aberto a outros (0644) ou inválido
+		// também é apagado, e a mensagem não diz que não há nada a tirar
+		if _, err := os.Lstat(filepath.Join(dir, tucano.ArquivoConfig)); errors.Is(err, os.ErrNotExist) {
 			fmt.Fprintln(saida, "Tucano: já está desligado; nada a tirar.")
 		} else {
 			fmt.Fprintln(saida, "Tucano: a ponte para de ler o Tucano (apaga "+tucano.ArquivoConfig+").")

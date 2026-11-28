@@ -117,6 +117,35 @@ func TestSetupTucano(t *testing.T) {
 	semChave(t, saida.String())
 }
 
+func TestSemTucanoComArquivoAbertoApagaEAvisa(t *testing.T) {
+	nivel, status := "read", 0
+	dir, _, _ := tucanoDeTeste(t, &nivel, &status)
+	var saida bytes.Buffer
+	if err := setup([]string{"--plano", "--sem-tucano"}, &saida); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(saida.String(), "já está desligado") {
+		t.Fatalf("sem o arquivo: %s", saida.String())
+	}
+	os.MkdirAll(dir, 0o700)
+	arquivo := filepath.Join(dir, tucano.ArquivoConfig)
+	os.WriteFile(arquivo, []byte(`{"url":"http://127.0.0.1:7337/mcp","chave":"`+chaveTucano+`"}`), 0o600)
+	if err := os.Chmod(arquivo, 0o644); err != nil { // aberto a outros: o LerConfig já não lê
+		t.Fatal(err)
+	}
+	saida.Reset()
+	if err := setup([]string{"--aplicar", "--sem-tucano"}, &saida); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(saida.String(), "já está desligado") || !strings.Contains(saida.String(), "apaga "+tucano.ArquivoConfig) {
+		t.Fatalf("mensagem errada: %s", saida.String())
+	}
+	if _, err := os.Stat(arquivo); !os.IsNotExist(err) {
+		t.Fatal("o tucano.json 0644 ficou")
+	}
+	semChave(t, saida.String())
+}
+
 func TestSetupTucanoRecusaUsoErrado(t *testing.T) {
 	nivel, status := "read", 0
 	dir, url, arquivo := tucanoDeTeste(t, &nivel, &status)

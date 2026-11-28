@@ -286,13 +286,17 @@ func (c *Cliente) Equipe(ctx context.Context) (Equipe, error) {
 		return Equipe{}, erroNivel("desconhecido")
 	}
 	e := Equipe{Nome: limpar(d.Tucano, maxNomeTucano), Nivel: nivelLer}
+	ativos := 0 // o corte conta só os ativos: arquivados no começo da lista não tiram ninguém do mapa
 	for _, a := range d.Agents {
-		if len(e.Agentes) == maxAgentes {
+		if ativos == maxAgentes {
 			break
 		}
 		if formatoID.MatchString(a.ID) {
 			e.Agentes = append(e.Agentes, Agente{ID: a.ID, Nome: limpar(a.Name, maxNome), Papel: limpar(a.Role, maxPapel),
 				Chefe: limpar(a.ReportsTo, maxNome), Arquivado: a.Archived})
+			if !a.Archived {
+				ativos++
+			}
 		}
 	}
 	return e, nil

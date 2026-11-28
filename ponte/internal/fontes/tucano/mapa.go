@@ -140,12 +140,20 @@ func setores(vivos []Agente, unico func(string) (int, bool)) (bands []maestri.Ba
 		return cmp.Or(cmp.Compare(nome(a), nome(b)), cmp.Compare(vivos[a].ID, vivos[b].ID))
 	})
 	bands, banda, chefe = []maestri.Band{}, map[int]string{}, map[int]bool{}
-	for _, raiz := range raizes[:min(len(raizes), maxBands)] {
+	for _, raiz := range raizes {
+		if len(bands) == maxBands {
+			break
+		}
 		b := maestri.Band{ID: prefixoID + "setor:" + vivos[raiz].ID, Nome: nome(raiz), Membros: []string{}}
 		for _, i := range arvore[raiz] {
 			if i < maxMoradores { // só quem aparece (vivos já vem por nome; o teto corta o fim)
 				b.Membros = append(b.Membros, prefixoID+vivos[i].ID)
 			}
+		}
+		if len(b.Membros) == 0 { // o setor inteiro ficou depois do teto: sem band vazia no mapa
+			continue
+		}
+		for _, i := range arvore[raiz] {
 			banda[i] = b.ID
 		}
 		chefe[raiz] = true

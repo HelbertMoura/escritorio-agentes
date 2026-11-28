@@ -132,6 +132,24 @@ func TestCorteDe500Agentes(t *testing.T) {
 	}
 }
 
+func TestCorteDe500ContaSoOsAtivos(t *testing.T) {
+	f := novoFalso(t)
+	f.mudar(func() {
+		var agentes []any
+		for i := range 100 {
+			agentes = append(agentes, map[string]any{"id": fmt.Sprint("ag_arq", i), "name": fmt.Sprint("A", i), "archived": true})
+		}
+		for i := range 600 {
+			agentes = append(agentes, map[string]any{"id": fmt.Sprint("ag_", i), "name": fmt.Sprint("N", i)})
+		}
+		f.estado["agents"] = agentes
+	})
+	e, err := NovoCliente(f.config()).Equipe(ctx)
+	if err != nil || len(e.Agentes) != 100+maxAgentes || ativos(e) != maxAgentes || e.Agentes[len(e.Agentes)-1].ID != "ag_499" {
+		t.Fatalf("%d %d %v", len(e.Agentes), ativos(e), err)
+	}
+}
+
 func TestTestar(t *testing.T) {
 	f := novoFalso(t)
 	if n, err := Testar(ctx, f.config()); err != nil || n != 3 {
