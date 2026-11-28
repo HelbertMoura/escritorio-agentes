@@ -12,7 +12,8 @@ Rotas: /entrar /primeiro-acesso /sair /logo  /  /<estático>  /api/estado /api/c
        /api/logo /api/conversa/modo /api/conversa/modo/fechar /api/conversa/responder /api/social /api/social/briga
        /api/social/greve/atender /api/social/placar /api/planta /api/clima /api/clima/andar /api/clima/busca /api/festas
        /api/equipe /api/sair-todos /api/jornal /api/novidades /api/push/chave /api/push/assinar /api/push/sair /api/avisos
-       /oauth/conectar /oauth/retorno
+       /api/conta/excluir /oauth/conectar /oauth/retorno
+       /privacidade /excluir-conta /.well-known/assetlinks.json (públicas: a política, a exclusão e o app Android)
        (as quatro primeiras e os estáticos do login sem sessão)
 Uso: python3 -I escritorio.py           serviço (variáveis no /etc/escritorio.env)
      python3 -I escritorio.py codigo    mostra o código de primeiro acesso, só lendo (sudo escritorio-codigo)
@@ -107,6 +108,33 @@ PONTE_ANDAR = os.environ.get("ESCRITORIO_PONTE_ANDAR", "").strip()
 # responder pelo escritório (Permitir/Negar dos pedidos de permissão da ponte): o admin do prédio e, além dele, os logins
 # desta lista (separados por vírgula). Só no andar da ponte, nunca no saguão nem na prévia
 PONTE_DECISORES = frozenset(_normalizar_usuario(u) for u in os.environ.get("ESCRITORIO_PONTE_DECISORES", "").split(",") if u.strip())
+# app Android (TWA, android/): o /.well-known/assetlinks.json que deixa o Chrome abrir o app em tela cheia. As impressões
+# SHA-256 dos certificados que assinam o app (a chave de upload e a de assinatura da Play, que fica no Play Console),
+# separadas por vírgula, no formato do keytool (AA:BB:...). Trocar é só mudar a variável e reiniciar; sem nenhuma, 404
+ANDROID_PACOTE = os.environ.get("ESCRITORIO_ANDROID_PACOTE", "br.com.devmaniacs.firmopolis").strip()
+IMPRESSAO_OK = re.compile(r"[0-9A-F]{2}(?::[0-9A-F]{2}){31}")
+
+
+def impressoes_android(bruto):
+    """As impressões válidas da variável, em maiúsculas, sem repetir e na ordem dada; o resto é ignorado."""
+    vistas = []
+    for item in (bruto or "").split(","):
+        item = item.strip().upper()
+        if IMPRESSAO_OK.fullmatch(item) and item not in vistas:
+            vistas.append(item)
+    return vistas
+
+
+def assetlinks(pacote, impressoes):
+    """O corpo do /.well-known/assetlinks.json, ou None (sem pacote válido ou sem impressão): a rota dá 404."""
+    if not impressoes or not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+", pacote or ""):
+        return None
+    return json.dumps([{"relation": ["delegate_permission/common.handle_all_urls"],
+                        "target": {"namespace": "android_app", "package_name": pacote,
+                                   "sha256_cert_fingerprints": impressoes}}], indent=2).encode()
+
+
+ASSETLINKS = assetlinks(ANDROID_PACOTE, impressoes_android(os.environ.get("ESCRITORIO_ANDROID_SHA256")))
 ROTAS_ADMIN_VISITAS = ("/api/visitas/criar", "/api/visitas/revogar", "/api/visitas/anfitrioes",
                        "/api/visitas/recepcionista")
 ORG = os.environ.get("AGENTES_ORG", "").strip().lower()  # id da organização no agentes.chat; obrigatório no main()
@@ -202,6 +230,9 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "recepcao.js": "text/javascript; charset=utf-8",
     "manifest.webmanifest": "application/manifest+json", "icone-180.png": "image/png", "icone-192.png": "image/png",
     "icone-512.png": "image/png", "icone-mascara-512.png": "image/png",
+    "captura-estreita.png": "image/png", "captura-larga.png": "image/png",   # as capturas do manifesto (instalar o PWA)
+    "privacidade.html": "text/html; charset=utf-8", "excluir-conta.html": "text/html; charset=utf-8",
+    "legal.css": "text/css; charset=utf-8",
 }
 # os níveis de perto do mapa do Brasil, pedidos conforme a vista: 4x4 azulejos a 2x (e o mapa das UFs nessa grade) e 8x8 a 4x
 # (só existem os que tocam o Brasil; os outros dão 404, e o mapa nem os pede)
@@ -2919,7 +2950,10 @@ PUBLICOS = {"entrar.css", "entrar.js", "avatar.js", "sprites.js", "convite.html"
             "festas.js",  # o calendário embutido; as datas próprias só chegam pelo /api/config
             "fontes/PixeloidSans.woff2", "logo.png",  # liberados na tela de login
             # PWA: o navegador busca o manifesto sem cookie; nenhum deles tem segredo. O sw.js fica na raiz (escopo /)
-            "manifest.webmanifest", "sw.js", "icone-180.png", "icone-192.png", "icone-512.png", "icone-mascara-512.png"}
+            "manifest.webmanifest", "sw.js", "icone-180.png", "icone-192.png", "icone-512.png", "icone-mascara-512.png",
+            "captura-estreita.png", "captura-larga.png",
+            # a política de privacidade e o pedido de exclusão de conta: páginas públicas (a Play exige os dois endereços)
+            "privacidade.html", "excluir-conta.html", "legal.css"}
 
 # Contas de membro: o que uma sessão de membro pode pedir, além dos estáticos. Todo o resto é só de quem administra o
 # prédio (negar por padrão, conferido num lugar só: Pagina._permitido). Rota nova entra aqui só de propósito.
@@ -2940,14 +2974,15 @@ MEMBRO_GET = frozenset({"/", "", "/api/estado", "/api/config", "/api/social", "/
                         "/api/ponte"}) | EQUIPE_GET
 # o /api/ponte/decidir passa pela guarda para quem é do andar: a rota confere se a pessoa decide (admin do prédio ou
 # ESCRITORIO_PONTE_DECISORES); membro comum só vê
-MEMBRO_POST = frozenset({"/sair", "/api/sair-todos", "/api/push/assinar", "/api/push/sair", "/api/perfil",
+MEMBRO_POST = frozenset({"/sair", "/api/sair-todos", "/api/conta/excluir", "/api/push/assinar", "/api/push/sair", "/api/perfil",
                          "/api/presenca", "/api/sala/enviar", "/api/ponte/decidir"}) | EQUIPE_POST
 # 1.6: a guarda decide pelo papel NO ANDAR do pedido (?andar=). Do prédio, para toda conta com pelo menos 1 andar: a
 # própria conta, o push e as novidades. O admin da empresa, só no andar dele: o do membro, mais marca, logo, times,
 # planta, membros e convites, a conexão OAuth, as conversas e o modo resposta. A pessoa do prédio (modo saguão), só no
 # saguão. Nada do prédio (andares, clima, datas, visitas) passa para quem não administra o prédio.
 PREDIO_GET = frozenset({"/", "", "/api/novidades", "/api/avisos", "/api/push/chave", "/api/perfil"})
-PREDIO_POST = frozenset({"/sair", "/api/sair-todos", "/api/push/assinar", "/api/push/sair", "/api/perfil"})
+PREDIO_POST = frozenset({"/sair", "/api/sair-todos", "/api/conta/excluir", "/api/push/assinar", "/api/push/sair",
+                         "/api/perfil"})
 ADMIN_EMPRESA_GET = MEMBRO_GET | {"/api/membros", "/api/conversa", "/oauth/conectar", "/api/clima/busca"} | AUDITORIA_GET
 ADMIN_EMPRESA_POST = MEMBRO_POST | {"/api/membros", "/api/planta", "/api/equipe", "/api/marca", "/api/logo",
                                     "/api/logo/remover", "/api/social/briga", "/api/social/greve/atender",
@@ -3679,6 +3714,12 @@ class Pagina(BaseHTTPRequestHandler):
             return self._envia(200, pagina_login(primeiro=primeiro), "text/html; charset=utf-8")
         if nome in PUBLICOS:
             return self._estatico(nome)
+        if rota in ("/privacidade", "/excluir-conta"):   # públicas: a ficha da Play aponta para elas
+            return self._estatico(nome + ".html")
+        if rota == "/.well-known/assetlinks.json":   # o app Android (TWA) em tela cheia; sem impressão configurada, 404
+            if ASSETLINKS is None:
+                return self._envia(404, b"")
+            return self._envia(200, ASSETLINKS, "application/json", cache="public, max-age=3600")
         if rota == "/convite":   # o link do convite: a página lê o token do fragmento, que nunca chega ao servidor
             return self._estatico("convite.html")
         if rota == "/logo":   # público: a tela de entrar mostra a marca. Só PNG, JPEG ou WEBP pelos bytes; o resto vira o padrão
@@ -4445,7 +4486,9 @@ class Pagina(BaseHTTPRequestHandler):
         except NaoGravou as x:
             log(evento="convite", resultado="nao_gravou", detalhe=str(x))
             return self._json(*erro(500, "gravar", "Não deu para criar a conta agora; tente de novo."))
-        log(evento="convite", resultado="aceito", usuario=acesso.sessao(token))
+        conta = acesso.sessao(token)
+        self._depois_de_remover(conta)   # antes do cookie sair: a conta antiga com esse nome nunca deixa DM nem aviso para a nova
+        log(evento="convite", resultado="aceito", usuario=conta)
         return self._json(200, {"ok": True}, {"Set-Cookie": self._cookie(token, 30 * 86400)})
 
     def _post_presenca(self, rota):
@@ -4616,13 +4659,10 @@ class Pagina(BaseHTTPRequestHandler):
                 self._esquecer_na_equipe(conta, antes - set(acesso.andares_da_conta(conta)))
             else:
                 # some do mapa dos outros na hora, pelo nome normalizado ("Ana " e "ANA" são a conta "ana")
-                removida = acesso.remover(dados["usuario"])
-                self.server.presenca.sair(removida)
-                self._esquecer_na_equipe(removida, [ANDAR_PRINCIPAL, *self.server.andares])
-                if getattr(self.server, "avisos", None):   # e o celular dela para de receber os avisos do prédio
-                    self.server.avisos.esquecer(removida)
-        except UltimoAdmin:
-            return self._json(*erro(409, "ultimo_admin", "O escritório precisa de pelo menos uma pessoa que administra."))
+                removida = acesso.remover(dados["usuario"], getattr(self.server, "andares", {}))
+                self._depois_de_remover(removida)
+        except UltimoAdmin as x:
+            return self._json(*erro(409, "ultimo_admin", self._texto_ultimo_admin(x, "Essa conta é a única que administra")))
         except ConvitesDemais as x:
             return self._json(*erro(409, "convites_demais", str(x)))
         except KeyError:
@@ -4764,6 +4804,46 @@ class Pagina(BaseHTTPRequestHandler):
         # e o membro apaga só os aparelhos que ele assinou (a assinatura guarda a conta; a de antes, sem conta, fica)
         if getattr(self.server, "avisos", None):
             self.server.avisos.limpar(None if self._papel_de(usuario) == "admin" else usuario)
+        return self._json(200, {"ok": True}, {"Set-Cookie": [self._cookie("", 0), self._cookie_modo("")]})
+
+    def _post_excluir_conta(self, rota):
+        """Excluir a própria conta (a Play exige o caminho dentro do app): Origin igual à BASE, sessão e JSON exato
+        {"senha", "confirmar": "EXCLUIR"} de até 1 KB; a senha conta no balde do login. Sai tudo o que é da conta, como no
+        remover da aba Membros: login, sessões, perfil, presença e aparelhos do push; nas conversas, as mensagens ficam
+        como ex-membro e o resto dela (reações, leituras, status, DMs) sai. O último admin do prédio não se exclui (409)."""
+        acesso = self.server.acesso
+        if self.headers.get("Origin") != BASE:
+            log(evento="http", rota=rota[:40], resultado="origem_recusada")
+            return self._json(*erro(403, "origem", "Origem não permitida."))
+        if self._previa():
+            return self._json(*erro(403, "previa", "Na prévia não há contas."))
+        usuario = acesso.sessao(self._token())
+        if not usuario:
+            return self._json(401, {"erro": "entre de novo"})
+        dados = self._json_pedido(1024)
+        if dados is False:
+            return self._json(*erro(415, "formato", "Envie JSON (application/json)."))
+        senha = dados.get("senha") if isinstance(dados, dict) and set(dados) == {"senha", "confirmar"} else None
+        if not isinstance(senha, str) or not 0 < len(senha) <= 256 or dados.get("confirmar") != "EXCLUIR":
+            return self._json(*erro(400, "pedido", "Pedido inválido."))
+        try:
+            acesso.conferir(usuario, senha)
+            removida = acesso.remover(usuario, getattr(self.server, "andares", {}))
+        except PermissionError as x:
+            if isinstance(x, UltimoAdmin):
+                return self._json(*erro(409, "ultimo_admin", self._texto_ultimo_admin(x, "Você é a única pessoa que administra")
+                                        + " Passe a administração a outra conta antes de excluir a sua."))
+            log(evento="acesso", resultado="excluir_recusado", usuario=usuario)
+            if isinstance(x, TentativasDemais):
+                return self._json(*erro(429, "tentativas_demais", "Tentativas demais; espere alguns minutos."))
+            return self._json(*erro(403, "senha_incorreta", "Senha incorreta."))
+        except KeyError:
+            return self._json(401, {"erro": "entre de novo"})
+        except NaoGravou as x:
+            log(evento="acesso", resultado="excluir_nao_gravou", detalhe=str(x))
+            return self._json(*erro(500, "gravar", "Não deu para excluir a conta agora. Tente de novo."))
+        self._depois_de_remover(removida)
+        log(evento="acesso", resultado="conta_excluida")
         return self._json(200, {"ok": True}, {"Set-Cookie": [self._cookie("", 0), self._cookie_modo("")]})
 
     # ------------------------------------------------------------ conversas da equipe (1.6 Onda 2)
@@ -5393,6 +5473,22 @@ class Pagina(BaseHTTPRequestHandler):
             if token:
                 eq.liberar(token)
 
+    def _texto_ultimo_admin(self, x, comeco):
+        """A recusa de UltimoAdmin dizendo qual andar ficaria sem quem administra."""
+        andar = getattr(self.server, "andares", {}).get(x.andar) if x.andar != ANDAR_PRINCIPAL else None
+        return f"{comeco} o andar {andar.nome}." if andar else f"{comeco} o escritório."
+
+    def _depois_de_remover(self, removida):
+        """A conta já saiu do disco: some do mapa, vira ex-membro nas conversas e o celular para de receber avisos. Uma
+        falha aqui só vai ao log (a resposta segue 200); o aceite de um convite com o mesmo nome limpa de novo."""
+        try:
+            self.server.presenca.sair(removida)
+            self._esquecer_na_equipe(removida, [ANDAR_PRINCIPAL, *getattr(self.server, "andares", {})])
+            if getattr(self.server, "avisos", None):
+                self.server.avisos.esquecer(removida)
+        except Exception as x:
+            log(evento="acesso", resultado="remover_depois_erro", detalhe=type(x).__name__)
+
     def _esquecer_na_equipe(self, usuario, ids):
         """A conta saiu destes andares: nas conversas deles ela vira ex-membro (D8 a). Só abre o store que já existe."""
         for id_andar in ids:
@@ -5448,6 +5544,8 @@ class Pagina(BaseHTTPRequestHandler):
             return self._post_ajustes(rota)
         if rota == "/api/sair-todos":
             return self._post_sair_todos(rota)
+        if rota == "/api/conta/excluir":
+            return self._post_excluir_conta(rota)
         if rota == "/api/andares":
             return self._post_andares(rota)
         if rota in ("/api/push/assinar", "/api/push/sair"):
