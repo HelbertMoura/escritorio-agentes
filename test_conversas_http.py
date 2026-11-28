@@ -499,6 +499,11 @@ class Push(Predio):
 
 
 class Anexos(Predio):
+    def setUp(self):   # o balde de upload (10 por minuto por pessoa) é do servidor, que a classe inteira divide
+        with self.srv.baldes.trava:
+            for chave in [k for k in self.srv.baldes.baldes if k[0] == "anexo"]:
+                del self.srv.baldes.baldes[chave]
+
     def test_imagem_sem_gps_e_resposta_com_attachment_nosniff_sandbox(self):
         st, r = self.anexo(f"/api/anexo?andar={self.B}&canal=geral", "ana", PNG_GPS, "foto.png", "olha a foto")
         self.assertEqual(st, 200, r)
@@ -543,7 +548,7 @@ class Anexos(Predio):
 
     def test_auditor_baixa_o_anexo_da_dm_com_registro(self):
         canal = self.dm("ana", "bia")
-        st, r = self.anexo(f"/api/anexo?andar={self.B}&canal={canal}", "bia", b"contrato", "c.txt")   # ana já gastou o balde
+        st, r = self.anexo(f"/api/anexo?andar={self.B}&canal={canal}", "bia", b"contrato", "c.txt")
         rota = f"/api/anexo?andar={self.B}&id={r['mensagem']['anexo']['id']}&auditoria=1"
         registro = lambda: self.eq(self.B).con.execute("SELECT admin, u1, u2, quantas FROM acesso_dm").fetchall()
         self.assertEqual(self.req(rota, self.cab["dono"])[0], 404)   # o admin do prédio não lê DM

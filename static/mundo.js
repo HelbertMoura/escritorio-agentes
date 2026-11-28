@@ -16,7 +16,8 @@ const Mundo = (() => {
   // máximo agora; a cidade: o que ainda mostra uma quadra inteira); camera.maximo() diz o teto valendo.
   // Cena cheia (opcoes.inteira), sem tarja e sempre em pixel inteiro: "cobrir" (a cidade) usa, na tela em retrato (o
   // celular, onde a cena virava uma faixa no meio do vazio), a menor escala inteira que cobre a tela toda; em paisagem a
-  // cidade segue inteira a 1x, como antes. "ceu" (o bairro) usa uns 85% da altura da tela em escala inteira (e pelo menos
+  // cidade segue inteira a 1x, como antes. Nesse retrato, o centro pode descer além da caixa até a altura que os botões
+  // cobrem embaixo (camera.cobertos): o que está no pé da cena sobe para cima deles. "ceu" (o bairro) usa uns 85% da altura da tela em escala inteira (e pelo menos
   // a largura toda) e estica a caixa para cima até o topo da tela, onde o nível pinta o céu.
   function Camera(caixa, opcoes = {}) {
     const MIN = 1, MAX = opcoes.max || 4, M = opcoes.multiplo || 1;
@@ -47,10 +48,15 @@ const Mundo = (() => {
           y0 = Math.min(y0c, y1 - c.H / c.base);   // o céu que sobra em cima entra na caixa: nada de tarja
         } else c.base = Math.max(0.05, Math.min(c.W / w, c.H / h));   // a 1x a caixa cabe inteira, na maior escala
         c.z = prender(Number.isFinite(c.z) ? c.z : 1); c.alvoZ = prender(Number.isFinite(c.alvoZ) ? c.alvoZ : 1);
-        const mw = c.W / 2 / c.P, mh = c.H / 2 / c.P;
+        const mw = c.W / 2 / c.P, mh = c.H / 2 / c.P, pe = y1 + c.margem();
         c.x = mw * 2 >= x1 - x0 || !Number.isFinite(c.x) ? (x0 + x1) / 2 : Math.min(x1 - mw, Math.max(x0 + mw, c.x));
-        c.y = mh * 2 >= y1 - y0 || !Number.isFinite(c.y) ? (y0 + y1) / 2 : Math.min(y1 - mh, Math.max(y0 + mh, c.y));
+        c.y = mh * 2 >= pe - y0 || !Number.isFinite(c.y) ? (y0 + pe) / 2 : Math.min(pe - mh, Math.max(y0 + mh, c.y));
         return c;
+      },
+      // a altura, em unidades do mundo, do pé da tela até o topo do botão mais alto; 0 fora do retrato de "cobrir"
+      margem() {
+        if (opcoes.inteira !== "cobrir" || c.H <= c.W || !c.cobertos || !c.cobertos.length) return 0;
+        return Math.max(0, c.H - Math.min(...c.cobertos.map(o => o.y))) / c.P;
       },
       origem() { return [Math.round(c.W / 2 - c.x * c.P), Math.round(c.H / 2 - c.y * c.P)]; },
       tela(x, y) { const [ox, oy] = c.origem(); return [ox + x * c.P, oy + y * c.P]; },

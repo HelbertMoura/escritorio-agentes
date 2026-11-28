@@ -36,6 +36,18 @@ for (const dpr of [1, 1.5, 2, 3]) for (const [w, h] of TELAS) {
 // as escalas do plano: 4x no computador e 3x no celular (dpr 1)
 assert.equal(Camera([0, 0, 320, 180], { inteira: "ceu" }).tamanho(1100, 900, 1).base, 4);
 assert.equal(Camera([0, 0, 320, 180], { inteira: "ceu" }).tamanho(390, 590, 1).base, 3);
+// a margem dos botões: só no retrato de "cobrir"; o pé da caixa sobe até o topo deles, nem mais nem menos
+{
+  const botoes = H => [{ x: 0, y: H - 64, w: 100, h: 60 }];
+  const c = Camera([0, 0, 480, 270], { inteira: "cobrir" }).tamanho(390, 590, 1);
+  c.cobertos = botoes(590); c.y = 999; c.limitar();
+  assert.ok(Math.abs(c.tela(0, 270)[1] - (590 - 64)) <= 1, "o pé da cena para no topo dos botões");
+  for (const [opcoes, w, h] of [[{ inteira: "cobrir" }, 1100, 900], [{ inteira: "ceu" }, 390, 590], [{}, 390, 590]]) {
+    const o = Camera([0, 0, 480, 270], opcoes).tamanho(w, h, 1);
+    o.cobertos = botoes(h);
+    assert.equal(o.margem(), 0, `sem margem: ${JSON.stringify(opcoes)} ${w}x${h}`);
+  }
+}
 // sem a opção, a câmera continua como antes (a 1x a caixa cabe inteira, em escala fracionária)
 assert.equal(Camera([0, 0, 320, 180]).tamanho(1100, 900, 1).base, 1100 / 320);
 
@@ -52,12 +64,18 @@ assert.equal(Camera([0, 0, 320, 180]).tamanho(1100, 900, 1).base, 1100 / 320);
   const ids = Object.keys(CENAS);
   assert.equal(ids.length, 90, "as 90 cenas do manifesto");
   const dentro = (r, v) => r[0] >= v[0] - 1e-6 && r[1] >= v[1] - 1e-6 && r[2] <= v[2] + 1e-6 && r[3] <= v[3] + 1e-6;
-  const abrir = (p, W, H, festa) => {   // as contas do entrar() (e do abrirNaFesta) do mundo_cidade.js
+  // as contas do entrar() (e do abrirNaFesta) do mundo_cidade.js, com a cena já em cache; cobertos: os botões do mundo.js
+  const entrar = (p, W, H, festa, cobertos) => {
     const c = Camera([0, 0, p.W, p.H], { inteira: "cobrir" }).tamanho(W, H, 1);
+    c.cobertos = cobertos;
     c.x = p.centro.x; c.y = p.centro.y; c.limitar([0, 0, p.W, p.H]);
-    if (festa && H > W) { [c.x, c.y] = MF.enquadrar(p, W / c.base, H / c.base); c.limitar(); }
-    return [...c.mundo(0, 0), ...c.mundo(W, H)];
+    if (festa && H > W) {
+      const m = c.margem(), [x, y] = MF.enquadrar(p, W / c.P, H / c.P - m);
+      c.x = x; c.y = y + m / 2; c.limitar();
+    }
+    return c;
   };
+  const abrir = (p, W, H, festa, cobertos) => { const c = entrar(p, W, H, festa, cobertos); return [...c.mundo(0, 0), ...c.mundo(W, H)]; };
   for (const id of ids) {
     const p = CP.cena(JSON.parse(fs.readFileSync(`static/mundo/cenas/${id}.json`, "utf8")));
     const f = p.cena.festa, ceu = f && f.ceu, palco = f && f.palco;
@@ -72,7 +90,20 @@ assert.equal(Camera([0, 0, 320, 180]).tamanho(1100, 900, 1).base, 1100 / 320);
     const vista = abrir(p, 1440, 900, true), comum = abrir(p, 1440, 900, false);
     assert.deepEqual(vista, comum, `${id}: a 1440 a abertura não muda na festa`);
     if (ceu) assert.deepEqual(MF.estouro(ceu, vista), ceu, `${id}: a 1440 os fogos seguem no céu da cena`);
-    // dia comum no celular: segue abrindo no marco
+    // com os botões (Voltar, + e −) embaixo à direita, medidos no mundo.html em cada celular (viewport -> canvas): a
+    // fonte da praça abre inteira na tela e fora da área deles, com a folga de 6 px do cobrir() do mundo.js
+    for (const [tela, w, h] of [["390x844", 390, 591], ["360x740", 360, 518], ["430x932", 430, 652]]) for (const dpr of [1, 2, 3]) {
+      const cobertos = [[w - 224, 102], [w - 114, 48], [w - 58, 48]]
+        .map(([x, l]) => ({ x: (x - 6) * dpr, y: (h - 64) * dpr, w: (l + 12) * dpr, h: 60 * dpr }));
+      const c = entrar(p, w * dpr, h * dpr, true, cobertos), nome = `${id} ${tela}@${dpr}`;
+      const [x0, y0] = c.tela(fonte[0], fonte[1]), [x1, y1] = c.tela(fonte[2], fonte[3]);
+      assert.ok(x0 >= -1 && y0 >= -1 && x1 <= c.W + 1 && y1 <= c.H + 1, `${nome}: a fonte sai da tela`);
+      assert.ok(!cobertos.some(o => x0 < o.x + o.w && o.x < x1 && y0 < o.y + o.h && o.y < y1), `${nome}: a fonte fica embaixo dos botões`);
+      const vista = [...c.mundo(0, 0), ...c.mundo(c.W, c.H)], e = MF.estouro(ceu, vista);
+      assert.ok(e[2] > e[0] && e[3] > e[1] && dentro(e, vista), `${nome}: fogos fora da vista com os botões`);
+    }
+    // dia comum no celular, com a cena em cache: abre no marco. (Sem ela, abre na planta de reserva, e a cena que chega
+    // herda a posição proporcional, não o marco dela.)
     const marco = Camera([0, 0, p.W, p.H], { inteira: "cobrir" }).tamanho(390, 844, 1);
     marco.x = p.centro.x; marco.y = p.centro.y; marco.limitar();
     assert.deepEqual(abrir(p, 390, 844, false), [...marco.mundo(0, 0), ...marco.mundo(390, 844)], `${id}: o dia comum abre no marco`);

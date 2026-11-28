@@ -84,13 +84,15 @@ def _hash(senha, sal, n=N, r=R, p=P):
 
 
 def gravar(caminho, conteudo):
-    """Grava bytes de forma atômica: arquivo temporário único (0600) na mesma pasta e os.replace."""
+    """Grava bytes de forma atômica: arquivo temporário único (0600) na mesma pasta, fsync e os.replace."""
     pasta = os.path.dirname(caminho)
     os.makedirs(pasta, mode=0o700, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=pasta, prefix=".grava-")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(conteudo)
+            f.flush()
+            os.fsync(f.fileno())   # no disco antes do replace: uma queda deixa o arquivo antigo ou o novo, nunca vazio
         os.replace(tmp, caminho)
     except BaseException:
         os.unlink(tmp)
