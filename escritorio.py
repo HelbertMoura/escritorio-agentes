@@ -163,7 +163,7 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "visitas-admin.js": "text/javascript; charset=utf-8", "recepcionista.html": "text/html; charset=utf-8",
     "recepcionista.js": "text/javascript; charset=utf-8",
     "mundo.html": "text/html; charset=utf-8", "mundo.js": "text/javascript; charset=utf-8",
-    "mundo_bairro.js": "text/javascript; charset=utf-8", "mundo_mapa.js": "text/javascript; charset=utf-8",
+    "mundo_bairro.js": "text/javascript; charset=utf-8", "regiao.js": "text/javascript; charset=utf-8", "mundo_mapa.js": "text/javascript; charset=utf-8",
     "mundo_mapa_arte.js": "text/javascript; charset=utf-8", "mundo_mapa_perto.js": "text/javascript; charset=utf-8",
     "mundo_globo.js": "text/javascript; charset=utf-8", "mundo_cidade.js": "text/javascript; charset=utf-8",
     "mundo_cidade_planta.js": "text/javascript; charset=utf-8", "mundo_festa.js": "text/javascript; charset=utf-8",
@@ -2913,6 +2913,7 @@ PUBLICOS = {"entrar.css", "entrar.js", "avatar.js", "sprites.js", "convite.html"
             # mapa do mundo: imagens, cidades e código de desenho, sem dados do escritório
             "mundo/terra.png", "mundo/brasil.png", "mundo/mundo.json", "mundo/atlas.png", "mundo/atlas.json", "mundo/bairro.png", "mundo/bairro.json",
             "mundo_globo.js", "mundo_mapa.js", "mundo_mapa_arte.js", "mundo_cidade.js", "mundo_cidade_planta.js", "mundo_bairro.js",
+            "regiao.js",  # a região da cidade (chalé do bairro e vaso da fachada): só conta, sem dados
             "mundo_festa.js", "mundo_cidade_chao.js", "mundo_cidade_letreiro.js", "mundo_mapa_perto.js", *AZULEJOS_PERTO, "mundo/perto/ufs.json",
             "mundo_cidade_cenas.js", *CENAS_CIDADE,
             "festas.js",  # o calendário embutido; as datas próprias só chegam pelo /api/config

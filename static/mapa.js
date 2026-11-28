@@ -683,7 +683,9 @@ function montar(atlas, config, grupos, planta) {
   const fundo = document.createElement("canvas"); fundo.width = W; fundo.height = H;
   const c = fundo.getContext("2d"); c.imageSmoothingEnabled = false;
   const pc = sprite(atlas, "piso0");
-  const fachada = pintarExterior(c, atlas, W, H, predioRet, marca);
+  const clima = config.clima || null;   // a cidade do andar: o enfeite da fachada é da região dela (regiao.js)
+  const regiao = clima && typeof Regiao !== "undefined" ? Regiao.de(clima.lat, clima.lon) : null;
+  const fachada = pintarExterior(c, atlas, W, H, predioRet, marca, { material: materialDaFachada(config.empresa), regiao });
   // corredores: o granilite vai exatamente de parede a parede das salas; à esquerda, a entrada do prédio (no principal)
   // e o corredor de ligação, que desce do principal até os de baixo
   const cx0 = MX * T, cx1 = B * T, cT0 = corredor.ty * T, cB0 = cT0 + corredor.h * T;
@@ -1533,7 +1535,7 @@ function montar(atlas, config, grupos, planta) {
 }
 
 // Área externa: grama, calçada em volta do prédio e rua embaixo, com os detalhes sorteados por empresa.
-function pintarExterior(c, atlas, W, H, p, marca) {
+function pintarExterior(c, atlas, W, H, p, marca, cara = {}) {
   const r = rng(marca ^ 7);
   c.fillStyle = "#5f9e4a"; c.fillRect(0, 0, W, H);
   for (let i = 0; i < W * H / 18; i++) { // textura da grama
@@ -1553,7 +1555,7 @@ function pintarExterior(c, atlas, W, H, p, marca) {
   c.fillStyle = "#8f8578"; c.fillRect(p.x, p.y, p.w, p.h);   // a estrutura do prédio: entre as salas, parede grossa
   // sombra do prédio (embaixo, a fachada faz a sombra)
   c.fillStyle = "rgba(0,0,0,.22)"; c.fillRect(p.x + p.w, p.y + 4, 5, p.h + FACHADA);
-  const fachada = pintarFachada(c, atlas, p, r);
+  const fachada = pintarFachada(c, atlas, p, r, cara.material || "reboco", cara.regiao || null, marca);
   // calçada da rua, logo embaixo da fachada, com rachaduras e tufos de grama no meio-fio
   const yRua = ruaY(p), alt = RUA_ALT, y0 = p.y + p.h + FACHADA;
   c.fillStyle = "#b9b6ae"; c.fillRect(0, y0, W, yRua - 3 - y0);
@@ -1562,6 +1564,7 @@ function pintarExterior(c, atlas, W, H, p, marca) {
   c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(p.x, y0, p.w, 2);   // sombra da fachada na calçada
   c.fillStyle = "#8f8c84";
   for (let i = 0; i < W / 120; i++) { const x = Math.floor(r() * W), y = y0 + 4 + Math.floor(r() * (CALCADA - 8)); c.fillRect(x, y, 2, 1); c.fillRect(x + 2, y + 1, 2, 1); c.fillRect(x + 4, y + 1, 1, 2); }
+  if (fachada.regiao) for (const x of [fachada.porta.x - 21, fachada.porta.x + 11]) pintarPixels(c, VASOS[fachada.regiao], x, y0 + 5);   // o vaso da região, dos dois lados da porta, abaixo das arandelas
   // rua: meio-fio, uma faixa de asfalto com a linha do meio e o meio-fio do outro lado
   c.fillStyle = "#d7d4cc"; c.fillRect(0, yRua - 3, W, 3);
   c.fillStyle = "#3d3f46"; c.fillRect(0, yRua, W, alt);
@@ -1576,18 +1579,87 @@ function pintarExterior(c, atlas, W, H, p, marca) {
   return fachada;
 }
 
-// A frente do prédio, vista de frente, numa faixa embaixo da planta: reboco, cornija, rodapé de pedra, janelas, a porta de
-// vidro no meio com arandelas dos lados e floreiras no chão. As peças são do PixelLab (arte/pixellab/fachada); a parede, daqui.
-function pintarFachada(c, atlas, p, r) {
-  const y0 = p.y + p.h, x0 = p.x, x1 = p.x + p.w, h = FACHADA;
-  c.fillStyle = "#e6cfa6"; c.fillRect(x0, y0, p.w, h);
-  for (let i = 0; i < p.w * h / 14; i++) { c.fillStyle = r() < 0.5 ? "#dcc298" : "#efdab4"; c.fillRect(x0 + Math.floor(r() * p.w), y0 + 3 + Math.floor(r() * (h - 6)), 1, 1); }
-  c.fillStyle = "#b8956a"; c.fillRect(x0, y0, p.w, 3); c.fillStyle = "#d9bd8f"; c.fillRect(x0, y0 + 3, p.w, 1);   // cornija
-  c.fillStyle = "#958d80"; c.fillRect(x0, y0 + h - 3, p.w, 3); c.fillStyle = "#7d766b"; c.fillRect(x0, y0 + h - 1, p.w, 1);   // rodapé
-  for (let x = x0 + 40; x < x1; x += 80) { c.fillStyle = "#d4b88c"; c.fillRect(x, y0 + 4, 2, h - 7); }   // pilastras
+// A frente do prédio, vista de frente, numa faixa embaixo da planta: parede, cornija, rodapé, janelas, a porta de vidro no
+// meio com arandelas dos lados e floreiras no chão. As peças são do PixelLab (arte/pixellab/fachada); a parede, daqui.
+// O material muda por andar (sorteio fixo pelo nome da empresa): reboco (o de sempre), tijolo, concreto aparente ou pele
+// de vidro. A geometria das janelas é a mesma nos quatro (o app.js acende as janelas por ela). Ao lado da porta, um vaso
+// da região da cidade do andar (regiao.js): mandacaru no sertão, coqueirinho no litoral, hortênsia na serra.
+const MATERIAIS = ["reboco", "tijolo", "concreto", "vidro"];
+function materialDaFachada(empresa) { return MATERIAIS[(semente(String(empresa || "escritorio") + "|fachada") >>> 7) % MATERIAIS.length]; }
+const PAREDES = {
+  reboco: { cornija: ["#b8956a", "#d9bd8f"], rodape: ["#958d80", "#7d766b"] },
+  tijolo: { cornija: ["#8c8a84", "#b3b0a8"], rodape: ["#6d5a50", "#4f4038"] },
+  concreto: { cornija: ["#6f6e6a", "#c2c1bc"], rodape: ["#5f5e5a", "#4b4a47"] },
+  vidro: { cornija: ["#8f9aa3", "#cfd8de"], rodape: ["#4a525a", "#383e44"] },
+};
+// vasos da região em pixel (10 px de largura, base no chão): uma letra por cor da paleta, "." é vazio
+const VASOS = {
+  sertao: { cores: { g: "#2f5a2a", G: "#6fae4a", t: "#c0704a", T: "#9a5236" }, px: [
+    "....g.....", "...gGg....", "...gGg..g.", ".g.gGg.gGg", "gGggGg.gGg", "gGggGggGg.", ".gGgGgGg..", "..ggGgg...",
+    "....Gg....", "...gGg....", "..tttttt..", "..TTTTTT..", "...TTTT..."] },
+  litoral: { cores: { f: "#2f6b2e", F: "#74b44c", b: "#8a6238", c: "#6b4a2a", t: "#e9e2d0", T: "#4f8fb8" }, px: [
+    "..ff..ff..", ".fFFffFFf.", "fF..FF..Ff", "f..fFFf..f", "..f.cc.f..", "....b.....", "....bb....", ".....b....",
+    ".....b....", "..tttttt..", "..TTTTTT..", "...TTTT..."] },
+  serra: { cores: { h: "#5b6fc4", H: "#a9b8ee", g: "#3f7a3a", t: "#d8d2c4", T: "#7d756a" }, px: [
+    "..hHhh....", ".hHHhHhh..", "hHhhHHhHh.", "hhHhhhHHhh", ".hhHhhhHh.", "..hhgghh..", "...g..g...", "..tttttt..",
+    "..TTTTTT..", "...TTTT..."] },
+};
+function pintarPixels(c, vaso, x, base) {
+  vaso.px.forEach((linha, i) => { for (let k = 0; k < linha.length; k++) { const cor = vaso.cores[linha[k]]; if (cor) { c.fillStyle = cor; c.fillRect(x + k, base - vaso.px.length + i, 1, 1); } } });
+}
+function pintarParede(c, mat, x0, y0, w, h, r, rt) {
+  if (mat === "tijolo") {   // fiadas de 4 px (3 de tijolo e 1 de argamassa), tijolos de 8 px em amarração
+    c.fillStyle = "#d8c2a8"; c.fillRect(x0, y0, w, h);
+    for (let y = y0 + 4, f = 0; y < y0 + h - 3; y += 4, f++) for (let x = x0 - (f % 2 ? 4 : 0); x < x0 + w; x += 8) {
+      const xa = Math.max(x, x0), xb = Math.min(x + 7, x0 + w);
+      c.fillStyle = ["#b0583c", "#a14f36", "#bb6244", "#a85a40"][Math.floor(rt() * 4)]; c.fillRect(xa, y, xb - xa, 3);
+      c.fillStyle = "#c97a5a"; c.fillRect(xa, y, Math.min(2, xb - xa), 1);   // a quina de cima pega luz
+    }
+    return;
+  }
+  if (mat === "concreto") {   // concreto aparente: placas de fôrma de 40 px com a junta e os furos dos tirantes
+    c.fillStyle = "#a8a7a2"; c.fillRect(x0, y0, w, h);
+    for (let i = 0; i < w * h / 10; i++) { c.fillStyle = rt() < 0.5 ? "#9d9c97" : "#b4b3ae"; c.fillRect(x0 + Math.floor(rt() * w), y0 + 3 + Math.floor(rt() * (h - 6)), 1, 1); }
+    c.fillStyle = "#8e8d88"; c.fillRect(x0, y0 + 16, w, 1);
+    for (let x = x0 + 20; x < x0 + w; x += 40) c.fillRect(x, y0 + 4, 1, h - 7);
+    c.fillStyle = "#7c7b77"; for (let x = x0 + 10; x < x0 + w; x += 20) { c.fillRect(x, y0 + 8, 1, 1); c.fillRect(x, y0 + 23, 1, 1); }
+    return;
+  }
+  if (mat === "vidro") {   // pele de vidro: caixilho escuro, painéis de 10 px em dois tons, travessa no meio e reflexos
+    c.fillStyle = "#2f3d47"; c.fillRect(x0, y0, w, h);
+    for (let x = x0 + 1; x < x0 + w; x += 10) {
+      const pw = Math.min(9, x0 + w - x);
+      c.fillStyle = "#5b9ab3"; c.fillRect(x, y0 + 4, pw, 10);
+      c.fillStyle = "#467f98"; c.fillRect(x, y0 + 16, pw, h - 19);
+    }
+    c.fillStyle = "#6f7f8a"; c.fillRect(x0, y0 + 14, w, 2);
+    c.fillStyle = "#a9d6e6";
+    for (let x = x0 + 6; x < x0 + w - 8; x += 30) for (let k = 0; k < 6; k++) { if (x + k + 1 >= x0 + w) break; c.fillRect(x + k, y0 + 12 - k, 1, 1); c.fillRect(x + k + 2, y0 + h - 5 - k, 1, 1); }
+    return;
+  }
+  c.fillStyle = "#e6cfa6"; c.fillRect(x0, y0, w, h);   // reboco: o de sempre (mesmo sorteio)
+  for (let i = 0; i < w * h / 14; i++) { c.fillStyle = r() < 0.5 ? "#dcc298" : "#efdab4"; c.fillRect(x0 + Math.floor(r() * w), y0 + 3 + Math.floor(r() * (h - 6)), 1, 1); }
+}
+function pintarFachada(c, atlas, p, r, mat = "reboco", regiao = null, marca = 0) {
+  const y0 = p.y + p.h, x0 = p.x, x1 = p.x + p.w, h = FACHADA, cor = PAREDES[mat] || PAREDES.reboco;
+  pintarParede(c, mat, x0, y0, p.w, h, r, rng(marca ^ 29));
+  c.fillStyle = cor.cornija[0]; c.fillRect(x0, y0, p.w, 3); c.fillStyle = cor.cornija[1]; c.fillRect(x0, y0 + 3, p.w, 1);   // cornija
+  c.fillStyle = cor.rodape[0]; c.fillRect(x0, y0 + h - 3, p.w, 3); c.fillStyle = cor.rodape[1]; c.fillRect(x0, y0 + h - 1, p.w, 1);   // rodapé
+  if (mat === "reboco") for (let x = x0 + 40; x < x1; x += 80) { c.fillStyle = "#d4b88c"; c.fillRect(x, y0 + 4, 2, h - 7); }   // pilastras
+  if (mat === "concreto") for (let x = x0 + 40; x < x1; x += 80) { c.fillStyle = "#8b8a85"; c.fillRect(x, y0 + 4, 3, h - 7); c.fillStyle = "#bdbcb7"; c.fillRect(x, y0 + 4, 1, h - 7); }
   const peca = (n, cx, base) => { const s = sprite(atlas, n); if (s) c.drawImage(atlas.img, s[0], s[1], s[2], s[3], Math.round(cx - s[2] / 2), base - s[3], s[2], s[3]); return s; };
   const porta = Math.round(x0 + p.w / 2), fora = [porta - 34, porta + 34], janelas = [];
   for (let x = x0 + 20; x < x1 - 10; x += 40) if (Math.abs(x - porta) > 30) {
+    if (mat === "vidro") {   // no vidro, a janela é um painel com caixilho mais grosso, do tamanho da peça das outras paredes
+      const s = sprite(atlas, "fachada_janela"); if (!s) continue;
+      const j = { x: Math.round(x - s[2] / 2), y: y0 + h - 3 - s[3], w: s[2], h: s[3] };
+      c.fillStyle = "#2a3640"; c.fillRect(j.x, j.y, j.w, j.h); c.fillStyle = "#4d8ba4"; c.fillRect(j.x + 1, j.y + 1, j.w - 2, j.h - 2);
+      c.fillStyle = "#a9d6e6"; c.fillRect(j.x + 1, j.y + 1, j.w - 2, 1);
+      for (let k = 0; k < 4; k++) c.fillRect(j.x + j.w - 6 + k, j.y + 7 - k, 1, 1);   // o brilho na quina
+      janelas.push(j);
+      continue;
+    }
+    if (mat === "tijolo") { const s = sprite(atlas, "fachada_janela"); if (s) { c.fillStyle = "#8c8a84"; c.fillRect(Math.round(x - s[2] / 2) - 1, y0 + h - 4 - s[3] - 1, s[2] + 2, 2); } }   // verga de concreto
     const s = peca("fachada_janela", x, y0 + h - 3);
     if (s) janelas.push({ x: Math.round(x - s[2] / 2), y: y0 + h - 3 - s[3], w: s[2], h: s[3] });
   }
@@ -1595,7 +1667,7 @@ function pintarFachada(c, atlas, p, r) {
   const arandelas = [porta - 18, porta + 18].map(x => { peca("fachada_arandela", x, y0 + 22); return { x, y: y0 + 8 }; });   // a lâmpada, não a base do sprite
   // floreiras entre as janelas, na calçada
   for (let x = x0 + 40; x < x1 - 20; x += 160) if (!fora.some(f => Math.abs(f - x) < 40)) peca("fachada_floreira", x, y0 + h + 8);
-  return { janelas, arandelas, porta: { x: porta, y: y0 + h - 2 } };
+  return { janelas, arandelas, porta: { x: porta, y: y0 + h - 2 }, material: mat, regiao: VASOS[regiao] ? regiao : null };
 }
 function montarExterior(atlas, obj0, W, H, p, marca, portaY) {
   const r = rng(marca ^ 11), ext = { carros: [], postes: [], ruaY: ruaY(p), ruaAlt: RUA_ALT, folga: FOLGA_CARRO };
@@ -1697,6 +1769,6 @@ function desenharPlacaReuniao(c, s) {
   c.restore();
 }
 
-return { pintarPlaca, ICONES, corDaSala, iconeDaSala, clarear, pintarQuadroPlacar, desenharCabines, iconeStatus, desenharStatus, placaReuniao, desenharPlacaReuniao, nomePlaca, montarPredio, desenharMesa, lampadaX, desenharCadeira, mistura, hex6, cor, rgb, funcaoDaSala, T, TELAS, PLACA_FONTE, PLACA_H, CATALOGO, FIXOS, SEM_ESPELHO, tamanho };
+return { materialDaFachada, MATERIAIS, pintarPlaca, ICONES, corDaSala, iconeDaSala, clarear, pintarQuadroPlacar, desenharCabines, iconeStatus, desenharStatus, placaReuniao, desenharPlacaReuniao, nomePlaca, montarPredio, desenharMesa, lampadaX, desenharCadeira, mistura, hex6, cor, rgb, funcaoDaSala, T, TELAS, PLACA_FONTE, PLACA_H, CATALOGO, FIXOS, SEM_ESPELHO, tamanho };
 })();
 window.Mapa = Mapa;

@@ -116,7 +116,7 @@ async function abrir(hash, { clima = CLIMA, reduzido = false, climaFalha = false
   // o Math numa ligação léxica da VM: os scripts o acham sem passar pelo objeto global contextualizado (lento a cada busca)
   vm.runInContext("const Math = globalThis.Math;", contexto);
   contexto.window.Som = som;
-  const scripts = ["static/festas.js", "static/avatar.js", "static/mundo_bairro.js", "static/mundo_mapa_arte.js", "static/mundo_mapa_perto.js",
+  const scripts = ["static/festas.js", "static/avatar.js", "static/regiao.js", "static/mundo_bairro.js", "static/mundo_mapa_arte.js", "static/mundo_mapa_perto.js",
     "static/mundo_mapa.js",
     "static/mundo_globo.js", "static/mundo_cidade_cenas.js", "static/mundo_cidade_planta.js", "static/mundo_festa.js",
     "static/mundo_cidade_chao.js", "static/mundo_cidade_letreiro.js", "static/mundo_cidade.js", "static/mundo.js"];
