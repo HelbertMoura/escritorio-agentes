@@ -14,6 +14,8 @@ const CP = contexto.window.CidadePlanta, MANIFESTO = contexto.window.CidadeCenas
 const ler = id => JSON.parse(readFileSync(`static/mundo/cenas/${id}.json`, "utf8"));
 const RECIFE = ler("recife");
 const copia = v => JSON.parse(JSON.stringify(v));
+const MUNDO = JSON.parse(readFileSync("static/mundo/mundo.json", "utf8"));
+const uf = id => { const c = [...MUNDO.cidades, ...MUNDO.niveis.brasil.medias].find(x => x.id === id); return c ? c.uf : ""; };
 
 // (a) a mesma planta que o recifeRaster de 7c0df2c, fora os campos novos
 function equivalencia() {
@@ -303,7 +305,12 @@ async function doManifesto(id) {
     const f = await abrir("#cidade=" + id, { clima: casa, escuro: 1, busca: "?data=" + data, imagemRecife: () => png(id) });
     await decodificar(f, dados.W, dados.H);
     await chegarAtlas(f);
-    vistas.push(festaNaPraca(f.M.niveis.cidade, `${id} ${data}`));
+    const W = f.contexto.window, esperada = W.Festas.naCidade({ id, uf: uf(id) }), e0 = f.M.niveis.cidade.enfeites;
+    if (!esperada) assert.equal(e0.chave, null, `${id} ${data}: sem festa`);
+    else {
+      assert.equal(e0.chave, esperada.chave, `${id} ${data}`);
+      vistas.push(festaNaPraca(f.M.niveis.cidade, `${id} ${data}`, esperada, W.MundoFesta));
+    }
     if (dados.festa && data === "2026-12-25") {   // as âncoras da cena no Natal, à noite: fios, contornos, pisca e palco
       const e = f.M.niveis.cidade.enfeites, a = dados.festa, onde = `${id} ${JSON.stringify(e)}`;
       assert.ok(e.fios === (a.fios || []).length && e.contornos === (a.contornos || []).length && e.acesas > 0, onde);

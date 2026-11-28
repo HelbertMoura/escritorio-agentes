@@ -148,22 +148,28 @@ async function chegarAtlas(m) {
   for (const img of m.contexto.imagens || []) if (String(img.src).startsWith("/mundo/atlas.png")) img.carregar();
   m.rodar(2);
 }
-// a festa do dia na cena de uma cidade (com o atlas): algo desenhado (na praça, nos cordões ou no palco), e a fonte e cada peça dentro da praça.
-// Devolve se alguma arte do atlas apareceu e se alguma forma por código apareceu
-function festaNaPraca(c, onde) {
+// a festa do dia na cena de uma cidade (com o atlas): algo desenhado (na praça, nos cordões, nos fios ou no palco), e a
+// fonte e cada peça dentro da praça. Devolve se alguma arte do atlas apareceu, se alguma forma por código apareceu e as
+// artes que essa festa pode levar (as peças a mais, as da festa e as da praça de cada enfeite), quando ela é dada
+function festaNaPraca(c, onde, festa, MundoFesta) {
   const e = c.enfeites, [x0, y0, x1, y1] = c.planta.praca.r;
   const dentro = r => r[0] >= x0 && r[1] >= y0 && r[2] <= x1 && r[3] <= y1;
   assert.ok(e.chave, `${onde}: a festa do dia`);
-  assert.ok(e.formas.length + e.pecas.length + e.cordoes + e.palco.length > 0, `${onde}: algo desenhado (na praça, nos cordões ou no palco)`);
+  assert.ok(e.formas.length + e.pecas.length + e.cordoes + e.fios + e.palco.length > 0, `${onde}: algo desenhado (na praça, nos cordões, nos fios ou no palco)`);
   assert.ok(e.fonte && dentro(e.fonte), `${onde}: fonte ${e.fonte} na praça`);
   for (const s of e.pecas) assert.ok(dentro(s.slice(1)), `${onde}: ${s[0]} na praça`);
-  return { pecas: e.pecas.length > 0, formas: e.formas.length > 0 };
+  const artes = festa && MundoFesta ? [...(MundoFesta.EXTRAS[festa.chave] || []), ...(festa.pecas || []),
+    ...festa.enfeites.map(n => MundoFesta.NA_PRACA[n]).filter(Boolean)] : null;
+  return { pecas: e.pecas.length + e.palco.length > 0, formas: e.formas.length > 0, artes };   // a arte no palco também conta
 }
-// em todas as datas juntas: se alguma arte de festa do atlas cabe na praça (a altura acima do pé e a largura no vão ao
-// lado da fonte, com as folgas de 2 px do mundo_festa.js), ao menos uma peça; senão, ao menos uma forma por código
+// em todas as datas juntas: se alguma arte que as festas vistas podem levar (ou, sem essa lista, qualquer arte de festa do
+// atlas) cabe na praça (a altura acima do pé e a largura no vão ao lado da fonte, com as folgas de 2 px do mundo_festa.js),
+// ao menos uma peça; senão, ao menos uma forma por código
 function festasDaCidade(vistas, praca, onde) {
   const [x0, y0, x1] = praca.r, meia = Math.ceil(praca.fonte[0] / 2), vao = Math.max(praca.x - meia - x0, x1 - praca.x - meia) - 4;
-  const cabe = Object.entries(ATLAS.quadros).some(([n, r]) => n.startsWith("festa-") && r[2] <= vao && r[3] <= praca.y - y0);
+  const vistasArtes = vistas.every(v => v.artes) ? new Set(vistas.flatMap(v => v.artes)) : null;
+  const cabe = Object.entries(ATLAS.quadros).some(([n, r]) => n.startsWith("festa-") && (!vistasArtes || vistasArtes.has(n))
+    && r[2] <= vao && r[3] <= praca.y - y0);
   assert.ok(vistas.some(v => (cabe ? v.pecas : v.formas)), `${onde}: ${cabe ? "arte" : "forma"} em ao menos uma data`);
 }
 

@@ -431,6 +431,6 @@ const MundoFesta = (() => {
     return { comecar, terminar, chao, desenhar, aereos, poste, telhado, noite, ar, estado,
              get itens() { return itens; }, get festa() { return festa; }, get desvio() { return desvio; } };
   }
-  return { criar, estouro, enquadrar };
+  return { criar, estouro, enquadrar, NA_PRACA: Object.freeze(NA_PRACA), EXTRAS: Object.freeze(EXTRAS) };
 })();
 window.MundoFesta = MundoFesta;
