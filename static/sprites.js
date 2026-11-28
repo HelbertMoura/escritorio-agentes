@@ -426,5 +426,28 @@
     return 'rgb(' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) { return Math.round(v + (255 - v) * 0.3); }).join(',') + ')';
   }
 
-  window.Sprites = { gente: gente, terminal: terminal, tucano: tucano, ehTucano: ehTucano, corSetor: corSetor, bichinho: bichinho, veiculo: veiculo, balao: balao, larguras: { carro: 28, van: 30, moto: 12 } };
+  // anel no chão em pixel: a faixa da cor é uma elipse em degraus na grade do mundo (fillRect inteiro, sem antialias), e o
+  // contorno escuro a abraça por fora e por dentro (os pixels a até e dela). e: a largura de cada faixa, em pixels do
+  // mundo (a vista geral engrossa). rx e ry: o tamanho por fora do contorno
+  function meiaLinha(R, Ry, dy) {   // meia largura da linha dy da elipse (meio pixel a mais: o topo não vira um ponto)
+    return Ry < 0 || Math.abs(dy) > Ry ? -1 : Math.round(R * Math.sqrt(Math.max(0, 1 - (dy * dy) / ((Ry + 0.5) * (Ry + 0.5)))));
+  }
+  function anel(c, cx, cy, rx, ry, escura, cor, e) {
+    e = Math.max(1, Math.round(e || 1));
+    var R = rx - e, Ry = ry - e, faixa = {}, contorno = {}, dy, x, i, j;
+    for (dy = -Ry; dy <= Ry; dy++) {
+      var fora = meiaLinha(R, Ry, dy), dentro = meiaLinha(R - e, Ry - e, dy);
+      for (x = -fora; x <= fora; x++) if (Math.abs(x) > dentro) faixa[x + "," + dy] = [x, dy];
+    }
+    for (var k in faixa) for (i = -e; i <= e; i++) for (j = Math.abs(i) - e; j <= e - Math.abs(i); j++) {   // em cruz: 1 px, sem engrossar nas quinas
+      var q = (faixa[k][0] + i) + "," + (faixa[k][1] + j);
+      if (!faixa[q]) contorno[q] = [faixa[k][0] + i, faixa[k][1] + j];
+    }
+    c.fillStyle = escura;
+    for (k in contorno) c.fillRect(cx + contorno[k][0], cy + contorno[k][1], 1, 1);
+    c.fillStyle = cor;
+    for (k in faixa) c.fillRect(cx + faixa[k][0], cy + faixa[k][1], 1, 1);
+  }
+
+  window.Sprites = { anel: anel, gente: gente, terminal: terminal, tucano: tucano, ehTucano: ehTucano, corSetor: corSetor, bichinho: bichinho, veiculo: veiculo, balao: balao, larguras: { carro: 28, van: 30, moto: 12 } };
 })();

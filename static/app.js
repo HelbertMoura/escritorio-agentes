@@ -1113,11 +1113,13 @@ function desenharEtiqueta(b, t, ocupadas) {
     if (px) Mapa.desenharStatus(ctx, b.status, Math.round(x + tam * 0.4), Math.round(y + (h - 9 * px) / 2), px);
   }
   if (espera) { // o anel no chão de quem espera você: na vista geral o selo fica pequeno, o anel diz na hora quem precisa de você
-    const cor = Mapa.rgb(Mapa.cor(est.classe === "aprovacao" ? "ambar" : "azul"));
-    const rx = Avatar.TAM * S * 0.45, ry = Avatar.TAM * S * 0.16;
-    ctx.beginPath(); ctx.ellipse(bx0, b.y * S, rx, ry, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(8,8,12,.55)"; ctx.lineWidth = Math.max(1.6, (3.4 * dpr) / cam.k); ctx.stroke();
-    ctx.strokeStyle = "rgb(" + cor + ")"; ctx.lineWidth = Math.max(0.8, (2 * dpr) / cam.k); ctx.stroke();
+    // em pixel, como o anel de seleção: contorno escuro de 1 px e a cor por dentro, pulso de 2 quadros (400 ms), parado
+    // com movimento reduzido. Na vista geral, cada faixa ganha mais pixels do mundo (nunca menos que ~1 px de tela)
+    const e = Math.max(1, Math.ceil((0.9 * dpr) / (S * cam.k))), abre = menosMovimento.matches ? 0 : Math.floor(t / 400) % 2;
+    const rx = Math.round(Avatar.TAM * 0.45) + 3 * (e - 1) + abre, ry = Math.round(Avatar.TAM * 0.16) + 3 * (e - 1) + abre;   // 3 faixas
+    if (S !== 1) { ctx.save(); ctx.scale(S, S); }
+    Sprites.anel(ctx, Math.round(b.x), Math.round(b.y), rx, ry, "#14121c", Mapa.cor(est.classe === "aprovacao" ? "ambar" : "azul"), e);
+    if (S !== 1) ctx.restore();
     // selo "!" (aprovação) ou "?" (pergunta): sempre aparece; pulsa até a pessoa resolver no agentes.chat
     const r = tam * (est.classe === "aprovacao" ? 1.1 : 0.9);   // sozinho (vista geral), do mesmo tamanho
     const bx = pilula ? pilula.x + w + r * 0.8 : bx0, by = pilula ? pilula.y + h / 2 : topo - r - 1;
