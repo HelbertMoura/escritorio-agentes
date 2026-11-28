@@ -25,6 +25,7 @@ const (
 	esperaMax = 5 * time.Minute
 
 	maxNome, maxPapel, maxNomeTucano = 40, 40, 60
+	maxAgentes                       = 500 // do get_state, o resto é ignorado
 	nivelLer                         = "read"
 )
 
@@ -100,6 +101,7 @@ type resultado struct {
 	Tools   []struct {
 		Name string `json:"name"`
 	} `json:"tools"`
+	NextCursor string `json:"nextCursor"`
 }
 
 // chamar é a lista fechada do que a ponte pede ao Tucano: nada fora deste switch sai daqui.
@@ -203,7 +205,7 @@ func (c *Cliente) Iniciar(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(r.Tools) == 0 {
+	if len(r.Tools) == 0 || r.NextCursor != "" { // lista paginada: o send_message podia estar na página seguinte
 		return errFormato
 	}
 	for _, t := range r.Tools {
@@ -285,6 +287,9 @@ func (c *Cliente) Equipe(ctx context.Context) (Equipe, error) {
 	}
 	e := Equipe{Nome: limpar(d.Tucano, maxNomeTucano), Nivel: nivelLer}
 	for _, a := range d.Agents {
+		if len(e.Agentes) == maxAgentes {
+			break
+		}
 		if formatoID.MatchString(a.ID) {
 			e.Agentes = append(e.Agentes, Agente{ID: a.ID, Nome: limpar(a.Name, maxNome), Papel: limpar(a.Role, maxPapel),
 				Chefe: limpar(a.ReportsTo, maxNome), Arquivado: a.Archived})

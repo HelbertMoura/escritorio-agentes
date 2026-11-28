@@ -109,6 +109,29 @@ func TestNivelDaChave(t *testing.T) {
 	}
 }
 
+func TestToolsListPaginadaRecusa(t *testing.T) {
+	f := novoFalso(t)
+	f.cursor = "pagina-2"
+	if err := NovoCliente(f.config()).Iniciar(ctx); !errors.Is(err, errFormato) {
+		t.Fatalf("nextCursor no tools/list: %v", err)
+	}
+}
+
+func TestCorteDe500Agentes(t *testing.T) {
+	f := novoFalso(t)
+	f.mudar(func() {
+		var agentes []any
+		for i := range 600 {
+			agentes = append(agentes, map[string]any{"id": fmt.Sprint("ag_", i), "name": fmt.Sprint("N", i)})
+		}
+		f.estado["agents"] = agentes
+	})
+	e, err := NovoCliente(f.config()).Equipe(ctx)
+	if err != nil || len(e.Agentes) != maxAgentes || e.Agentes[499].ID != "ag_499" {
+		t.Fatalf("%d %v", len(e.Agentes), err)
+	}
+}
+
 func TestTestar(t *testing.T) {
 	f := novoFalso(t)
 	if n, err := Testar(ctx, f.config()); err != nil || n != 3 {

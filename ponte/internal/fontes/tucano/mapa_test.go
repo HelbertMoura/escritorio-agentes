@@ -175,6 +175,15 @@ func TestTetoDe32Setores(t *testing.T) {
 	for _, b := range ws.Bands {
 		nas[mundo.Opcional(b.ID)] = true
 	}
+	for j, b := range ws.Bands { // só os membros que aparecem no teto de 24 (A00..A23; os chefes Cnn ficam de fora)
+		quer := []string{} // nunca null no JSON
+		if j < 24 {
+			quer = []string{fmt.Sprint("tucano:f", j)}
+		}
+		if !reflect.DeepEqual(b.Membros, quer) {
+			t.Errorf("%s: %v", b.ID, b.Membros)
+		}
+	}
 	for _, m := range ms { // A00..A23: os de setor cortado ficam sem band
 		if !nas[m.BandID] {
 			t.Errorf("%s aponta para um setor cortado: %s", m.ID, m.BandID)

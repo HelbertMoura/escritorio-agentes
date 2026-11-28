@@ -141,9 +141,11 @@ func setores(vivos []Agente, unico func(string) (int, bool)) (bands []maestri.Ba
 	})
 	bands, banda, chefe = []maestri.Band{}, map[int]string{}, map[int]bool{}
 	for _, raiz := range raizes[:min(len(raizes), maxBands)] {
-		b := maestri.Band{ID: prefixoID + "setor:" + vivos[raiz].ID, Nome: nome(raiz)}
+		b := maestri.Band{ID: prefixoID + "setor:" + vivos[raiz].ID, Nome: nome(raiz), Membros: []string{}}
 		for _, i := range arvore[raiz] {
-			b.Membros = append(b.Membros, prefixoID+vivos[i].ID)
+			if i < maxMoradores { // só quem aparece (vivos já vem por nome; o teto corta o fim)
+				b.Membros = append(b.Membros, prefixoID+vivos[i].ID)
+			}
 			banda[i] = b.ID
 		}
 		chefe[raiz] = true

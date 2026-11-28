@@ -60,8 +60,9 @@ type leitor struct {
 }
 
 // Rodar lê o Tucano até ctx acabar. Entrega quando algo muda e, a cada PassoEquipe, de novo o
-// que está valendo (quem recebe compara; um resultado perdido se corrige).
-func Rodar(ctx context.Context, op Opcoes, entregar func(Resultado)) {
+// que está valendo (quem recebe compara). entregar devolve false quando o resultado se perdeu
+// (fila cheia): ele volta a ser entregue a cada Passo até entrar.
+func Rodar(ctx context.Context, op Opcoes, entregar func(Resultado) bool) {
 	l := &leitor{op: padroes(op), vistoEm: map[string]time.Time{}}
 	var releitura time.Time
 	var entregue Resultado
@@ -81,11 +82,18 @@ func Rodar(ctx context.Context, op Opcoes, entregar func(Resultado)) {
 			log.Printf("tucano: %v sem resposta boa; os tucaninhos saem", l.op.Fora)
 			l.tirar()
 		}
+		pendente := false
 		if !reflect.DeepEqual(l.atual, entregue) || reforco && l.atual.Workspace != nil {
-			entregue = l.atual
-			entregar(entregue)
+			if entregar(l.atual) {
+				entregue = l.atual
+			} else {
+				pendente = !reflect.DeepEqual(l.atual, entregue)
+			}
 		}
 		acordar := releitura
+		if repetir := l.op.Agora().Add(l.op.Passo); pendente && repetir.Before(acordar) {
+			acordar = repetir
+		}
 		if l.cliente != nil && l.proxima.Before(acordar) {
 			acordar = l.proxima
 		}

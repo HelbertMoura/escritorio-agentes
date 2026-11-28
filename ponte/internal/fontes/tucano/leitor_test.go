@@ -37,11 +37,15 @@ func capturarLog(t *testing.T) *registro {
 }
 
 type leitura struct {
-	mu       sync.Mutex
-	entregas []Resultado
-	config   Config
-	ligado   bool
+	mu        sync.Mutex
+	entregas  []Resultado
+	config    Config
+	ligado    bool
+	descartar int // as próximas entregas que a fila "cheia" perde
+	perdidas  []Resultado
 }
+
+func (l *leitura) descartarProxima() { l.mu.Lock(); defer l.mu.Unlock(); l.descartar++ }
 
 func (l *leitura) ultimo() (Resultado, int) {
 	l.mu.Lock()
@@ -84,7 +88,17 @@ func rodar(t *testing.T, c Config, op Opcoes) *leitura {
 	fim := make(chan struct{})
 	go func() {
 		defer close(fim)
-		Rodar(ctx, op, func(r Resultado) { l.mu.Lock(); defer l.mu.Unlock(); l.entregas = append(l.entregas, r) })
+		Rodar(ctx, op, func(r Resultado) bool {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if l.descartar > 0 {
+				l.descartar--
+				l.perdidas = append(l.perdidas, r)
+				return false
+			}
+			l.entregas = append(l.entregas, r)
+			return true
+		})
 	}()
 	t.Cleanup(func() { cancelar(); <-fim })
 	return l
@@ -206,6 +220,23 @@ func TestLeitor401ParaAteOArquivoMudar(t *testing.T) {
 	c.URL = strings.Replace(c.URL, "127.0.0.1", "localhost", 1)
 	l.trocar(c, true)
 	ate(t, "volta a ler", l.mostrando)
+}
+
+// A entrega que tira o Ninho cai na fila cheia: sem Workspace não há reforço, e mesmo assim
+// o nil chega depois.
+func TestLeitorReentregaASaidaPerdida(t *testing.T) {
+	capturarLog(t)
+	f := novoFalso(t)
+	l := rodar(t, f.config(), Opcoes{PassoEquipe: time.Hour})
+	ate(t, "os moradores", l.mostrando)
+	l.descartarProxima()
+	f.mudar(func() { f.status = 401 })
+	ate(t, "a saída depois da perda", func() bool { return !l.mostrando() })
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.perdidas) != 1 || l.perdidas[0].Workspace != nil {
+		t.Fatalf("a perda devia ser a saída: %+v", l.perdidas)
+	}
 }
 
 func TestLeitorSemConfig(t *testing.T) {

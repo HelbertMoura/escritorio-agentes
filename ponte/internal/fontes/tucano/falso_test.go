@@ -31,6 +31,7 @@ type falso struct {
 	estado     map[string]any
 	execucoes  []map[string]any
 	talk       bool                        // o tools/list mostra o send_message
+	cursor     string                      // o nextCursor do tools/list
 	status     int                         // diferente de zero: responde este status
 	retryAfter string                      // com o status
 	cerca      func(corpo string) string   // troca o texto do get_state
@@ -114,7 +115,11 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.talk {
 			nomes = append(nomes, map[string]any{"name": "send_message"})
 		}
-		res = map[string]any{"tools": nomes}
+		lista := map[string]any{"tools": nomes}
+		if f.cursor != "" {
+			lista["nextCursor"] = f.cursor
+		}
+		res = lista
 	case "tools/call":
 		switch p.Params.Name {
 		case "get_state":

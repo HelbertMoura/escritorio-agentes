@@ -8,11 +8,14 @@ package tucano
 import (
 	"encoding/json"
 	"errors"
+	"io"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 )
 
 // ArquivoConfig fica na pasta da ponte (0600).
@@ -58,9 +61,29 @@ func Mascarar(c string) string {
 	return "tk_…" + c[len(c)-4:]
 }
 
-// LerConfig devolve a configuração válida, ou ok falso (falta, erro ou inválida: desligado).
+// avisouAberto evita repetir o aviso da permissão a cada releitura.
+var avisouAberto atomic.Bool
+
+// LerConfig devolve a configuração válida, ou ok falso (falta, erro, inválida ou legível por
+// outros usuários: desligado).
 func LerConfig(dir string) (Config, bool) {
-	dados, err := os.ReadFile(filepath.Join(dir, ArquivoConfig))
+	f, err := os.Open(filepath.Join(dir, ArquivoConfig))
+	if err != nil {
+		return Config{}, false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return Config{}, false
+	}
+	if os.PathSeparator == '/' && info.Mode().Perm()&0o077 != 0 { // no Windows a permissão Unix não diz nada
+		if !avisouAberto.Swap(true) {
+			log.Printf("tucano: o %s está aberto a outros usuários (%04o); a ponte não lê o Tucano até ele voltar a 0600", ArquivoConfig, info.Mode().Perm())
+		}
+		return Config{}, false
+	}
+	avisouAberto.Store(false)
+	dados, err := io.ReadAll(io.LimitReader(f, 64<<10))
 	if err != nil {
 		return Config{}, false
 	}

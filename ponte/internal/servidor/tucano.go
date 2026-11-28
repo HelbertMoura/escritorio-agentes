@@ -15,13 +15,13 @@ import (
 func init() { tucano.Versao = Versao }
 
 // lerTucano liga o leitor (fora da demonstração). O HTTP roda na goroutine dele, nunca no
-// consumidor único; com a fila cheia, o resultado se perde e o reforço do leitor corrige.
+// consumidor único; com a fila cheia, o resultado se perde e o leitor o entrega de novo.
 func (s *Servidor) lerTucano(ctx context.Context) {
 	if s.op.Tucano == nil || s.demo != nil {
 		return
 	}
 	op := tucano.Opcoes{Config: s.op.Tucano, Passo: s.op.TucanoPasso, PassoEquipe: s.op.TucanoEquipe, Fora: s.op.TucanoFora}
-	tucano.Rodar(ctx, op, func(r tucano.Resultado) { s.enfileirar(func() { s.definirTucano(r) }) })
+	tucano.Rodar(ctx, op, func(r tucano.Resultado) bool { return s.enfileirar(func() { s.definirTucano(r) }) })
 }
 
 // definirTucano troca o Ninho: publica quem chegou, mudou ou saiu e, se o workspace mudou,

@@ -45,6 +45,31 @@ func TestChaveValidaEMascarar(t *testing.T) {
 	}
 }
 
+func TestConfigAbertaFicaDesligada(t *testing.T) {
+	if os.PathSeparator != '/' {
+		t.Skip("permissão Unix")
+	}
+	saida := capturarLog(t)
+	dir := t.TempDir()
+	if err := GravarConfig(dir, Config{URL: "http://127.0.0.1:7337/mcp", Chave: chaveTeste}); err != nil {
+		t.Fatal(err)
+	}
+	arquivo := filepath.Join(dir, ArquivoConfig)
+	for _, modo := range []os.FileMode{0o640, 0o604, 0o644} {
+		os.Chmod(arquivo, modo)
+		if _, ok := LerConfig(dir); ok {
+			t.Errorf("%04o: deveria ficar desligado", modo)
+		}
+	}
+	if log := saida.String(); strings.Count(log, "\n") != 1 || !strings.Contains(log, "0640") || strings.Contains(log, dir) || strings.Contains(log, chaveTeste[3:]) {
+		t.Fatalf("um aviso só, sem caminho nem chave: %q", log)
+	}
+	os.Chmod(arquivo, 0o600)
+	if _, ok := LerConfig(dir); !ok {
+		t.Fatal("0600 volta a valer")
+	}
+}
+
 func TestGravarELerConfig(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "ponte")
 	if _, ok := LerConfig(dir); ok {
