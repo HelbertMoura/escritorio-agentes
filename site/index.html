@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="fontes/PixeloidSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fontes/figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="estilo.css?v=13">
+  <link rel="stylesheet" href="estilo.css?v=14">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -48,7 +48,7 @@
           { "@type": "Question", "name": "Quanto custa?",
             "acceptedAnswer": { "@type": "Answer", "text": "Nada. O código é aberto, sob a licença AGPL-3.0, e roda na sua própria máquina." } },
           { "@type": "Question", "name": "Com quais agentes ela funciona?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax." } },
+            "acceptedAnswer": { "@type": "Answer", "text": "Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax. Os agentes do Tucano também aparecem, como tucaninhos, somente leitura." } },
           { "@type": "Question", "name": "Vocês fazem parte do agentes.chat ou do Maestri?",
             "acceptedAnswer": { "@type": "Answer", "text": "Não. A Firmópolis é um projeto independente da Dev Maniac's. Usamos os dois todos os dias, admiramos o trabalho dos dois times e fizemos o escritório para conversar com eles pelos caminhos oficiais." } },
           { "@type": "Question", "name": "Meus dados saem da minha máquina?",
@@ -158,7 +158,20 @@
       </div>
 
       <div class="faixa andares">
-        <div class="poco" aria-hidden="true"><div class="elevador"><canvas class="elevador-mascote" width="32" height="32"></canvas><span class="elevador-visor">13</span></div></div>
+        <div class="poco" aria-hidden="true"><div class="elevador"><canvas class="elevador-mascote" width="32" height="32"></canvas><span class="elevador-visor">14</span></div></div>
+
+        <article class="andar" data-andar="14">
+          <p class="placa-andar"><span>14</span>Tucano</p>
+          <div class="andar-texto">
+            <h3>Os agentes do Tucano viram tucaninhos.</h3>
+            <p>Usa o <a href="https://tucano.sh" rel="noopener">Tucano</a>? Pela ponte local, os agentes dele chegam ao escritório como tucaninhos, com a sala Ninho só para eles. Eles andam pelo prédio, ganham o &quot;!&quot; quando esperam a sua aprovação e o &quot;?&quot; quando têm uma pergunta, e voltam a digitar na mesa enquanto respondem.</p>
+            <p>É somente leitura: o escritório mostra, e a aprovação acontece no próprio Tucano.</p>
+          </div>
+          <figure class="janela janela-larga">
+            <img src="img/tucano.webp?v=3" srcset="img/tucano-m.webp?v=3 640w, img/tucano.webp?v=3 960w" sizes="(max-width: 860px) calc(100vw - 32px), 620px" alt="Três tucaninhos, Pena, Ninho e Arara, na recepção do escritório, cada um com o balão de quem espera aprovação ou tem uma pergunta; ao lado, a sala Novos com as mesas e o porteiro Seu Lima na entrada." width="960" height="537" loading="lazy" decoding="async">
+            <figcaption>Tucaninhos esperando você, com dados fictícios.</figcaption>
+          </figure>
+        </article>
 
         <article class="andar andar-invertido" data-andar="13">
           <p class="placa-andar"><span>13</span>Responder</p>
@@ -363,6 +376,7 @@
       <div class="folhinha-cabeca">
         <h2 id="titulo-folhinha" class="titulo-secao">A firma tem folhinha.</h2>
         <p>São 13 datas que vêm de fábrica, com enfeites, chapéus e falas próprias. A Páscoa e o Carnaval são calculados todo ano. No Personalizar, dá para desligar qualquer uma e criar até 24 datas da sua empresa, como o aniversário da firma ou a semana do lançamento.</p>
+        <p>No Mundo, as 90 cidades também entram na festa: Natal, Réveillon e Carnaval, mais as festas de cada região, como o São João, o Festival de Parintins e o Círio de Nazaré. As 12 cidades do exterior seguem o próprio calendário.</p>
       </div>
       <div class="folhinha-grade">
         <ol class="folhas" aria-label="Datas comemorativas">
@@ -412,6 +426,16 @@
           <p class="festa-fala" aria-live="polite">Ho ho ho!</p>
           <figcaption class="festa-legenda"><strong>Natal.</strong> Pisca-pisca, árvore, presentes, guirlanda e gorro de Papai Noel, de 1º a 29 de dezembro.</figcaption>
         </figure>
+        <div class="janela-par festas-cidades">
+          <figure class="janela">
+            <img src="img/festa-sao-joao-recife.webp?v=3" srcset="img/festa-sao-joao-recife-m.webp?v=3 640w, img/festa-sao-joao-recife.webp?v=3 960w" sizes="(max-width: 860px) calc(100vw - 32px), 470px" alt="O Recife Antigo à noite no São João: bandeirinhas coloridas sobre os sobrados, a fogueira acesa na praça e a placa da recepção." width="960" height="640" loading="lazy" decoding="async">
+            <figcaption>São João no Recife, gravado da página Mundo.</figcaption>
+          </figure>
+          <figure class="janela">
+            <img src="img/festa-reveillon-foz.webp?v=3" srcset="img/festa-reveillon-foz-m.webp?v=3 640w, img/festa-reveillon-foz.webp?v=3 960w" sizes="(max-width: 860px) calc(100vw - 32px), 470px" alt="Foz do Iguaçu na noite de Réveillon, vista de cima: a praça contornada de luzes amarelas, brancas e roxas e a recepção ao lado." width="960" height="640" loading="lazy" decoding="async">
+            <figcaption>Réveillon em Foz do Iguaçu, gravado da página Mundo.</figcaption>
+          </figure>
+        </div>
       </div>
     </section>
 
@@ -443,6 +467,7 @@
             <li><strong>Equipe</strong><span>Contas por convite, chat geral, salas e DM com menções e anexos, mural, status e reuniões com agenda.</span></li>
             <li><strong>Visitas</strong><span>Quem da equipe está com o escritório aberto aparece no mapa, e um link de 1 hora traz alguém de fora para a sala de reunião.</span></li>
             <li><strong>Terminais da sua máquina</strong><span>Pela ponte local, ou de outra máquina pelo espelho, sem túnel. A cor diz o programa e o acessório, o papel. O Maestri ganha uma sala por workspace.</span></li>
+            <li><strong>Tucano</strong><span>Os agentes do Tucano viram tucaninhos no mapa, somente leitura: a aprovação continua no Tucano.</span></li>
             <li><strong>Responder do escritório</strong><span>Permitir ou Negar os pedidos dos terminais e responder as perguntas deles no cartão, também no celular.</span></li>
             <li><strong>Jornal da semana</strong><span>Manchete, notas e os números de cada agente nesta semana e na passada.</span></li>
           </ul>
@@ -465,7 +490,7 @@
             <li><strong>Times automáticos</strong><span>Pelo setor, pelo nome ou pelo papel de cada agente, com prévia antes de salvar.</span></li>
             <li><strong>Andares por cidade</strong><span>Cada workspace vira um andar, cada andar com a cidade, o tempo e a hora dele, e o térreo é um saguão comum.</span></li>
             <li><strong>Vida social e modo sério</strong><span>Amizades, briga no ringue com placar, fofoca e greve. Um interruptor pausa tudo isso para apresentar.</span></li>
-            <li><strong>App e aviso no celular</strong><span>Instale na tela de início e receba um aviso quando um agente pedir você.</span></li>
+            <li><strong>App e aviso no celular</strong><span>Instale na tela de início, ou pelo app Android quando ele chegar à Google Play, e receba um aviso quando um agente pedir você.</span></li>
           </ul>
         </div>
         </div>
@@ -512,6 +537,18 @@
       </ul>
     </section>
 
+    <section id="app" class="faixa app" aria-labelledby="titulo-app">
+      <div class="app-texto">
+        <h2 id="titulo-app" class="titulo-secao">Baixe o app.</h2>
+        <p>No Android, o app abre o escritório em tela cheia, sem a barra do navegador. Quando um agente pede você, a notificação chega no celular, e um toque leva até ele.</p>
+      </div>
+      <div class="lojas">
+        <p class="loja-breve" data-play="breve">Em breve na Google Play</p>
+        <a class="loja-selo" data-play="link" href="https://play.google.com/store/apps/details?id=br.com.devmaniacs.firmopolis" rel="noopener" hidden><img src="img/google-play-pt-br.png?v=1" alt="Disponível no Google Play" width="646" height="250"></a>
+        <p class="loja-breve">iPhone em breve</p>
+      </div>
+    </section>
+
     <section id="instalar" class="instalar" aria-labelledby="titulo-instalar">
       <div class="faixa instalar-grade">
         <div>
@@ -546,7 +583,7 @@ sudo AGENTES_ORG=<span class="var">&lt;id&gt;</span> bash instalar.sh</code></pr
       </details>
       <details>
         <summary>Com quais agentes ela funciona?</summary>
-        <p>Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax.</p>
+        <p>Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax. Os agentes do Tucano também aparecem, como tucaninhos, somente leitura.</p>
       </details>
       <details>
         <summary>Meus dados saem da minha máquina?</summary>
@@ -652,6 +689,6 @@ sudo AGENTES_ORG=<span class="var">&lt;id&gt;</span> bash instalar.sh</code></pr
   <script src="avatar.js?v=4"></script>
   <script src="sprites.js?v=8"></script>
   <script src="menu.js?v=1"></script>
-  <script src="site.js?v=9"></script>
+  <script src="site.js?v=10"></script>
 </body>
 </html>

@@ -472,3 +472,14 @@ details p { margin: 0; padding: 0 20px 20px; color: var(--texto-2); }
   .versao-cabeca { position: static; }
   .versao-corpo code { overflow-wrap: anywhere; }
 }
+
+/* ---------- Baixe o app: o selo da Google Play só aparece com PLAY_PUBLICADO (site.js) ---------- */
+.app { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 24px 48px; align-items: center; padding-block: 64px; }
+.app-texto p { margin: 0; max-width: 56ch; color: var(--texto-2); text-wrap: pretty; }
+.lojas { display: grid; gap: 12px; justify-items: start; }
+.loja-breve { margin: 0; padding: 10px 14px; border: 2px dashed #5a5a6a; color: var(--creme); font: .95rem var(--fonte-pixel); }   /* tracejado: é aviso, não botão */
+.loja-breve[hidden], .loja-selo[hidden] { display: none; }
+.loja-selo { display: block; width: 200px; }
+.loja-selo img { display: block; width: 100%; height: auto; }
+.festas-cidades { width: 100%; max-width: 960px; justify-self: center; }
+@media (max-width: 860px) { .app { grid-template-columns: 1fr; padding-block: 48px; } }
