@@ -44,8 +44,24 @@ const Efeitos = (() => {
     }
     return x;
   }
+  // a sombra do sol na calçada (das 6h às 18h): de manhã o sol vem da esquerda e as sombras vão para a direita, ao meio-dia
+  // ficam curtas e à tarde viram para a esquerda. A fachada faz uma faixa no chão e cada poste uma risca de pixel
+  function sombraDoSol(c, ceu) {
+    const e = P.externos, p = P.predioRet, h = ceu.h; if (!e || !p || h < 6 || h > 18) return;
+    const a = 0.26 * (1 - ceu.escuro); if (a < 0.03) return;
+    const lado = (12 - h) / 6, baixo = Math.abs(lado), comp = Math.round(4 + 14 * baixo), dx = Math.sign(lado);
+    c.fillStyle = `rgba(30,24,40,${a})`;
+    const y0 = e.ruaY - 27, fundo = 1 + Math.round(4 * baixo);   // a calçada começa 24 + 3 px acima do asfalto
+    c.fillRect(Math.round(p.x + (dx > 0 ? 0 : -fundo * 2)), y0 + 2, p.w + fundo * 2, fundo);
+    for (const q of e.postes) {
+      const bx = Math.round(q.x), by = e.ruaY - 5;
+      for (let k = 0; k < comp; k++) c.fillRect(bx + dx * k, by - Math.floor((k * 6) / comp), 2, 1);
+    }
+  }
+
   function exterior(c, dt, t, ceu) {
     const e = P.externos; if (!e) return;
+    sombraDoSol(c, ceu);
     for (const car of e.carros) {
       const dir = car.faixa ? -1 : 1, nome = dir < 0 ? car.nome + "_esq" : car.nome, s = tam(nome) || tam(car.nome);
       if (!s) continue;
@@ -63,19 +79,38 @@ const Efeitos = (() => {
   function luzesNoite(c, ceu) {
     const n = ceu.escuro; if (n < 0.15 || !P.externos) return;
     c.globalCompositeOperation = "lighter";
-    for (const p of P.externos.postes) brilho(c, p.x, p.y + 2, 40, `rgba(255,214,140,${0.45 * n})`);
+    for (const p of P.externos.postes) brilho(c, p.x, p.y + 2, 30, `rgba(255,214,140,${0.45 * n})`);
     for (const o of P.objetos) if (o.luz && o.nome === "placa_expediente") brilho(c, o.luz.x, o.luz.y, 14, hexA(o.luz.cor, 0.5 * n));   // luzinha da placa
-    for (const car of P.externos.carros) if (car.farol) {
-      const g = c.createLinearGradient(car.farol.x, 0, car.farol.x + car.farol.dir * 46, 0);
-      g.addColorStop(0, `rgba(255,245,200,${0.45 * n})`); g.addColorStop(1, "rgba(0,0,0,0)");
-      c.fillStyle = g; c.beginPath(); c.moveTo(car.farol.x, car.farol.y - 1); c.lineTo(car.farol.x + car.farol.dir * 46, car.farol.y - 7); c.lineTo(car.farol.x + car.farol.dir * 46, car.farol.y + 6); c.closePath(); c.fill();
-    }
+    for (const car of P.externos.carros) if (car.farol) farol(c, car.farol.x, car.farol.y, car.farol.dir, 45, `rgba(255,245,200,${0.45 * n})`);
     c.globalCompositeOperation = "source-over";
   }
 
+  // luz em pixel: 3 degraus duros (como as poças do app.js), sem degradê liso. O disco de cada raio e cor é feito uma vez
+  const DISCOS = new Map();
+  function disco(R, rgb) {
+    const chave = R + "|" + rgb; let cv = DISCOS.get(chave); if (cv) return cv;
+    cv = document.createElement("canvas"); cv.width = cv.height = R * 2;
+    const g = cv.getContext("2d"), img = g.createImageData(R * 2, R * 2), [cr, cg, cb] = rgb.split(",").map(Number);
+    for (let y = 0; y < R * 2; y++) for (let x = 0; x < R * 2; x++) {
+      const d = Math.hypot(x + 0.5 - R, y + 0.5 - R) / R, i = (y * R * 2 + x) * 4;
+      img.data[i] = cr; img.data[i + 1] = cg; img.data[i + 2] = cb; img.data[i + 3] = d < 1 / 3 ? 255 : d < 2 / 3 ? 170 : d < 1 ? 85 : 0;
+    }
+    g.putImageData(img, 0, 0); DISCOS.set(chave, cv); return cv;
+  }
   function brilho(c, x, y, r, cor) {
-    const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, cor); g.addColorStop(1, "rgba(0,0,0,0)");
-    c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+    const i = cor.lastIndexOf(","), a = parseFloat(cor.slice(i + 1)) * 0.7, R = Math.max(1, Math.round(r));
+    if (!(a > 0.004)) return;
+    const antes = c.globalAlpha; c.globalAlpha = Math.min(1, antes * a);
+    c.drawImage(disco(R, cor.slice(cor.indexOf("(") + 1, i).replace(/\s/g, "")), Math.round(x) - R, Math.round(y) - R);
+    c.globalAlpha = antes;
+  }
+  // o farol: um cone de pixel que abre 1 px a cada 5 e enfraquece em 3 faixas (dir 1: para a direita)
+  function farol(c, x, y, dir, comp, cor) {
+    const i = cor.lastIndexOf(","), a = parseFloat(cor.slice(i + 1)), rgb = cor.slice(0, i);
+    for (let k = 0; k < comp; k++) {
+      const meia = 1 + Math.floor(k / 5), faixa = Math.floor((k * 3) / comp);
+      c.fillStyle = `${rgb},${(a * (3 - faixa)) / 3})`; c.fillRect(Math.round(x + dir * k) - (dir < 0 ? 1 : 0), Math.round(y) - meia, 1, 2 * meia);
+    }
   }
 
   // ---------------- telas: canais de TV, videogame e fliperama (t = 0 com menos movimento: tudo parado)
@@ -165,7 +200,7 @@ const Efeitos = (() => {
       return true;
     }
     if (n === "ring_light") { ringLight(c, o); return true; }
-    if (n === "placa_expediente") { placaExpediente(c, o); return true; }
+    if (n === "placa_expediente") { placaExpediente(c, o, t); return true; }
     const pc = PECAS[n];
     if (pc) { peca(c, o, pc[0], pc[1]); return true; }
     if (!BALANCA.test(n) || !t) return false;
@@ -425,6 +460,7 @@ const Efeitos = (() => {
 
   // animados presos na parede que não vêm do atlas (true = já desenhou)
   function animado(c, a, t) {
+    if (a.tipo === "slides") { slides(c, a, t); return true; }
     if (a.tipo !== "ar") return false;
     const { x, y, w, h } = a, ligado = !a.sala || a.sala.luz > 0.5;
     px(c, x - 1, y - 1, w + 2, h + 2, "#23212f"); px(c, x, y, w, h, "#e9edf2"); px(c, x, y, w, 1, "#ffffff"); px(c, x, y + h - 1, w, 1, "#a9b0bb");
@@ -436,6 +472,35 @@ const Efeitos = (() => {
       px(c, x + 4 + k * 6 + Math.round(Math.sin(f * 6 + k)), y + h + 1 + f * 9, 3, 1, `rgba(215,238,255,${0.4 * (1 - f)})`);
     }
     return true;
+  }
+
+  // a TV da reunião passa a apresentação: o slide 0 é o gráfico do próprio sprite e os outros são desenhados aqui. Troca a
+  // cada 6 s com a sala em uso (12 s vazia), com uma cortina de 3 quadros de 50 ms. t = 0 (menos movimento): o slide 0
+  const SLIDE_FUNDO = "#e8f6fb", SLIDE_TINTA = "#1e3068", SLIDE_CORES = ["#3a92e6", "#f2a93b", "#d23c3c", "#3fae5a"];
+  function slides(c, a, t) {
+    if (!t) return;
+    const passo = a.sala && a.sala.luz >= 0.5 ? 6000 : 12000, n = Math.floor(t / passo) % 4, dentro = t % passo;
+    const { x, y, w, h } = a;
+    if (n) {
+      px(c, x, y, w, h, SLIDE_FUNDO); px(c, x, y, w, 3, SLIDE_TINTA); px(c, x + 2, y + 1, 9, 1, "#ffffff");   // a barra do título
+      if (n === 1) { // tópicos
+        for (let k = 0; k < 4; k++) { px(c, x + 3, y + 6 + k * 3, 2, 1, SLIDE_CORES[k]); px(c, x + 7, y + 6 + k * 3, 8 + ((k * 7) % 11), 1, "#5a6b8a"); }
+      } else if (n === 2) { // pizza em pixel e a legenda
+        const cx = x + 9, cy = y + 10;
+        for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+          if (dx * dx + dy * dy > 27) continue;
+          const ang = (Math.atan2(dy, dx) + Math.PI * 2.5) % (Math.PI * 2), fat = ang < 2.6 ? 0 : ang < 4.4 ? 1 : ang < 5.6 ? 2 : 3;
+          px(c, cx + dx, cy + dy, 1, 1, SLIDE_CORES[fat]);
+        }
+        for (let k = 0; k < 3; k++) { px(c, x + 18, y + 6 + k * 4, 2, 2, SLIDE_CORES[k]); px(c, x + 21, y + 6 + k * 4, 5, 1, "#5a6b8a"); }
+      } else { // quadro de tarefas: 3 colunas com cartões
+        for (let k = 0; k < 3; k++) {
+          px(c, x + 2 + k * 9, y + 5, 8, 1, SLIDE_TINTA);
+          for (let j = 0; j < 3 - k; j++) px(c, x + 3 + k * 9, y + 7 + j * 3, 6, 2, SLIDE_CORES[(k + j) % 4]);
+        }
+      }
+    }
+    if (dentro < 150) px(c, x, y, Math.ceil((w * (Math.floor(dentro / 50) + 1)) / 3), h, SLIDE_TINTA);   // a cortina da troca
   }
 
   // ---------------- animação por cima dos objetos
@@ -452,6 +517,9 @@ const Efeitos = (() => {
         const f = (t / 1500 + k / 3 + fase) % 1;
         px(c, bx + Math.round(Math.sin(f * 7 + k)), o.y + 21 - f * 12, f > 0.6 ? 2 : 1, 1, `rgba(225,248,255,${0.9 - f * 0.5})`);
       }
+    } else if (n === "bebedouro" && t) { // de tempos em tempos, uma bolha sobe no galão (4 degraus de 120 ms)
+      const f = Math.floor((t + o.x * 53) / 120) % 60;
+      if (f < 4) { const by = o.y + 15 - f * 3; px(c, o.x + 8, by, 2, 2, "#cfeaff"); px(c, o.x + 8, by, 1, 1, "#ffffff"); }
     } else if (n === "cafeteira" && t) { // café fumegando
       for (let k = 0; k < 3; k++) { const f = (t / 1300 + k / 3) % 1; px(c, o.x + o.w * 0.45 + Math.round(Math.sin(f * 6 + k)), o.y + 8 - f * 9, 1, 2, `rgba(255,255,255,${0.6 * (1 - f)})`); }
     } else if (n === "jukebox") { // luzes correndo no arco
@@ -826,19 +894,21 @@ const Efeitos = (() => {
   }
   // placa de loja na entrada: ABERTO com o horário e luz verde, ou FECHADO com a hora de abrir e luz vermelha (o âmbar é
   // só do "esperando você"). Segue a hora do mapa (?hora, Simulação, demonstração) e o expediente do Personalizar.
-  function placaExpediente(c, o) {
-    const E = window.Expediente, fechado = !!E && E.fora(Ceu.agora().h);
-    const x = o.x + 2, y = o.y, w = o.w - 4, cor = fechado ? "#f87171" : "#4ade80";   // 2 px de folga de cada lado (mapa.js)
-    const t1 = fechado ? "FECHADO" : "ABERTO", t2 = !E ? "07:00-20:00" : fechado ? `ABRE ${E.proximaAbertura()}` : `${E.abre}-${E.fecha}`;
+  // na última meia hora do expediente, o letreiro avisa que vai fechar: "ABERTO" pisca com a luzinha (t = 0: aceso, sem piscar)
+  function placaExpediente(c, o, t = 0) {
+    const E = window.Expediente, h = Ceu.agora().h, fechado = !!E && E.fora(h), fechando = !!E && !fechado && E.fora((h + 0.5) % 24);
+    const x = o.x + 2, y = o.y, w = o.w - 4, cor = fechado ? "#f87171" : fechando ? "#fbbf24" : "#4ade80";   // 2 px de folga de cada lado (mapa.js)
+    const apagado = fechando && t && Math.floor(t / 500) % 2;
+    const t1 = fechado ? "FECHADO" : "ABERTO", t2 = !E ? "07:00-20:00" : fechado ? `ABRE ${E.proximaAbertura()}` : fechando ? `FECHA ${E.fecha}` : `${E.abre}-${E.fecha}`;
     px(c, x + 5, y + 32, w - 10, 2, "rgba(0,0,0,.22)");                                     // sombra no gramado
     px(c, x + 9, y + 25, 2, 8, "#3a3f58"); px(c, x + w - 11, y + 25, 2, 8, "#3a3f58");      // pés
     px(c, x, y, w, 26, "#1b1a26"); px(c, x + 1, y + 1, w - 2, 24, "#0d1020");
     px(c, x + 1, y + 1, w - 2, 1, cor);                                                       // filete na cor do estado
     c.font = "8px Silkscreen, monospace"; c.textAlign = "left"; c.textBaseline = "alphabetic";
     const l1 = Math.ceil(c.measureText(t1).width), x1 = Math.round(x + (w - l1 - 6) / 2) + 6;
-    o.luz = { x: x1 - 4, y: y + 8, cor };                                                     // para o brilho de noite
-    px(c, x1 - 6, y + 6, 3, 3, cor); px(c, x1 - 6, y + 6, 1, 1, "#ffffff");                   // luzinha
-    c.fillStyle = cor; c.fillText(t1, x1, y + 11);
+    o.luz = apagado ? null : { x: x1 - 4, y: y + 8, cor };                                    // para o brilho de noite
+    px(c, x1 - 6, y + 6, 3, 3, apagado ? "#3a3f58" : cor); if (!apagado) px(c, x1 - 6, y + 6, 1, 1, "#ffffff");   // luzinha
+    c.fillStyle = apagado ? "#3a3f58" : cor; c.fillText(t1, x1, y + 11);
     c.fillStyle = "#e5e7eb"; c.fillText(t2, Math.round(x + (w - c.measureText(t2).width) / 2), y + 21);
   }
 

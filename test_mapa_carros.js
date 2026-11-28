@@ -85,14 +85,12 @@ for (const faixa of [0, 1]) {
     assert.equal(viajante.farol.x, x, car.nome);
     assert.equal(viajante.farol.dir, dir, car.nome);
     if (car.nome === "carro1") assert.equal(viajante.farol.y - sprite.y, 8, "farol à altura do farol pintado do hatch");
-    const fachos = [], pincel = {
-      createLinearGradient(...p) { fachos.push(p); return { addColorStop() {} }; },
-      beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {},
-    };
+    const fachos = [], pincel = { fillRect(x, y, w, h) { fachos.push(x); } };   // o facho é um cone de pixel (colunas de 1 px)
     c.Efeitos.luzesNoite(pincel, { escuro: 0 });
     assert.equal(fachos.length, 0, "de dia o farol não projeta facho");
     c.Efeitos.luzesNoite(pincel, { escuro: 1 });
-    assert.deepEqual(fachos, [[x, 0, x + dir * 46, 0]], "facho noturno segue o sentido da viagem");
+    assert.equal(fachos.length, 45, "facho noturno: 45 colunas");
+    assert.deepEqual([Math.min(...fachos), Math.max(...fachos)], dir > 0 ? [Math.round(x), Math.round(x) + 44] : [Math.round(x) - 45, Math.round(x) - 1], "facho noturno segue o sentido da viagem");
   }
 }
 c.Efeitos.iniciar(predio, { json: ATLAS, img: {} }, { empresa: "X" }, null);

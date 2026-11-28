@@ -250,8 +250,9 @@ function pintarCabine(c, x, chao) {
   pintaPx(c, x + 2, fy, w + 2, 2, "rgba(30,40,60,.18)");                                                             // sombra
 }
 // a bancada de mármore claro sobre o gabinete de madeira, com duas cubas, as torneiras, o sabonete e o espelho em cima
+const cubasDaBancada = (x, w) => [x + Math.round(w * 0.27), x + Math.round(w * 0.73)];
 function pintarBancada(c, x, chao, w) {
-  const cubas = [x + Math.round(w * 0.27), x + Math.round(w * 0.73)];
+  const cubas = cubasDaBancada(x, w);
   // espelho: moldura, vidro azulado e o reflexo na diagonal
   const ex = x + 2, ey = chao - 27, ew = w - 4, eh = 19;
   pintaPx(c, ex, ey, ew, eh, "#6b7682"); pintaPx(c, ex + 1, ey + 1, ew - 2, eh - 2, "#bcdcec");
@@ -288,13 +289,25 @@ function pintarLixeiraWc(c, x, base) {
   pintaPx(c, x + 3, base - 1, 3, 1, "#3a3f48");                                                // o pedal
   pintaPx(c, x, base, 10, 1, "rgba(0,0,0,.18)");
 }
-// por cima do fundo, a cada quadro: o sinal do trinco (verde vago, vermelho ocupado) e, ocupada, os pés na fresta da porta
-function desenharCabines(c, b) {
+// por cima do fundo, a cada quadro: o sinal do trinco (verde vago, vermelho ocupado) e, ocupada, os pés na fresta da porta.
+// A torneira mal fechada pinga: uma gota de 1 px cai em 4 degraus até a cuba e respinga num quadro (t = 0, com menos
+// movimento: parada na boca da torneira)
+function desenharCabines(c, b, t = 0) {
   for (const k of (b && b.cabines) || []) {
     const fy = k.chao + CABINE.fundo, topo = fy - CABINE.alto, x = k.px + CABINE.w - 5;
     pintaPx(c, x, topo + 10, 2, 2, k.ocupada ? "#e5484d" : "#3fbf5f");
     if (k.ocupada) { pintaPx(c, k.x - 4, fy - 2, 3, 2, "#1d1b26"); pintaPx(c, k.x + 1, fy - 2, 3, 2, "#1d1b26"); }
   }
+  if (b && b.sensor) { // o sensor de presença no alto da parede: o led fica verde com a luz acesa
+    pintaPx(c, b.sensor.x, b.sensor.y, 5, 3, "#7d8a97"); pintaPx(c, b.sensor.x + 1, b.sensor.y, 3, 2, "#eef1f4");
+    pintaPx(c, b.sensor.x + 2, b.sensor.y + 1, 1, 1, b.sala && b.sala.luz >= 0.5 ? "#3fbf5f" : "#8a2f33");
+  }
+  ((b && b.torneiras) || []).forEach((g, i) => {
+    const f = Math.floor((t + i * 1300) / 120) % 22;   // 2,6 s por gota, cada torneira no seu tempo
+    if (f < 4) pintaPx(c, g.x, g.y + f, 1, 1, "#7fc4f2");
+    else if (f === 4) { pintaPx(c, g.x - 1, g.y + 3, 1, 1, "#bfe3fa"); pintaPx(c, g.x + 1, g.y + 3, 1, 1, "#bfe3fa"); }
+    else if (!t) pintaPx(c, g.x, g.y, 1, 1, "#7fc4f2");
+  });
 }
 
 // A identidade do time: um tapete (9-slice em pixel art) sob o grupo de mesas, na cor do time, e um filete dela no alto
@@ -877,7 +890,9 @@ function montar(atlas, config, grupos, planta) {
   {
     const s = reuniao, cx = s.px + s.pw / 2, chao = s.chao;
     // a porta fica no meio da parede: a tela vai para a esquerda dela (a placa vai para a direita) e a janela no canto
-    naParede(tem("tela_reuniao") ? "tela_reuniao" : "lousa", s.px + 50, chao - 3);
+    const tv = naParede(tem("tela_reuniao") ? "tela_reuniao" : "lousa", s.px + 50, chao - 3);
+    // a apresentação troca de slide na tela (efeitos.js: animado "slides"); o vidro vai de (3, 2) a (31, 18) no sprite
+    if (tv && tv.nome === "tela_reuniao") animados.push({ tipo: "slides", parede: true, x: tv.x + 3, y: tv.y + 2, w: 29, h: 17, sala: s });
     janela(s.px + 16, chao - 14, 22, 22);
     obj("tapete3", cx, chao + 5.4 * T + 6);   // tapete ancorando a mesa
     const mesa = obj("reuniao", cx, chao + 5.4 * T);
@@ -925,7 +940,7 @@ function montar(atlas, config, grupos, planta) {
   }
   // Banheiro: piso de pastilhas, três cabines na parede do fundo (o vago e o ocupado são do vida.js; app.js: desenharCabines),
   // a bancada com duas cubas e o espelho, o secador de mãos com a lixeira e um vaso no canto. A porta fica na ponta direita
-  const cabines = [];
+  const cabines = [], torneiras = [];
   {
     const s = wc, chao = s.chao, L = s.px;
     pintarBanheiro(c, s);
@@ -941,6 +956,7 @@ function montar(atlas, config, grupos, planta) {
     pintarLixeiraWc(c, xb + 3, chao + 18); pegadas.push({ x: xb + 2, y: chao + 6, w: 12, h: 12 });
     const bx = xb + 14, bw = s.portas[0] - 22 - bx;   // a bancada vai até perto da porta
     pintarBancada(c, bx, chao, bw); pegadas.push({ x: bx, y: chao - 2, w: bw, h: 22 });
+    torneiras.push(...cubasDaBancada(bx, bw).map(x => ({ x, y: chao - 2 })));   // a gota pinga da boca de cada torneira (desenharCabines)
     paredeOcupada.push({ x: bx, w: bw, y: chao - 28 });
     obj("planta_alta", L + 18, fimB - 4, false);
     obj("planta_fina", L + s.pw - 16, fimB - 4, false);
@@ -1410,7 +1426,7 @@ function montar(atlas, config, grupos, planta) {
     paredeOcupada.push({ x: lugar.x - 4, w: w + 8, y: lugar.y });
   }
   // o banheiro para o vida.js e a zeladoria: a porta (no corredor, onde a fila se forma), a sala e a frente de cada cabine
-  const banheiro = { x: wc.portas[0], y: corredorY, sala: wc, cabines };
+  const banheiro = { x: wc.portas[0], y: corredorY, sala: wc, cabines, torneiras, sensor: { x: wc.portas[0] - 12, y: wc.py + 7 } };   // o sensor de presença, entre a placa e a porta
   // caminho da entrada lateral até a calçada fica livre (nenhuma árvore ou banco no meio)
   pegadas.push({ x: predioRet.x - 46, y: corredor.ty * T - 10, w: 62, h: predioRet.y + predioRet.h + 24 - corredor.ty * T, livre: true });
   const externos = montarExterior(atlas, (n, x, y) => obj(n, x, y, true, true), W, H, predioRet, marca, corredor.ty * T);

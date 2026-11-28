@@ -598,7 +598,7 @@ function desenharCena(t) {
   Efeitos.festaChao(ctx, festa);
   const Z = window.Zeladoria && window.Sprites ? Zeladoria : null, npcs = Z ? Z.npcs() : [];   // a equipe do prédio (zeladoria.js)
   if (Z) Z.chao(ctx);   // migalhas e copos no chão, e a sujeira do banheiro
-  if (predio.banheiro) Mapa.desenharCabines(ctx, predio.banheiro);   // vago ou ocupado em cada cabine (vida.js)
+  if (predio.banheiro) Mapa.desenharCabines(ctx, predio.banheiro, ta);   // vago ou ocupado em cada cabine (vida.js) e a torneira pingando
   Efeitos.robo(ctx, dtQuadro, t, ceu);
   for (const a of predio.animados) if (a.parede) desenharAnimado(a, ta);
   for (const s of [...predio.salas, ...predio.baixo]) if (s.mural) desenharMural(s.mural);
@@ -869,11 +869,14 @@ function desenharLuzes(dt, ceu) {
   // com movimento reduzido e na hora simulada (?hora): o estado atual aparece já no primeiro quadro.
   const aberto = !Expediente.fora(ceu.h), banheiro = banheiroEmUso();
   const semFade = menosMovimento.matches || document.hidden || luzDeVolta || HORA_SIMULADA;
+  const agora = performance.now();
   for (const s of todas) {
-    const funcional = ocupadas.has(s) || (s.tipo === "banheiro" && banheiro);
+    // o banheiro tem sensor de presença: acende de estalo com alguém lá dentro e só apaga 4 s depois de vazio
+    const sensor = s.tipo === "banheiro" && (banheiro ? (s.sensorAte = agora + 4000) : agora < (s.sensorAte || 0));
+    const funcional = ocupadas.has(s) || sensor;
     const alvo = funcional ? 1 : s.tipo === "recepcao" ? (aberto ? 1 : PORTARIA_FECHADA) : 0;
     if (!s.luzPronta) { s.luz = alvo; s.luzPronta = true; }   // carga inicial e troca de andar: nada de arrastar do 1
-    else if (semFade) s.luz = alvo;
+    else if (semFade || sensor) s.luz = alvo;   // o sensor acende de estalo, sem fade
     else {
       s.luz += (alvo - s.luz) * Math.min(1, dt * 2.5);   // acende e apaga num fade curto, sem piscar
       if (Math.abs(alvo - s.luz) < 0.01) s.luz = alvo;   // chega no estado final e para de repetir o resto
