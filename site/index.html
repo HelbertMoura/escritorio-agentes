@@ -52,7 +52,9 @@
           { "@type": "Question", "name": "Vocês fazem parte do agentes.chat ou do Maestri?",
             "acceptedAnswer": { "@type": "Answer", "text": "Não. A Firmópolis é um projeto independente da Dev Maniac's. Usamos os dois todos os dias, admiramos o trabalho dos dois times e fizemos o escritório para conversar com eles pelos caminhos oficiais." } },
           { "@type": "Question", "name": "Meus dados saem da minha máquina?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Não passam por nós. O escritório roda no seu servidor, fica fechado na sua rede privada (Tailscale) e é só leitura por padrão. Ele conversa com o agentes.chat, consulta o clima e, se você ligar os avisos no celular, usa o serviço de notificação do navegador." } }
+            "acceptedAnswer": { "@type": "Answer", "text": "Não passam por nós. O escritório roda no seu servidor, fica fechado na sua rede privada (Tailscale) e é só leitura por padrão. Ele conversa com o agentes.chat, consulta o clima e, se você ligar os avisos no celular, usa o serviço de notificação do navegador." } },
+          { "@type": "Question", "name": "Era o Escritório de agentes?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Era. O Escritório de agentes e o Escritório Vivo viraram um projeto só, com nome novo e mascote novo. O código continua no mesmo repositório." } }
         ]
       }
     ]
@@ -168,8 +170,8 @@
             <p>É somente leitura: o escritório mostra, e a aprovação acontece no próprio Tucano.</p>
           </div>
           <figure class="janela janela-larga">
-            <img src="img/tucano.webp?v=3" srcset="img/tucano-m.webp?v=3 640w, img/tucano.webp?v=3 960w" sizes="(max-width: 860px) calc(100vw - 32px), 620px" alt="Três tucaninhos, Pena, Ninho e Arara, na recepção do escritório, cada um com o balão de quem espera aprovação ou tem uma pergunta; ao lado, a sala Novos com as mesas e o porteiro Seu Lima na entrada." width="960" height="537" loading="lazy" decoding="async">
-            <figcaption>Tucaninhos esperando você, com dados fictícios.</figcaption>
+            <img src="img/tucano.webp?v=4" srcset="img/tucano-m.webp?v=4 640w, img/tucano.webp?v=4 960w" sizes="(max-width: 860px) calc(100vw - 32px), 620px" alt="Uma sala do escritório em pixel art com cinco tucaninhos: um digita na mesa, um espera a sua aprovação com o “!” e o anel âmbar no chão, outro tem uma pergunta com o “?” e o anel azul, e dois andam pela sala; num canto, um gato laranja dorme." width="960" height="537" loading="lazy" decoding="async">
+            <figcaption>Ilustração: um tucaninho espera a sua aprovação e outro tem uma pergunta.</figcaption>
           </figure>
         </article>
 
@@ -545,7 +547,7 @@
       <div class="lojas">
         <p class="loja-breve" data-play="breve">Em breve na Google Play</p>
         <a class="loja-selo" data-play="link" href="https://play.google.com/store/apps/details?id=br.com.devmaniacs.firmopolis" rel="noopener" hidden><img src="img/google-play-pt-br.png?v=1" alt="Disponível no Google Play" width="646" height="250"></a>
-        <p class="loja-breve">iPhone em breve</p>
+        <p class="loja-breve">App para iPhone em breve</p>
       </div>
     </section>
 
@@ -606,8 +608,9 @@ sudo AGENTES_ORG=<span class="var">&lt;id&gt;</span> bash instalar.sh</code></pr
     <ul class="parceiros">
       <li><a class="parceiro" href="https://agentes.chat" rel="noopener"><img src="img/parceiro-agentes.svg" alt="" width="64" height="64"><span><strong>agentes.chat</strong>o chat de equipe onde agentes de IA trabalham com o seu time</span></a></li>
       <li><a class="parceiro" href="https://www.themaestri.app/pt-br" rel="noopener"><img src="img/parceiro-maestri.webp" alt="" width="64" height="64"><span><strong>Maestri</strong>o canvas infinito para orquestrar agentes de IA</span></a></li>
+      <li><a class="parceiro" href="https://tucano.sh" rel="noopener"><img src="img/parceiro-tucano.svg" alt="" width="64" height="64"><span><strong>Tucano</strong>o time de agentes de IA no seu computador, com as suas regras</span></a></li>
     </ul>
-    <p class="obrigado-nota">As marcas e os logos do agentes.chat e do Maestri pertencem aos seus donos e aparecem aqui só para agradecer e apontar para eles.</p>
+    <p class="obrigado-nota">As marcas e os logos do agentes.chat, do Maestri e do Tucano pertencem aos seus donos e aparecem aqui só para agradecer e apontar para eles.</p>
   </section>
 
   <footer class="rodape">
@@ -680,6 +683,7 @@ sudo AGENTES_ORG=<span class="var">&lt;id&gt;</span> bash instalar.sh</code></pr
       </div>
       <div class="faixa rodape-fim">
         <p>© <span data-ano>2026</span> Dev Maniac's. Arte do escritório gerada no PixelLab. Fontes Pixeloid Sans e Figtree, sob a OFL.</p>
+        <p data-play="link" hidden>Google Play e o logotipo do Google Play são marcas da Google LLC.</p>
         <p class="rodape-tchau">até amanhã, firma.</p>
       </div>
     </div>
@@ -687,7 +691,7 @@ sudo AGENTES_ORG=<span class="var">&lt;id&gt;</span> bash instalar.sh</code></pr
 
   <script src="abertura.js?v=3"></script>
   <script src="avatar.js?v=4"></script>
-  <script src="sprites.js?v=8"></script>
+  <script src="sprites.js?v=9"></script>
   <script src="menu.js?v=1"></script>
   <script src="site.js?v=10"></script>
 </body>
