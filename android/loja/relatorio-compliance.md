@@ -45,7 +45,7 @@ sem referência no projeto) foi resolvido: a URL está em `res/values/strings.xm
 | 4 | Alta | Confirmar com quem opera a VPS por quanto tempo o proxy guarda IP e se há cópia de segurança dos dados | A política diz "para proteger o serviço"; se houver backup longo, a página de exclusão precisa citar o prazo |
 | 5 | Média | Declaração de trader (UE/Reino Unido) no Play Console, prazo 01/02/2027 | Exigência de lei europeia para quem distribui na UE; dá para restringir os países ao Brasil e evitar |
 | 6 | Média | Verificação de desenvolvedor Android (rollout global em 01/01/2027) | A conta de organização com D-U-N-S já cobre a maior parte; confira o status no Console |
-| 7 | Baixa | Capturas com dados reais: só se forem trocadas, sem nome de cliente nem conversa privada | `loja/capturas.md` |
+| 7 | Alta | Capturas de celular do app em uso (o emulador da VM não rendeu) e o teste de ponta a ponta no aparelho: login, navegação, voltar do Android e um aviso chegando (passo 4) | `loja/capturas.md` |
 
 ## 4. Passo a passo no Play Console
 

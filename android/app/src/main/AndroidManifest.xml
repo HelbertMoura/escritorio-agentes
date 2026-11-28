@@ -17,6 +17,7 @@
         android:dataExtractionRules="@xml/extracao"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:supportsRtl="true"
         android:theme="@style/Tema.Firmopolis">
 
@@ -76,6 +77,15 @@
         </activity>
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
+
+        <!-- "Gerenciar dados" nas configurações do app: abre os dados do site no Chrome (a TWA guarda tudo lá) -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false">
+            <meta-data
+                android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
+                android:value="${launchUrl}" />
+        </activity>
 
         <activity
             android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity"

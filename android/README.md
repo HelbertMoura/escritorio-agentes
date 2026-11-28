@@ -72,19 +72,21 @@ barra, a impressão da Play não está na variável (ou o serviço não foi rein
 
 ## Testar no emulador sem tocar na produção (build `qa`)
 
-O build `qa` é o release com o endereço trocado para `http://127.0.0.1:7407` (outro: `FIRMOPOLIS_QA_URL`). O
-emulador chega ao servidor local por `adb reverse tcp:7407 tcp:7407`. Como o Google não alcança o `127.0.0.1` para
-conferir o assetlinks, o Chrome do emulador recebe a ordem de pular a conferência só para esse endereço (aparelho de
-teste, nunca em produção):
+O build `qa` é o release com o endereço trocado por `FIRMOPOLIS_QA_URL` (padrão `http://127.0.0.1:7407`). O Chrome só
+abre em tela cheia uma origem **https** verificada pelo Google, então `http://127.0.0.1` (com `adb reverse`) serve para
+testar login e navegação, mas sempre com a barra de endereço; a flag
+`--disable-digital-asset-link-verification-for-url` não resolve para http. Para testar a verificação de verdade:
 
 ```bash
-adb shell "echo '_ --disable-digital-asset-link-verification-for-url=\"http://127.0.0.1:7407\"' > /data/local/tmp/chrome-command-line"
-adb shell am force-stop com.android.chrome
+cloudflared tunnel --no-autoupdate --url http://127.0.0.1:7407      # dá um https://<nome>.trycloudflare.com temporário
+# servidor local com ESCRITORIO_BASE=<o https do túnel> e ESCRITORIO_ANDROID_SHA256=<impressão de upload>
+FIRMOPOLIS_QA_URL=https://<nome>.trycloudflare.com ./gradlew assembleQa
+adb install -r app/build/outputs/apk/qa/app-qa.apk
+adb shell pm get-app-links br.com.devmaniacs.firmopolis               # <nome>.trycloudflare.com: verified
 ```
 
-O servidor local sobe com `ESCRITORIO_BASE=http://127.0.0.1:7407 ESCRITORIO_PORTA=7407
-ESCRITORIO_ANDROID_SHA256=<a impressão de upload>` e responde o mesmo assetlinks da produção, conferido contra a
-assinatura do APK (`apksigner verify --print-certs`).
+Com https o servidor exige porta abaixo de 1024; no teste, rode o `escritorio.py` por um invólucro que pule só essa
+checagem (`erro_rede`). Encerre o túnel ao terminar.
 
 ## Ficha da loja
 
