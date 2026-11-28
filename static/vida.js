@@ -1864,7 +1864,7 @@ const Vida = (() => {
   function salaDoTerminal(m, d) {
     const salas = m.predio.salas, recepcao = salas.find(s => s.tipo === "recepcao");
     if (d.estado === "ocupado") {
-      const reuniao = d.gerente && salaDaChave(m, "reuniao");
+      const reuniao = d.gerente && d.provedor !== "Tucano" && salaDaChave(m, "reuniao");   // o chefe de setor fica no Ninho
       if (reuniao) return reuniao;
       const times = salas.filter(s => typeof s.chave === "string" && s.chave.startsWith("time:"));   // a mesma band (ou workspace) fica junta
       // o workspace (a sala automática) ou a band com o nome de um time (sem acento nem caixa) vai para a sala dele; senão, a semente
