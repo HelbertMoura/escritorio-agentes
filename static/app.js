@@ -814,7 +814,7 @@ function desenharBoneco(b, t) {
 // a tela apagada). A cor é a do programa e o papel ganha um acessório (sprites.js: coroa, óculos ou capacete). t: o relógio dos objetos
 function desenharTerminal(k, t) {
   const d = k.dado, f = Math.floor(k.anda / 4) % 4;
-  const acao = k.rota.length ? "andar" : k.dorme ? "dormir" : k.balao === "oi" || k.feliz || k.danca > performance.now() / 1000 ? "acenar" : d.estado === "ocupado" ? "parar" : d.estado === "livre" ? "ficar" : "esperar";
+  const acao = k.rota.length ? "andar" : k.dorme ? "dormir" : k.balao === "oi" || k.feliz || k.danca > performance.now() / 1000 ? "acenar" : d.estado === "ocupado" ? "parar" : d.estado === "livre" ? "ficar" : acaoEspera(d);
   ctx.globalAlpha = combina(k) ? 1 : 0.3;
   if (escala !== 1) { ctx.save(); ctx.scale(escala, escala); }
   Sprites.terminal(ctx, Math.round(k.x - 6), Math.round(k.y), f, k.lado < 0, k.cor, t, acao, d);   // cor do programa e acessório do papel
@@ -1648,10 +1648,12 @@ function posicionarRecepcao() {
 const ESPERA_TERM = { aprovacao: "pede aprovação", pergunta: "tem uma pergunta", erro: "parou com um erro" };
 const terminaisDaPonte = () => (window.Ponte && window.Sprites ? Ponte.terminais() : []);
 const situacaoTerminal = d => (d.estado === "ocupado" ? "trab" : Object.hasOwn(ESPERA_TERM, d.estado) ? "esp" : "livres");
+const ehTucano = d => d.provedor === "Tucano";   // agente do Tucano (ponte.js): responde-se lá, não num terminal
+const acaoEspera = d => (ehTucano(d) && d.estado === "erro" ? "erro" : "esperar");   // o sprite do tucaninho tem a pose do erro
 function miniTerminal(d, espera) {
   const cv = document.createElement("canvas"); cv.width = cv.height = 44; cv.className = "mini"; cv.setAttribute("aria-hidden", "true");
   const c = cv.getContext("2d"); c.imageSmoothingEnabled = false; c.scale(2, 2);
-  Sprites.terminal(c, 5, 22, 0, false, Avatar.semente(d.id), 0, espera ? "esperar" : "parar", d);   // a mesma cara do mapa
+  Sprites.terminal(c, 5, 22, 0, false, Avatar.semente(d.id), 0, espera ? acaoEspera(d) : "parar", d);   // a mesma cara do mapa
   return cv;
 }
 // uma linha do widget: quem (nome · programa), o que pede ou faz, e o clique leva a câmera até ele no mapa
@@ -1659,7 +1661,8 @@ function linhaTerminal(d, espera) {
   const nome = d.nome === d.provedor ? d.nome : `${d.nome} · ${d.provedor}`;
   const ir = elem("button", "linha-ir" + (espera ? "" : " linha-widget")), txt = elem("span", "txt"), quem = elem("span", "quem"); ir.type = "button";
   quem.append(elem("strong", null, nome), espera ? ` ${ESPERA_TERM[d.estado]}` : "");
-  const sub = espera ? `Responda no terminal${d.projeto ? ` · ${d.projeto}` : ""}` : [d.projeto, d.atividade].filter(Boolean).join(" · ") || "Trabalhando no terminal";
+  const onde = ehTucano(d) ? "Tucano" : "terminal", pede = ehTucano(d) && d.estado === "aprovacao" ? "Aprove" : "Responda";
+  const sub = espera ? `${pede} no ${onde}${d.projeto ? ` · ${d.projeto}` : ""}` : [d.projeto, d.atividade].filter(Boolean).join(" · ") || `Trabalhando no ${onde}`;
   txt.append(quem, elem("span", "sub", sub)); ir.append(miniTerminal(d, espera), txt);
   ir.setAttribute("aria-label", `${nome} ${espera ? ESPERA_TERM[d.estado] : "trabalhando"}: ${sub}. Ver no mapa`);
   ir.addEventListener("click", () => {
@@ -1936,12 +1939,12 @@ function renderFichaTerminal() {
   const acrescentar = (destino, rot, conteudo) => { const dd = elem("dd"); dd.append(...conteudo); destino.append(elem("dt", null, rot), dd); };
   const linha = (rot, ...conteudo) => acrescentar(dl, rot, conteudo);
   const linhaDetalhe = detalhe ? (rot, ...conteudo) => acrescentar(detalhe, rot, conteudo) : linha;
-  linha("Estado", elem("span", `chip ${CLASSE_TERM[d.estado] || "livre"}`, TEXTO_TERM[d.estado] || "Livre"), ...(d.gerente ? [document.createTextNode(" "), elem("span", "chip hora-extra", "Maestro")] : []));
+  linha("Estado", elem("span", `chip ${CLASSE_TERM[d.estado] || "livre"}`, TEXTO_TERM[d.estado] || "Livre"), ...(d.gerente ? [document.createTextNode(" "), elem("span", "chip hora-extra", ehTucano(d) ? "Chefe de setor" : "Maestro")] : []));
   if (d.projeto) linha("Projeto", document.createTextNode(d.projeto));
   if (d.atividade) linha("Fazendo", document.createTextNode(d.atividade));
   const onde = [Ponte.workspace(d.workspace), Ponte.band(d.workspace, d.band)].filter(Boolean).join(" · ");
   if (onde) linha("Workspace", document.createTextNode(onde));
-  linha("Ajudantes", document.createTextNode(d.ajudantes ? String(d.ajudantes) : "Nenhum"));
+  if (!ehTucano(d)) linha("Ajudantes", document.createTextNode(d.ajudantes ? String(d.ajudantes) : "Nenhum"));
   if (d.desde) linha("Desde", document.createTextNode(horaMin(Date.parse(d.desde))));
   if (nec) {
     const barras = elem("div", "term-necs");
@@ -1965,7 +1968,7 @@ function renderFichaTerminal() {
   fe.addEventListener("click", () => { const veio = $("ficha").classList.contains("ficha-recepc"); fecharFicha(); if (veio && !$("recepc").hidden) $("recepc").focus({ preventScroll: true }); else focoNoMapa(); });
   acoes.append(seg, fe);
   const decisao = blocoDecisao(d, false);
-  f.replaceChildren(topo, dl, decisao || elem("p", "term-ajuda", "Responder é no próprio terminal."), acoes,
+  f.replaceChildren(topo, dl, decisao || elem("p", "term-ajuda", ehTucano(d) ? "Abra o Tucano para responder ou aprovar." : "Responder é no próprio terminal."), acoes,
     ...(detalhe && detalhe.childNodes.length ? [detalhe] : []));   // decisão e ações junto do resumo; o resto depois
   requestAnimationFrame(marcarRolavel);
 }
