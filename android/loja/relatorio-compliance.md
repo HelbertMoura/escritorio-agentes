@@ -24,7 +24,7 @@ sem referência no projeto) foi resolvido: a URL está em `res/values/strings.xm
 |---|---|---|
 | Target API | `targetSdk 36` (Android 16), o piso da Play para apps novos desde 31/08/2026 | `app/build.gradle.kts` |
 | Formato | `.aab` assinado com a chave de upload (pronto para o App Signing da Play) | `app/build/outputs/bundle/release/` |
-| Permissões | só `POST_NOTIFICATIONS` (Android 13+), pedida no contexto (quando a pessoa liga os avisos) | `AndroidManifest.xml` |
+| Permissões | `INTERNET` (normal, sem pedido; explícita para o fallback WebView) e `POST_NOTIFICATIONS` (Android 13+), pedida no contexto (quando a pessoa liga os avisos) | `AndroidManifest.xml` |
 | Sem SDK de terceiros | nenhum SDK de análise, anúncio ou rastreamento; o app é o site no Chrome | `app/build.gradle.kts` |
 | Funcionalidade mínima (4.2 da Apple / spam e funcionalidade da Play) | TWA de um PWA completo (mapa ao vivo, conversas, reuniões, avisos), não um site raso embrulhado | — |
 | Digital Asset Links | `/.well-known/assetlinks.json` por config, com as duas impressões | `escritorio.py`, `ESCRITORIO_ANDROID_SHA256` |

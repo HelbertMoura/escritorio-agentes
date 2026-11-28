@@ -4484,7 +4484,9 @@ class Pagina(BaseHTTPRequestHandler):
         except NaoGravou as x:
             log(evento="convite", resultado="nao_gravou", detalhe=str(x))
             return self._json(*erro(500, "gravar", "Não deu para criar a conta agora; tente de novo."))
-        log(evento="convite", resultado="aceito", usuario=acesso.sessao(token))
+        conta = acesso.sessao(token)
+        self._depois_de_remover(conta)   # antes do cookie sair: a conta antiga com esse nome nunca deixa DM nem aviso para a nova
+        log(evento="convite", resultado="aceito", usuario=conta)
         return self._json(200, {"ok": True}, {"Set-Cookie": self._cookie(token, 30 * 86400)})
 
     def _post_presenca(self, rota):
@@ -4655,13 +4657,10 @@ class Pagina(BaseHTTPRequestHandler):
                 self._esquecer_na_equipe(conta, antes - set(acesso.andares_da_conta(conta)))
             else:
                 # some do mapa dos outros na hora, pelo nome normalizado ("Ana " e "ANA" são a conta "ana")
-                removida = acesso.remover(dados["usuario"])
-                self.server.presenca.sair(removida)
-                self._esquecer_na_equipe(removida, [ANDAR_PRINCIPAL, *self.server.andares])
-                if getattr(self.server, "avisos", None):   # e o celular dela para de receber os avisos do prédio
-                    self.server.avisos.esquecer(removida)
-        except UltimoAdmin:
-            return self._json(*erro(409, "ultimo_admin", "O escritório precisa de pelo menos uma pessoa que administra."))
+                removida = acesso.remover(dados["usuario"], getattr(self.server, "andares", {}))
+                self._depois_de_remover(removida)
+        except UltimoAdmin as x:
+            return self._json(*erro(409, "ultimo_admin", self._texto_ultimo_admin(x, "Essa conta é a única que administra")))
         except ConvitesDemais as x:
             return self._json(*erro(409, "convites_demais", str(x)))
         except KeyError:
@@ -4827,11 +4826,11 @@ class Pagina(BaseHTTPRequestHandler):
             return self._json(*erro(400, "pedido", "Pedido inválido."))
         try:
             acesso.conferir(usuario, senha)
-            removida = acesso.remover(usuario)
+            removida = acesso.remover(usuario, getattr(self.server, "andares", {}))
         except PermissionError as x:
             if isinstance(x, UltimoAdmin):
-                return self._json(*erro(409, "ultimo_admin", "Você é a única pessoa que administra o escritório. "
-                                                             "Passe a administração a outra conta antes de excluir a sua."))
+                return self._json(*erro(409, "ultimo_admin", self._texto_ultimo_admin(x, "Você é a única pessoa que administra")
+                                        + " Passe a administração a outra conta antes de excluir a sua."))
             log(evento="acesso", resultado="excluir_recusado", usuario=usuario)
             if isinstance(x, TentativasDemais):
                 return self._json(*erro(429, "tentativas_demais", "Tentativas demais; espere alguns minutos."))
@@ -4841,10 +4840,7 @@ class Pagina(BaseHTTPRequestHandler):
         except NaoGravou as x:
             log(evento="acesso", resultado="excluir_nao_gravou", detalhe=str(x))
             return self._json(*erro(500, "gravar", "Não deu para excluir a conta agora. Tente de novo."))
-        self.server.presenca.sair(removida)
-        self._esquecer_na_equipe(removida, [ANDAR_PRINCIPAL, *getattr(self.server, "andares", {})])
-        if getattr(self.server, "avisos", None):
-            self.server.avisos.esquecer(removida)
+        self._depois_de_remover(removida)
         log(evento="acesso", resultado="conta_excluida")
         return self._json(200, {"ok": True}, {"Set-Cookie": [self._cookie("", 0), self._cookie_modo("")]})
 
@@ -5465,6 +5461,22 @@ class Pagina(BaseHTTPRequestHandler):
                 eq.liberar(token)
             with self.server.trava_anexos:
                 self.server.envios[usuario] -= 1
+
+    def _texto_ultimo_admin(self, x, comeco):
+        """A recusa de UltimoAdmin dizendo qual andar ficaria sem quem administra."""
+        andar = getattr(self.server, "andares", {}).get(x.andar) if x.andar != ANDAR_PRINCIPAL else None
+        return f"{comeco} o andar {andar.nome}." if andar else f"{comeco} o escritório."
+
+    def _depois_de_remover(self, removida):
+        """A conta já saiu do disco: some do mapa, vira ex-membro nas conversas e o celular para de receber avisos. Uma
+        falha aqui só vai ao log (a resposta segue 200); o aceite de um convite com o mesmo nome limpa de novo."""
+        try:
+            self.server.presenca.sair(removida)
+            self._esquecer_na_equipe(removida, [ANDAR_PRINCIPAL, *getattr(self.server, "andares", {})])
+            if getattr(self.server, "avisos", None):
+                self.server.avisos.esquecer(removida)
+        except Exception as x:
+            log(evento="acesso", resultado="remover_depois_erro", detalhe=type(x).__name__)
 
     def _esquecer_na_equipe(self, usuario, ids):
         """A conta saiu destes andares: nas conversas deles ela vira ex-membro (D8 a). Só abre o store que já existe."""

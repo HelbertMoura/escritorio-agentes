@@ -9,6 +9,8 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+assinatura.properties
+senha-upload.txt
 # os artefatos assinados ficam fora do repositório
 *.aab
 *.apk
