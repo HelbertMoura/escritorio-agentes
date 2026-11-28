@@ -149,12 +149,15 @@ const MundoCidade = (() => {
       }
     }
 
-    // Em dia de festa, no celular em retrato, a cena integral abre na praça (com o palco, se cabem juntos): lá a vista é
-    // um recorte, e o marco pode ficar longe da festa. O enquadramento usa só a parte acima dos botões (camera.margem).
+    // Em dia de festa, no celular em retrato, a cena integral abre na praça (com o palco, se cabem juntos; a festa com
+    // peça própria, no palco): lá a vista é um recorte, e o marco pode ficar longe da festa. O enquadramento usa só a
+    // parte acima dos botões (camera.margem).
     // Nos dias comuns e em paisagem, segue abrindo no marco.
     function abrirNaFesta() {
-      if (!p.cena || !festa || !festa(id) || camera.H <= camera.W) return false;
-      const m = camera.margem(), [x, y] = MundoFesta.enquadrar(p, camera.W / camera.P, camera.H / camera.P - m);
+      const f = p.cena && festa ? festa(id) : null;
+      if (!f || camera.H <= camera.W) return false;
+      const propria = !!(f.pecas && f.pecas.length);   // a berlinda, a uva...: a peça da festa vai ao palco da cena
+      const m = camera.margem(), [x, y] = MundoFesta.enquadrar(p, camera.W / camera.P, camera.H / camera.P - m, propria);
       camera.x = x; camera.y = y + m / 2;
       camera.limitar();
       return true;

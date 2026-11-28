@@ -61,11 +61,12 @@ const MundoFesta = (() => {
   }
   // o centro da câmera da cena integral em dia de festa, numa vista de largura x altura do mundo: a praça e o palco
   // juntos quando cabem; senão, a praça (a fonte, com o pisca e as peças da festa em volta)
-  function enquadrar(p, largura, altura) {
+  // (a festa com peça própria, como a berlinda do Círio e a uva de Caxias, abre no palco quando os dois não cabem juntos)
+  function enquadrar(p, largura, altura, pecaPropria = false) {
     const [fw, fh] = p.praca.fonte, fonte = [p.praca.x - fw / 2, p.praca.y - fh, p.praca.x + fw / 2, p.praca.y];
     const palco = p.cena && p.cena.festa && p.cena.festa.palco, r = palco && palco.r;
     const u = r ? [Math.min(fonte[0], r[0]), Math.min(fonte[1], r[1]), Math.max(fonte[2], r[2]), Math.max(fonte[3], r[3])] : fonte;
-    const c = u[2] - u[0] <= largura && u[3] - u[1] <= altura ? u : fonte;
+    const c = u[2] - u[0] <= largura && u[3] - u[1] <= altura ? u : r && pecaPropria ? r : fonte;
     return [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2];
   }
 

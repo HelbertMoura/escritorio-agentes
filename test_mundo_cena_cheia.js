@@ -102,6 +102,19 @@ assert.equal(Camera([0, 0, 320, 180]).tamanho(1100, 900, 1).base, 1100 / 320);
       const vista = [...c.mundo(0, 0), ...c.mundo(c.W, c.H)], e = MF.estouro(ceu, vista);
       assert.ok(e[2] > e[0] && e[3] > e[1] && dentro(e, vista), `${nome}: fogos fora da vista com os botões`);
     }
+    // a festa com peça própria (a berlinda do Círio, a uva de Caxias, os bois de Parintins...): o palco, onde a peça
+    // fica, abre inteiro e fora dos botões quando não cabe junto com a praça
+    if (palco) for (const [tela, w, h] of [["390x844", 390, 591], ["360x740", 360, 518], ["430x932", 430, 652]]) for (const dpr of [1, 2, 3]) {
+      const cobertos = [[w - 224, 102], [w - 114, 48], [w - 58, 48]]
+        .map(([x, l]) => ({ x: (x - 6) * dpr, y: (h - 64) * dpr, w: (l + 12) * dpr, h: 60 * dpr }));
+      const c = Camera([0, 0, p.W, p.H], { inteira: "cobrir" }).tamanho(w * dpr, h * dpr, 1);
+      c.cobertos = cobertos; c.x = p.centro.x; c.y = p.centro.y; c.limitar([0, 0, p.W, p.H]);
+      const m = c.margem(), [x, y] = MF.enquadrar(p, c.W / c.P, c.H / c.P - m, true);
+      c.x = x; c.y = y + m / 2; c.limitar();
+      const [x0, y0] = c.tela(palco.r[0], palco.r[1]), [x1, y1] = c.tela(palco.r[2], palco.r[3]), nome = `${id} ${tela}@${dpr}`;
+      assert.ok(x0 >= -1 && y0 >= -1 && x1 <= c.W + 1 && y1 <= c.H + 1, `${nome}: o palco da peça própria sai da tela`);
+      assert.ok(!cobertos.some(o => x0 < o.x + o.w && o.x < x1 && y0 < o.y + o.h && o.y < y1), `${nome}: o palco fica embaixo dos botões`);
+    }
     // dia comum no celular, com a cena em cache: abre no marco. (Sem ela, abre na planta de reserva, e a cena que chega
     // herda a posição proporcional, não o marco dela.)
     const marco = Camera([0, 0, p.W, p.H], { inteira: "cobrir" }).tamanho(390, 844, 1);
