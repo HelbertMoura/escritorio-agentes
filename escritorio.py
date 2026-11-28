@@ -5479,15 +5479,18 @@ class Pagina(BaseHTTPRequestHandler):
         return f"{comeco} o andar {andar.nome}." if andar else f"{comeco} o escritório."
 
     def _depois_de_remover(self, removida):
-        """A conta já saiu do disco: some do mapa, vira ex-membro nas conversas e o celular para de receber avisos. Uma
-        falha aqui só vai ao log (a resposta segue 200); o aceite de um convite com o mesmo nome limpa de novo."""
-        try:
-            self.server.presenca.sair(removida)
-            self._esquecer_na_equipe(removida, [ANDAR_PRINCIPAL, *getattr(self.server, "andares", {})])
-            if getattr(self.server, "avisos", None):
-                self.server.avisos.esquecer(removida)
-        except Exception as x:
-            log(evento="acesso", resultado="remover_depois_erro", detalhe=type(x).__name__)
+        """A conta já saiu do disco: some do mapa, vira ex-membro nas conversas e o celular para de receber avisos. Cada
+        passo falha sozinho e só vai ao log (a resposta segue 200); o aceite de um convite com o mesmo nome limpa de
+        novo."""
+        avisos = getattr(self.server, "avisos", None)
+        for passo, limpar in (
+                ("presenca", lambda: self.server.presenca.sair(removida)),
+                ("equipe", lambda: self._esquecer_na_equipe(removida, [ANDAR_PRINCIPAL, *getattr(self.server, "andares", {})])),
+                ("avisos", lambda: avisos and avisos.esquecer(removida))):
+            try:
+                limpar()
+            except Exception as x:
+                log(evento="acesso", resultado=f"remover_depois_{passo}_erro", detalhe=type(x).__name__)
 
     def _esquecer_na_equipe(self, usuario, ids):
         """A conta saiu destes andares: nas conversas deles ela vira ex-membro (D8 a). Só abre o store que já existe."""

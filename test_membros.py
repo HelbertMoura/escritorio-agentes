@@ -11,6 +11,7 @@ import shutil
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -438,6 +439,26 @@ class Membros(unittest.TestCase):
         acesso.definir_andares("joao", [])   # sem o andar extra, a última admin dele pode sair
         acesso.remover("joao")
 
+    def test_falha_num_passo_nao_pula_os_outros(self):
+        """Depois da exclusão, presença, conversas e avisos têm cada um o seu try, com o próprio log."""
+        self.membro("bia", [self.extra])
+        bia = self.cookie(self.srv.acesso.entrar("bia", SENHA))
+        self.membro("caio", [self.extra])
+        eq = self.srv.equipe_de(self.srv.andares[self.extra])
+        eq.enviar(eq.abrir_dm("bia", "caio"), "bia", "Bia", "oi")
+        self.srv.avisos = self.Avisos()
+        self.addCleanup(delattr, self.srv, "avisos")
+        saida = io.StringIO()
+        with mock.patch.object(self.srv.presenca, "sair", side_effect=RuntimeError("falhou")), \
+                contextlib.redirect_stdout(saida):
+            st, _, _ = self.post("/api/conta/excluir", {"senha": SENHA, "confirmar": "EXCLUIR"}, bia)
+        self.assertEqual(st, 200)
+        self.assertEqual(eq.dms("bia"), [])
+        self.assertEqual(self.srv.avisos.apagou, [("esquecer", "bia")])
+        self.assertIn("remover_depois_presenca_erro", saida.getvalue())
+        self.assertNotIn("remover_depois_equipe_erro", saida.getvalue())
+        self.srv.acesso.remover("caio")
+
     def test_conta_nova_com_nome_antigo_nao_herda_dm(self):
         """Se a limpeza depois da exclusão falhar, a resposta segue 200 (a conta já saiu) e o aceite de um convite com o
         mesmo nome limpa de novo: a conta nova não acha a DM da antiga."""
@@ -447,17 +468,9 @@ class Membros(unittest.TestCase):
         eq = self.srv.equipe_de(self.srv.andares[self.extra])
         canal = eq.abrir_dm("lia", "rui")
         eq.enviar(canal, "lia", "Lia", "segredo da conta antiga")
-        presenca = self.srv.presenca
-
-        class Quebrada:   # a limpeza falha logo no começo: a DM fica com a ponta "lia"
-            def sair(self, conta):
-                raise RuntimeError("falhou")
-        self.srv.presenca = Quebrada()
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                st, corpo, _ = self.post("/api/conta/excluir", {"senha": SENHA, "confirmar": "EXCLUIR"}, lia)
-        finally:
-            self.srv.presenca = presenca
+        with mock.patch.object(e.Pagina, "_esquecer_na_equipe", side_effect=RuntimeError("falhou")), \
+                contextlib.redirect_stdout(io.StringIO()):   # o passo das conversas falha: a DM fica com a ponta "lia"
+            st, corpo, _ = self.post("/api/conta/excluir", {"senha": SENHA, "confirmar": "EXCLUIR"}, lia)
         self.assertEqual((st, corpo), (200, {"ok": True}))
         self.assertEqual([d["outro"] for d in eq.dms("lia")], ["rui"])   # a falha deixou a DM para trás
         token, _ = self.srv.acesso.convidar("Lia", [self.extra])
