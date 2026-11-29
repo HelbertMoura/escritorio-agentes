@@ -18,7 +18,7 @@ COPY times.exemplo.json ./
 COPY ferramentas/previa.exemplo.json ferramentas/
 COPY static/ static/
 
-# 0.0.0.0: o proxy chega pela rede do Docker. ESCRITORIO_BASE e AGENTES_ORG vêm de quem sobe (docker-compose.yml)
+# 0.0.0.0: o proxy chega pela rede do Docker. ESCRITORIO_BASE (e a AGENTES_ORG, opcional) vêm de quem sobe (docker-compose.yml)
 ENV ESCRITORIO_BIND=0.0.0.0 ESCRITORIO_PORTA=7371 ESCRITORIO_DADOS=/dados ESCRITORIO_TIMES=/dados/times.json
 
 USER escritorio
