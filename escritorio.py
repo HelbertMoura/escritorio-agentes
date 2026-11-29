@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 import traceback
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -48,7 +49,7 @@ import andares as mod_andares  # noqa: E402
 from andares import PRINCIPAL as ANDAR_PRINCIPAL, Andares, AndaresIlegiveis  # noqa: E402
 from acesso import (ARQ_CODIGO, ARQ_USUARIOS, Acesso, DURACAO, ContaExiste, ConviteInvalido, ConvitesDemais, NaoGravou,  # noqa: E402
                     TentativasDemais, UltimoAdmin, UsuariosIlegiveis, _normalizar_usuario, gravar, ler_codigo,
-                    ler_usuarios, FINALIDADES, SessaoAusente, SessaoTravada, prazo_valido)
+                    ler_usuarios, USUARIO_OK, FINALIDADES, SessaoAusente, SessaoTravada, prazo_valido)
 import acesso_webauthn  # noqa: E402
 import ajustes  # noqa: E402
 import vapid  # noqa: E402
@@ -67,6 +68,7 @@ from social import PLACAR_BYTES, PLACAR_MAX, PLACAR_TETO, Social  # noqa: E402
 from visitas_sala import Salas, LimiteRequisicoes  # noqa: E402
 from presenca import Limite as LimitePresenca, Presenca  # noqa: E402
 import ponte_espelho  # noqa: E402
+import tucano_respostas as tucano  # noqa: E402
 
 VERSAO = "2.4.0"
 AGENTES_PADRAO = "https://app.agentes.chat"
@@ -106,6 +108,10 @@ MAX_TEXTO_VISITA = 1000
 # saguão é de todo o prédio)
 PONTE_CHAVE_BRUTA = os.environ.get("ESCRITORIO_PONTE_CHAVE", "").strip()
 PONTE_ANDAR = os.environ.get("ESCRITORIO_PONTE_ANDAR", "").strip()
+TUCANO_OPERADOR = _normalizar_usuario(os.environ.get("ESCRITORIO_TUCANO_OPERADOR", ""))
+TUCANO_RELE_CHAVE = os.environ.get("ESCRITORIO_TUCANO_RELE_CHAVE", "").strip()
+TUCANO_WEB_URL = tucano.url_web(os.environ.get("ESCRITORIO_TUCANO_WEB_URL", ""))
+
 # responder pelo escritório (Permitir/Negar dos pedidos de permissão da ponte): o admin do prédio e, além dele, os logins
 # desta lista (separados por vírgula). Só no andar da ponte, nunca no saguão nem na prévia
 PONTE_DECISORES = frozenset(_normalizar_usuario(u) for u in os.environ.get("ESCRITORIO_PONTE_DECISORES", "").split(",") if u.strip())
@@ -3309,6 +3315,24 @@ def nao_mudou(if_none_match, if_modified_since, etag, mtime):
         return False
 
 
+def _tucano_ligado(srv):
+    espelho = getattr(srv, "espelho_ponte", None)
+    return (BASE.startswith("https://") and USUARIO_OK.fullmatch(TUCANO_OPERADOR)
+            and tucano.CHAVE.fullmatch(TUCANO_RELE_CHAVE)
+            and espelho is not None and espelho.ligado()
+            and not espelho.autorizado("Bearer " + TUCANO_RELE_CHAVE))
+
+
+def _tucano_id(dados):
+    valor = dados.get("pedido_id")
+    return isinstance(valor, str) and tucano.PEDIDO.fullmatch(valor)
+
+
+def _tucano_andar(srv, id_andar):
+    return (id_andar == (PONTE_ANDAR or ANDAR_PRINCIPAL)
+            and (not saguao(srv) if id_andar == ANDAR_PRINCIPAL else id_andar in srv.andares))
+
+
 class Pagina(BaseHTTPRequestHandler):
     server_version = "escritorio"
     sys_version = ""
@@ -3918,6 +3942,8 @@ class Pagina(BaseHTTPRequestHandler):
                     cache = "no-store" if arq != ARQ_LOGO else "private, max-age=86400"
                     return self._envia(200, dados, t, cache=cache)
             return self._estatico("logo.png")
+        if rota in (tucano.ROTA, tucano.ROTA + "/resultado"):
+            return self._tucano_navegador(caminho)
         if rota == "/api/ponte/decisoes":   # a ponte, com o Bearer do espelho (sem sessão)
             return self._get_decisoes_ponte(caminho)
         usuario = self._usuario()
@@ -4466,6 +4492,145 @@ class Pagina(BaseHTTPRequestHandler):
         except (ValueError, RecursionError):
             return None
         return dados if isinstance(dados, dict) else None
+
+    def _tucano_json(self):
+        tamanhos = self.headers.get_all("Content-Length", [])
+        if self.headers.get_all("Transfer-Encoding") or len(tamanhos) != 1 or not re.fullmatch(r"[0-9]{1,10}", tamanhos[0]):
+            raise ValueError("tamanho")
+        tamanho = int(tamanhos[0])
+        if tamanho > 8192:
+            raise tucano.Recusa(413, "tamanho")
+        if len(self.headers.get_all("Content-Type", [])) != 1 or self.headers.get_content_type() != "application/json":
+            raise tucano.Recusa(415, "tipo")
+        corpo = self.rfile.read(tamanho)
+        def sem_duplicatas(pares):
+            dados = dict(pares)
+            if len(dados) != len(pares):
+                raise ValueError("campo duplicado")
+            return dados
+        dados = json.loads(corpo.decode("utf-8"), object_pairs_hook=sem_duplicatas)
+        if len(corpo) != tamanho or not isinstance(dados, dict):
+            raise ValueError("pedido")
+        return dados
+
+    def _tucano_recusa(self, exc):
+        if self.command == "POST":
+            self.close_connection = True  # a recusa pode ocorrer com o corpo ainda por ler
+        if isinstance(exc, tucano.Recusa):
+            extra = {"Retry-After": str(exc.espera)} if exc.espera else None
+            return self._json(exc.status, {"erro": exc.codigo}, extra=extra)
+        return self._json(400, {"erro": "pedido"})
+
+    def _tucano_navegador(self, caminho):
+        srv, token, conta = self.server, self._token(), self._usuario()
+        if not conta:
+            return self._tucano_recusa(tucano.Recusa(401, "sessao"))
+        papel = getattr(srv.acesso, "papel", None)
+        if (self._previa() or not papel or conta != TUCANO_OPERADOR
+                or papel(conta, ANDAR_PRINCIPAL) != "admin"):
+            return self._tucano_recusa(tucano.Recusa(403, "papel"))
+        andar = self._id_andar()
+        if not _tucano_andar(srv, andar) or papel(conta, andar) is None:
+            return self._tucano_recusa(tucano.Recusa(404, "andar"))
+        fila = srv.tucano_respostas
+        try:
+            if caminho.path == tucano.ROTA:
+                alvos = urllib.parse.parse_qs(caminho.query, keep_blank_values=True).get("agente_id", [])
+                if len(alvos) > 1 or (alvos and not tucano.AGENTE.fullmatch(alvos[0])):
+                    raise ValueError("agente")
+                agente = alvos[0] if alvos else None
+                return self._json(200, {
+                    "pode_responder": bool(_tucano_ligado(srv) and fila.pronto(agente) and srv.espelho_ponte.ler()["ativo"]),
+                    "url_tucano": TUCANO_WEB_URL,
+                    "csrf": fila.csrf(token, self.geracao_acesso, andar),
+                })
+            if self.command != "POST":
+                ids = urllib.parse.parse_qs(caminho.query).get("pedido_id", [])
+                if len(ids) != 1 or not tucano.PEDIDO.fullmatch(ids[0]):
+                    raise ValueError("pedido")
+                return self._json(200, fila.consultar(ids[0], conta, andar))
+            geracao = self.geracao_acesso
+            tokens = self.headers.get_all("X-CSRF-Token", [])
+            if (not self._tucano_https() or self.headers.get_all("Origin", []) != [BASE] or len(tokens) != 1
+                    or not fila.csrf_confere(token, geracao, andar, tokens[0])):
+                raise tucano.Recusa(403, "origem_ou_csrf")
+            dados = self._tucano_json()
+            if (set(dados) != {"pedido_id", "agente_id", "texto"} or not _tucano_id(dados)
+                    or not isinstance(dados["agente_id"], str) or not tucano.AGENTE.fullmatch(dados["agente_id"])
+                    or not isinstance(dados["texto"], str)):
+                raise ValueError("pedido")
+            agente = dados["agente_id"]
+
+            def conferir():
+                espelho = srv.espelho_ponte.ler()
+                if not _tucano_ligado(srv) or not espelho["ativo"]:
+                    raise tucano.Recusa(503, "indisponivel")
+                alvos = [m for m in espelho["moradores"] if m["id"] == agente]
+                if len(alvos) != 1 or alvos[0]["provedor"] != "tucano" or alvos[0]["workspace_id"] != "tucano":
+                    raise tucano.Recusa(404, "agente")
+                if alvos[0]["estado"] != "esperando_resposta":
+                    raise tucano.Recusa(409, "estado")
+
+            def revalidar():
+                if (srv.acesso.sessao_ativa(token, geracao)[0] != conta or conta != TUCANO_OPERADOR
+                        or papel(conta, ANDAR_PRINCIPAL) != "admin" or papel(conta, andar) is None
+                        or not _tucano_andar(srv, andar) or not _tucano_ligado(srv)):
+                    raise PermissionError()
+                try:
+                    conferir()
+                except tucano.Recusa:
+                    raise PermissionError() from None
+
+            return self._json(202, fila.pedir(dados["pedido_id"], conta, andar, agente, dados["texto"], revalidar,
+                                            conferir, exigir_dm=True))
+        except (tucano.Recusa, ValueError, RecursionError) as exc:
+            return self._tucano_recusa(exc)
+
+    def _tucano_https(self):
+        proxy = getattr(self.server, "proxy_visitas", None)
+        seguro = isinstance(self.connection, ssl.SSLSocket) or (
+            proxy is not None and ipaddress.ip_address(self.client_address[0]) == proxy
+            and self.headers.get_all("X-Forwarded-Proto", []) == ["https"])
+        return seguro and self.headers.get_all("Host", []) == [urllib.parse.urlsplit(BASE).netloc]
+
+    def _tucano_maquina(self, caminho):
+        srv = self.server
+        procura = "Bearer " + TUCANO_RELE_CHAVE
+        auth = self.headers.get_all("Authorization", [])
+        try:
+            if not _tucano_ligado(srv):
+                raise tucano.Recusa(503, "indisponivel")
+            if not self._tucano_https():
+                raise tucano.Recusa(403, "origem")
+            if self.headers.get_all("Origin") or self.headers.get_all("Cookie") or caminho.query:
+                raise tucano.Recusa(403, "origem")
+            if len(auth) != 1 or not auth[0].isascii() or not hmac.compare_digest(auth[0], procura):
+                raise tucano.Recusa(401, "credencial")
+            dados, fila = self._tucano_json(), srv.tucano_respostas
+            acao = caminho.path.rsplit("/", 1)[-1]
+            if acao == "retirar":
+                if set(dados) != {"pronto"} or type(dados["pronto"]) is not bool:
+                    raise ValueError("pedido")
+                provas = self.headers.get_all("X-Tucano-DM", [])
+                if len(provas) > 1:
+                    raise ValueError("prova")
+                alvos = provas[0].split(",") if provas else []
+                if len(alvos) > 24 or any(not tucano.AGENTE.fullmatch(a) for a in alvos):
+                    raise ValueError("prova")
+                pedido = fila.retirar(dados["pronto"], alvos)
+                return self._json(200, pedido) if pedido else self._envia(204)
+            if not _tucano_id(dados):
+                raise ValueError("pedido")
+            id_ = dados["pedido_id"]
+            if acao == "autorizar" and set(dados) == {"pedido_id"}:
+                fila.autorizar(id_, srv.acesso.trava)
+                return self._envia(204)
+            if acao == "resultado" and set(dados) in ({"pedido_id", "estado"}, {"pedido_id", "estado", "motivo"}):
+                fila.resultado(id_, dados["estado"], dados.get("motivo", ""))
+                return self._envia(204)
+            raise ValueError("pedido")
+        except (tucano.Recusa, ValueError, RecursionError) as exc:
+            return self._tucano_recusa(exc)
 
     def _get_ponte(self):
         """O espelho da ponte para quem é do andar dele (a guarda já barrou o saguão e quem não tem papel): fresco (até
@@ -5731,6 +5896,11 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _post(self, caminho):
         rota = caminho.path
+        if rota in tucano.MAQUINA:
+            return self._tucano_maquina(caminho)
+        if rota == tucano.ROTA + "/responder":
+            self._guardar_acesso(caminho)
+            return self._tucano_navegador(caminho)
         acao = rota.removeprefix(ACESSO_API) if rota.startswith(ACESSO_API) else None
         # o corpo (até 128 KB) é lido antes de qualquer resposta: respondendo com ele ainda por ler, o sistema fecha a
         # conexão com reset e o cliente que ainda está mandando perde a resposta (a recusa virava "Sem conexão"). O teto
@@ -5869,6 +6039,8 @@ class Servidor(ThreadingHTTPServer):
         # o espelho da ponte: a chave da variável ou a que a tela gera (dados/ponte-espelho.chave, 0600); sem as duas,
         # desligado
         self.espelho_ponte = ponte_espelho.Espelho(PONTE_CHAVE_BRUTA, ARQ_PONTE_CHAVE)
+        self.tucano_respostas = tucano.Fila(DADOS)
+        self._proxima_limpeza_tucano = 0
         self.presenca = Presenca()   # as pessoas da equipe no mapa e o chat das salas (só na memória)
         self.id_pessoa = IdPessoa(ARQ_SEGREDO_PESSOA)   # o id opaco das pessoas no saguão (M2)
         self.andares, self.registro_andares = {}, None   # o main() põe os andares extras (andares.py)
@@ -5894,6 +6066,14 @@ class Servidor(ThreadingHTTPServer):
 
     def service_actions(self):
         agora = time.monotonic()
+        if agora >= self._proxima_limpeza_tucano:
+            self._proxima_limpeza_tucano = agora + 2
+            ligado = _tucano_ligado(self)
+            if ligado or os.path.isfile(self.tucano_respostas.arquivo):
+                try:
+                    self.tucano_respostas.manutencao(desligado=not ligado)
+                except tucano.Recusa:
+                    pass  # o relé falha fechado até a auditoria voltar
         if agora >= self._proxima_limpeza_visitas:
             self.salas_visitas.limpar()
             self.acesso.varrer_estados()
