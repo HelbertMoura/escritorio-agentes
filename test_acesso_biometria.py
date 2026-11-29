@@ -7,6 +7,8 @@ import secrets
 import tempfile
 import threading
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import acesso_webauthn as wa
@@ -185,6 +187,85 @@ class GuardaHTTP(unittest.TestCase):
         self.assertEqual(self.req("/sair", "POST", Origin=self.base)[0], 303)
         self.assertIsNone(self.a.sessao(self.token))
 
+    def test_previa_trata_cookie_travado_como_sessao_ativa(self):
+        self.srv.previa_sem_login = True
+        estado = json.loads(self.req("/api/acesso/estado")[1])
+        self.assertEqual((estado["estado"], estado["previa"]), ("ativa", True))
+        st, _, h = self.req("/desbloquear?voltar=/construir.html")
+        self.assertEqual((st, h["Location"]), (302, "/construir.html"))
+
+    def test_mundo_publico_nao_e_destino_do_desbloqueio(self):
+        geracao = self.a.estado(self.token)["geracao"]
+        self.token = self.a.desbloquear_senha(self.token, geracao, SENHA)
+        st, _, h = self.req("/desbloquear?voltar=/mundo.html")
+        self.assertEqual((st, h["Location"]), (302, "/"))
+
+    def test_trava_durante_conferencia_de_senha_impede_mutacoes(self):
+        id_andar = "a1b2c3d4"
+        self.srv.andares = {id_andar: SimpleNamespace(id=id_andar)}
+        conferir = self.a.conferir
+        casos = (
+            ("/api/andares", {"acao": "criar", "nome": "Novo", "org": "nova-org"}),
+            ("/api/andares", {"acao": "remover", "id": id_andar}),
+            ("/api/membros", {"acao": "convidar", "nome": "Novo", "andares": []}),
+            (f"/api/membros?andar={id_andar}", {"acao": "convidar", "nome": "Novo"}),
+        )
+        for rota, dados in casos:
+            with self.subTest(rota=rota, acao=dados["acao"]):
+                geracao = self.a.estado(self.token)["geracao"]
+                self.token = self.a.desbloquear_senha(self.token, geracao, SENHA)
+                geracao = self.a.estado(self.token)["geracao"]
+                convites = self.a.convites_pendentes()
+
+                def conferir_e_travar(usuario, senha):
+                    conferir(usuario, senha)
+                    self.a.sinal(self.token, geracao, "travar")
+
+                with patch.object(self.a, "conferir", side_effect=conferir_e_travar) as senha, \
+                        patch.object(self.srv, "registro_andares", create=True) as registro:
+                    registro.criar.side_effect = registro.remover.side_effect = ValueError("Registro de teste")
+                    resposta = self.req(rota, "POST", {**dados, "senha": SENHA})
+                senha.assert_called_once_with("alguem", SENHA)
+                self.assertEqual(resposta[:2], (423, b'{"erro": "sessao_travada"}'))
+                self.assertEqual(registro.mock_calls, [])
+                self.assertEqual(self.a.convites_pendentes(), convites)
+
+    def test_revogacao_oauth_do_andar_revalida_na_thread(self):
+        geracao = self.a.estado(self.token)["geracao"]
+        self.token = self.a.desbloquear_senha(self.token, geracao, SENHA)
+        geracao = self.a.estado(self.token)["geracao"]
+        pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        cred = self.e.Credenciais(pasta / "oauth.json")
+        cred.dados = {"access_token": "token de teste"}
+        id_andar = "a1b2c3d4"
+        def parar():
+            self.a.sinal(self.token, geracao, "travar")
+
+        self.srv.andares = {id_andar: SimpleNamespace(id=id_andar, cred=cred, parar=parar)}
+        iniciou, liberar, terminou = threading.Event(), threading.Event(), threading.Event()
+        desconectar = cred.desconectar
+
+        def desconectar_depois(**kwargs):
+            iniciou.set()
+            try:
+                if liberar.wait(4):
+                    desconectar(**kwargs)
+            finally:
+                terminou.set()
+
+        with patch.object(self.srv, "registro_andares", create=True) as registro, \
+                patch.object(cred, "desconectar", side_effect=desconectar_depois), patch.object(cred, "_revogar") as revogar:
+            try:
+                dados = {"acao": "remover", "id": id_andar, "senha": SENHA}
+                self.assertEqual(self.req("/api/andares", "POST", dados)[0], 423)
+                self.assertTrue(iniciou.wait(2))
+            finally:
+                liberar.set()
+                self.assertTrue(terminou.wait(4))
+            registro.remover.assert_called_once_with(id_andar)
+            revogar.assert_not_called()
+            self.assertIn("access_token", cred.dados)
+
     def test_senha_origem_csrf_finalidade_e_rotacao(self):
         rota = "/api/acesso/desbloquear/senha"
         dados = {"senha": SENHA}
@@ -208,6 +289,21 @@ class GuardaHTTP(unittest.TestCase):
             self.assertEqual(self.req(rota, "POST", {}, **csrf)[0], 400)
         st, _, h = self.req(rota, "POST", {}, **csrf)
         self.assertEqual((st, h["Retry-After"]), (429, "60"))
+
+    def test_estado_incompativel_nao_consume_limite_de_webauthn(self):
+        for finalidade, prefixo, esperado in (("cadastro", "credencial", 423),
+                                               ("dispositivo", "desbloquear", 403)):
+            with self.a.trava:
+                _, chave, estado, _, _ = self.a._estado(self.token)
+                csrf = self.a._csrf(chave, estado, finalidade)
+            with patch.object(self.a, "limitar_webauthn", wraps=self.a.limitar_webauthn) as limitar:
+                for acao in ("opcoes", "confirmar"):
+                    with self.subTest(prefixo=prefixo, acao=acao):
+                        rota = f"/api/acesso/{prefixo}/{acao}"
+                        self.assertEqual(self.req(rota, "POST", {}, **{"X-Acesso-CSRF": csrf})[0], esperado)
+                limitar.assert_not_called()
+            if finalidade == "cadastro":
+                self.token = self.a.desbloquear_senha(self.token, estado.geracao, SENHA)
 
 
 @unittest.skipUnless(wa.webauthn, "instale requirements-webauthn.txt para verificar provas reais")
@@ -273,6 +369,29 @@ class ProvasWebAuthn(unittest.TestCase):
         self.assertEqual(self.a.estado(novo)["estado"], "ativa")
         with self.assertRaises(SessaoAusente):
             self.a.estado(self.token)
+
+    def conferir_cadastro_vinculado_a_sessao(self, outro_token):
+        dados = {"senha": SENHA, "rotulo": "Outro aparelho", "timeout_s": 60}
+        outra_geracao = self.a.estado(outro_token)["geracao"]
+        wa.opcoes(self.a, outro_token, outra_geracao, self.origem, "cadastro", dados)
+        inicio = self.iniciar()
+        prova = self.prova(inicio)
+        with self.assertRaisesRegex(ValueError, "venceu"):
+            wa.confirmar(self.a, outro_token, outra_geracao, self.origem, "cadastro",
+                         {"cerimonia": inicio["cerimonia"], "credencial": prova}, True)
+        self.assertIsNone(self.a.estado(outro_token)["timeout_s"])
+        self.confirmar(inicio, prova)
+        self.assertEqual(self.a.estado(self.token)["timeout_s"], 0)
+
+    def test_cerimonia_recusada_em_outra_sessao_da_mesma_conta(self):
+        self.conferir_cadastro_vinculado_a_sessao(self.a.entrar("alguem", SENHA))
+
+    def test_cerimonia_recusada_em_outra_conta(self):
+        convite, _ = self.a.convidar("Outra pessoa", [])
+        avatar = {"color": "teal", "eyes": "happy", "accessory": ""}
+        outro_token = self.a.aceitar_convite(convite, "outra", SENHA, "Outra pessoa", avatar)
+        self.conferir_cadastro_vinculado_a_sessao(outro_token)
+        self.assertIsNone(self.a.usuarios["outra"].get("trava"))
 
     def test_prova_errada_gasta_desafio(self):
         self.registrar_e_travar(contador=2)

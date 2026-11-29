@@ -8,7 +8,7 @@ window.AcessoSessao = (() => {
   const rede = window.fetch.bind(window);
   const $ = id => document.getElementById(id);
   const hashDeVolta = /^#[a-z-]+(?:=(?:[0-9a-f]{8}|principal))?$/;
-  const voltas = new Set(["/", "/index.html", "/construir.html", "/recepcionista.html", "/visitas-admin.html", "/mundo.html"]);
+  const voltas = new Set(["/", "/index.html", "/construir.html", "/recepcionista.html", "/visitas-admin.html"]);
   const formas = {
     atividade: "atividade", travar: "travar", preferencia: "preferencia", revogar: "revogar",
     "credencial/opcoes": "cadastro", "credencial/confirmar": "cadastro",
@@ -233,7 +233,7 @@ window.AcessoSessao = (() => {
     } else {
       resposta.authenticatorData = textoBytes(c.response.authenticatorData);
       resposta.signature = textoBytes(c.response.signature);
-      if (c.response.userHandle) resposta.userHandle = textoBytes(c.response.userHandle);
+      if (c.response.userHandle?.byteLength) resposta.userHandle = textoBytes(c.response.userHandle);
     }
     return { id: c.id, type: c.type, rawId: textoBytes(c.rawId), response: resposta,
       authenticatorAttachment: c.authenticatorAttachment };

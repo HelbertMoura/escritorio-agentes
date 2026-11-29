@@ -315,9 +315,13 @@ A tela de desbloqueio aceita a senha do Firmópolis ou a verificação do dispos
 
 A imagem Docker e `instalar.sh` instalam `webauthn==3.0.1` e as dependências fixadas por hash em `requirements-webauthn.txt`. Sem a biblioteca, sessões já protegidas continuam travando e podem ser recuperadas por senha. Reiniciar o processo trava as sessões protegidas existentes. Se precisar voltar uma versão, mantenha a guarda de bloqueio. Para voltar a uma imagem anterior à guarda, pare o serviço e mova `sessoes.json` para um backup de acesso restrito fora da pasta de dados. Preserve `usuarios.json`. A versão anterior abre sessões novas após o login de cada pessoa. Mantenha o arquivo antigo de sessões fora da pasta de dados ao subir novamente a versão com a guarda.
 
+#### Homologação do bloqueio
+
+- [ ] Em HTTPS de homologação, cadastrar uma credencial no Chrome desktop, no Chrome Android e na TWA do Galaxy Z Flip 6. Em cada um, confirmar que o objeto de atestação do cadastro usa `fmt: "none"` e que o servidor aceita o cadastro. Travar a sessão e testar o desbloqueio com o dispositivo. No Z Flip 6, cancelar o prompt e testar também a senha.
+
 ## Docker e Coolify
 
-O repositório traz um `Dockerfile` e um `docker-compose.yml`. Não há imagem publicada: o Coolify (ou você) constrói a imagem direto do Git. A imagem leva só o código e a pasta `static/`, sem `pip`, e roda com um usuário próprio, sem shell. O `.dockerignore` é uma lista de permissão: mesmo construída de uma pasta que tem `dados/` ou `times.json`, a imagem não leva nada disso.
+O repositório traz um `Dockerfile` e um `docker-compose.yml`. Não há imagem publicada: o Coolify (ou você) constrói a imagem direto do Git. O build usa `pip` para instalar as dependências WebAuthn com hashes fixados. O serviço roda com um usuário próprio, sem shell. O `.dockerignore` é uma lista de permissão: mesmo construída de uma pasta que tem `dados/` ou `times.json`, a imagem não leva nada disso.
 
 **No Coolify:**
 1. Crie um recurso a partir do repositório, com o build pack **Docker Compose** e o arquivo `docker-compose.yml`.
