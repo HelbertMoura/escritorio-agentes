@@ -511,7 +511,7 @@
   });
 
   /* ---------- Baixe o app ---------- */
-  if (PLAY_PUBLICADO) document.querySelectorAll('[data-play]').forEach(function (el) { el.hidden = el.dataset.play === 'breve'; });
+  if (PLAY_PUBLICADO) document.querySelectorAll('[data-play]').forEach(function (el) { el.hidden = el.dataset.play !== 'link'; });   // publicado: só o botão pixel (o selo oficial fica escondido)
 
   var ano = document.querySelector('[data-ano]');
   if (ano) ano.textContent = String(new Date().getFullYear());
