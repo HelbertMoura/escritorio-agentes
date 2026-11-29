@@ -1369,6 +1369,9 @@ body:has(.sim-aviso:not(.sim-no-mapa)) main { padding-bottom: calc(96px + env(sa
 .as-programas ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .as-link { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; }
 .as-status:empty { display: none; }
+/* sem o agentes.chat configurado (app.js): nenhum atalho para ele */
+body[data-sem-agenteschat] [data-externo], body[data-sem-agenteschat] #t-externos, body[data-sem-agenteschat] .atalhos-externos,
+body[data-sem-agenteschat] #conv-reconectar { display: none !important; }
 .pf-lista { list-style: none; margin: 4px 0 8px; padding: 0; }
 .pf-lista li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--linha); font-size: 14px; }
 .pf-lista li:last-child { border-bottom: 0; }

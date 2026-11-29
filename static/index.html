@@ -14,12 +14,12 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=155">
-  <link rel="stylesheet" href="chat_sala.css?v=155">
-  <link rel="stylesheet" href="reunioes.css?v=155">
-  <link rel="stylesheet" href="linha_tempo.css?v=155">
-  <link rel="stylesheet" href="/acesso.css?v=155">
-  <script src="/acesso.js?v=155"></script>
+  <link rel="stylesheet" href="estilo.css?v=156">
+  <link rel="stylesheet" href="chat_sala.css?v=156">
+  <link rel="stylesheet" href="reunioes.css?v=156">
+  <link rel="stylesheet" href="linha_tempo.css?v=156">
+  <link rel="stylesheet" href="/acesso.css?v=156">
+  <script src="/acesso.js?v=156"></script>
 </head>
 <body>
   <section id="acesso-cobertura" aria-label="Proteção da sessão">
@@ -709,7 +709,7 @@
             <details><summary>Isso gasta tokens ou usa IA?</summary><p>Não. Com o agentes.chat ligado, o servidor só o lê a cada 30 segundos pelo conector de apps externos (MCP), com permissão só de leitura (escrita só no modo <code>"responder"</code>, se ligado). A ponte local só recebe os avisos dos programas e lê o Tucano, sem chamar modelo. Tudo o que você vê (animações, conversas, sons) é desenhado no seu navegador, sem modelo de IA.</p></details>
             <details><summary>Quem consegue abrir o escritório?</summary><p>Quem chega ao endereço e tem usuário e senha. Instalado com o <code>instalar.sh</code>, o escritório fica só na sua rede Tailscale: no celular, basta ligar o app da Tailscale e abrir o endereço.</p><p>Num endereço público (Docker ou Coolify), qualquer pessoa vê a tela de entrar, com o nome e o logo, e a senha passa a ser a única barreira. Use uma senha longa (14 caracteres ou mais, ou uma frase) e crie o usuário logo depois de instalar. Se puder, ponha uma camada na frente, como Cloudflare Access, Tailscale ou uma lista de IPs no proxy. Os detalhes estão na seção Segurança do README.</p></details>
             <details><summary>Esqueci a senha. E agora?</summary><p>Apague o usuário e as sessões, reinicie o serviço e leia o novo código de primeiro acesso para criar o usuário de novo.</p><p>Instalado com o <code>instalar.sh</code>:</p><p class="comandos"><code class="cmd">sudo rm /var/lib/escritorio/usuarios.json /var/lib/escritorio/sessoes.json</code> <code class="cmd">sudo systemctl restart escritorio</code> <code class="cmd">sudo cat /var/lib/escritorio/codigo-primeiro-acesso.txt</code></p><p>No Docker, troque <code>&lt;container&gt;</code> pelo nome que aparece em <code>docker ps</code> (no Coolify, rode no Terminal do serviço só o que vem depois de <code>&lt;container&gt;</code> e reinicie pelo painel):</p><p class="comandos"><code class="cmd">docker exec &lt;container&gt; rm /dados/usuarios.json /dados/sessoes.json</code> <code class="cmd">docker restart &lt;container&gt;</code> <code class="cmd">docker exec -it &lt;container&gt; python3 -I -B escritorio.py codigo</code></p></details>
-            <details><summary>Como conecto (ou reconecto) ao agentes.chat?</summary><p>O agentes.chat é uma das fontes, e não é obrigatório. Para ligar, abra o assistente de instalação (Personalizar &gt; Assistente de instalação, ou “Conectar uma fonte” na faixa acima do mapa, que aparece enquanto nenhuma fonte está ligada) e, no passo das fontes, o guia do agentes.chat. O link também está aqui: <a href="/oauth/conectar" data-conectar>Conectar ao agentes.chat</a>. Autorize com uma conta da organização do escritório; na volta, a primeira leitura sai na hora. “Copiar o link”, no guia, serve para abrir a conexão em outra aba ou navegador.</p><p>Se o agentes.chat recusar a leitura (HTTP 401, 402 ou 403), o guia e Personalizar &gt; Fontes de agentes mostram “Recusou a leitura”: confira se a conta conectada é da organização e se o plano permite apps externos, e use “Reconectar”. O endereço que você abre precisa ser o mesmo de <code>ESCRITORIO_BASE</code>, porque é para lá que o agentes.chat devolve você; se não for, o guia avisa.</p><p>Com as conversas desligadas ou em <code>"ler"</code>, o escritório só pede leitura; se o agentes.chat conceder mais que isso, a conexão é recusada. Com <code>"responder"</code>, ele pede também escrita (“Lê e manda tarefas”, na tela de autorização), para mandar as mensagens que você escrever na página Conversas; permissão de administrar é recusada sempre. Trocar de modo pede uma conexão nova. Os detalhes estão na seção Segurança do README.</p></details>
+            <details><summary>Como conecto (ou reconecto) ao agentes.chat?</summary><p>O agentes.chat é uma das fontes, e não é obrigatório. Para ligar, abra o assistente de instalação (Personalizar &gt; Assistente de instalação, ou “Conectar uma fonte” na faixa acima do mapa, que aparece enquanto nenhuma fonte está ligada) e, no passo das fontes, o guia do agentes.chat. O link também está aqui: <a href="/oauth/conectar" data-conectar>Conectar ao agentes.chat</a>. Autorize com uma conta da organização do escritório; na volta, a primeira leitura sai na hora. Se o guia disser que o agentes.chat está indisponível, o servidor está sem a <code>AGENTES_ORG</code>: quem administra define a variável e reinicia o serviço. “Copiar o link”, no guia, serve para abrir a conexão em outra aba ou navegador.</p><p>Se o agentes.chat recusar a leitura (HTTP 401, 402 ou 403), o guia e Personalizar &gt; Fontes de agentes mostram “Recusou a leitura”: confira se a conta conectada é da organização e se o plano permite apps externos, e use “Reconectar”. O endereço que você abre precisa ser o mesmo de <code>ESCRITORIO_BASE</code>, porque é para lá que o agentes.chat devolve você; se não for, o guia avisa.</p><p>Com as conversas desligadas ou em <code>"ler"</code>, o escritório só pede leitura; se o agentes.chat conceder mais que isso, a conexão é recusada. Com <code>"responder"</code>, ele pede também escrita (“Lê e manda tarefas”, na tela de autorização), para mandar as mensagens que você escrever na página Conversas; permissão de administrar é recusada sempre. Trocar de modo pede uma conexão nova. Os detalhes estão na seção Segurança do README.</p></details>
             <details><summary>O que fica guardado no servidor?</summary><p>Na pasta de dados, que só o serviço lê (<code>/var/lib/escritorio</code> com o <code>instalar.sh</code>, o volume <code>/dados</code> no Docker): o token do agentes.chat (se você o conectou), o hash da sua senha, as sessões (só o hash), a marca, o logo e a planta. Nenhuma conversa é gravada; o estado dos agentes fica só na memória. No Docker, faça backup cifrado do volume e nunca o deixe público.</p></details>
             <details><summary>É open source? Posso usar na minha empresa?</summary><p>Sim. Cada empresa instala o seu, com a própria marca, times, clima e sons. A arte dos móveis foi gerada para o projeto, os pisos, paredes e avatares são desenhados em código e as fontes são de licença livre. Veja o README para instalar e personalizar.</p></details>
           </div>
@@ -979,38 +979,38 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=155"></script>
-  <script src="avatar.js?v=155"></script>
-  <script src="regiao.js?v=155"></script>
-  <script src="mapa.js?v=155"></script>
-  <script src="expediente.js?v=155"></script>
-  <script src="vida.js?v=155"></script>
-  <script src="apresentacao.js?v=155"></script>
-  <script src="sprites.js?v=155"></script>
-  <script src="ponte.js?v=155"></script>
-  <script src="zeladoria.js?v=155"></script>
-  <script src="som.js?v=155"></script>
-  <script src="radio.js?v=155"></script>
-  <script src="ceu.js?v=155"></script>
-  <script src="clima.js?v=155"></script>
-  <script src="festas.js?v=155"></script>
-  <script src="simular.js?v=155"></script>
-  <script src="efeitos.js?v=155"></script>
-  <script src="brincar.js?v=155"></script>
-  <script src="tv.js?v=155"></script>
-  <script src="jornal.js?v=155"></script>
-  <script src="novidades.js?v=155"></script>
-  <script src="timelapse.js?v=155"></script>
-  <script src="avisar.js?v=155"></script>
-  <script src="resposta_rapida.js?v=155"></script>
-  <script src="linha_tempo.js?v=155"></script>
-  <script src="reunioes.js?v=155"></script>
-  <script src="times_auto.js?v=155"></script>
-  <script src="recepcao.js?v=155"></script>
-  <script src="app.js?v=155"></script>
-  <script src="personalizar.js?v=155"></script>
-  <script src="ajustes.js?v=155"></script>
-  <script src="assistente.js?v=155"></script>
-  <script src="chat_sala.js?v=155"></script>
+  <script src="abertura.js?v=156"></script>
+  <script src="avatar.js?v=156"></script>
+  <script src="regiao.js?v=156"></script>
+  <script src="mapa.js?v=156"></script>
+  <script src="expediente.js?v=156"></script>
+  <script src="vida.js?v=156"></script>
+  <script src="apresentacao.js?v=156"></script>
+  <script src="sprites.js?v=156"></script>
+  <script src="ponte.js?v=156"></script>
+  <script src="zeladoria.js?v=156"></script>
+  <script src="som.js?v=156"></script>
+  <script src="radio.js?v=156"></script>
+  <script src="ceu.js?v=156"></script>
+  <script src="clima.js?v=156"></script>
+  <script src="festas.js?v=156"></script>
+  <script src="simular.js?v=156"></script>
+  <script src="efeitos.js?v=156"></script>
+  <script src="brincar.js?v=156"></script>
+  <script src="tv.js?v=156"></script>
+  <script src="jornal.js?v=156"></script>
+  <script src="novidades.js?v=156"></script>
+  <script src="timelapse.js?v=156"></script>
+  <script src="avisar.js?v=156"></script>
+  <script src="resposta_rapida.js?v=156"></script>
+  <script src="linha_tempo.js?v=156"></script>
+  <script src="reunioes.js?v=156"></script>
+  <script src="times_auto.js?v=156"></script>
+  <script src="recepcao.js?v=156"></script>
+  <script src="app.js?v=156"></script>
+  <script src="personalizar.js?v=156"></script>
+  <script src="ajustes.js?v=156"></script>
+  <script src="assistente.js?v=156"></script>
+  <script src="chat_sala.js?v=156"></script>
 </body>
 </html>

@@ -58,7 +58,7 @@ Se o seu dia roda no [Maestri](https://www.themaestri.app/pt-br), o Firmópolis 
 - **Responder a perguntas elegíveis:** o campo **Responder** não aparece em toda espera: só quando ela aceita texto livre, nos terminais do Maestri e no OpenCode. Diálogos de opções e aprovações não ganham o campo; responda no terminal.
 - **Remoto é opcional:** decidir pelo celular ou por outra máquina só com `--decidir-remoto`; sem isso, tudo acontece no navegador deste PC.
 
-**Antes de instalar:** o Firmópolis ainda exige a `AGENTES_ORG`, o id da organização do [agentes.chat](https://agentes.chat), na instalação. Não existe modo exclusivamente Maestri, e um modo assim depende de uma avaliação; não está prometido. O Maestri é uma ferramenta de outro time: a Firmópolis é independente, agradece e aponta para o site oficial, sem parceria oficial.
+**Antes de instalar:** a `AGENTES_ORG`, o id da organização do [agentes.chat](https://agentes.chat), é opcional. Sem ela, o agentes.chat fica desligado (aparece como indisponível, sem erro) e o escritório funciona só com a ponte local e o Tucano. O Maestri é uma ferramenta de outro time: a Firmópolis é independente, agradece e aponta para o site oficial, sem parceria oficial.
 
 O passo a passo, com o comando de cada sistema, está em [Ponte local](#ponte-local-os-terminais-deste-computador).
 
@@ -190,8 +190,8 @@ Todas as capturas saem do **modo demonstração** ou de uma prévia com **dados 
 
 **Para o seu time, em 4 passos** (Linux com systemd, Python 3.10+ com `venv` e [Tailscale](https://tailscale.com) com MagicDNS e HTTPS ligados; sem Tailscale, veja [Docker e Coolify](#docker-e-coolify)):
 
-1. **Pegue o id da organização:** é o que vem depois de `/org/` no endereço do agentes.chat.
-2. **Rode o instalador** na pasta do repositório:
+1. **Com o agentes.chat (opcional), pegue o id da organização:** é o que vem depois de `/org/` no endereço do agentes.chat. Sem ele, o escritório mostra só a ponte local e o Tucano.
+2. **Rode o instalador** na pasta do repositório (sem o agentes.chat, tire o `AGENTES_ORG=...`):
    ```bash
    sudo AGENTES_ORG=<id da sua organização> bash instalar.sh
    ```
@@ -204,7 +204,7 @@ Pronto. O resto (marca, cidade, times, rádio, andares) se ajusta pela tela **Pe
 
 No fim, num terminal, o instalador mostra o **código de primeiro acesso**. Para ver de novo, rode `sudo escritorio-codigo`. O código vale uma vez, só enquanto não existe usuário, e não expira. Quando a saída não é um terminal (automação, `| tee`), o código não aparece: rode `sudo escritorio-codigo` depois.
 
-O id da organização é o que vem depois de `/org/` no endereço do agentes.chat. Sem ele o instalador e o servidor não sobem: é ele que filtra os links para a sua organização.
+O id da organização é o que vem depois de `/org/` no endereço do agentes.chat, e é ele que filtra os links para a sua organização. É opcional: sem ele, o instalador avisa e segue, o servidor sobe com o agentes.chat desligado (o `/oauth/conectar` explica que ele não está configurado, nada sai para o agentes.chat e o log diz isso uma vez, na subida) e o escritório mostra a ponte local e o Tucano. Para ligar depois, defina `AGENTES_ORG` em `/etc/escritorio.env` e reinicie o serviço. Definido, ele precisa ser um id válido, ou nem o instalador nem o servidor sobem.
 
 O serviço escuta em `127.0.0.1:737`, uma porta privilegiada, para que nenhum usuário comum da máquina consiga ocupá-la quando o serviço reinicia. Para usar outra, passe `ESCRITORIO_PORTA=<porta abaixo de 1024>`. O instalador para se `net.ipv4.ip_unprivileged_port_start` estiver abaixo de 1024, e o serviço também não sobe nesse caso.
 
@@ -328,11 +328,11 @@ O repositório traz um `Dockerfile` e um `docker-compose.yml`. Não há imagem p
 **No Coolify:**
 1. Crie um recurso a partir do repositório, com o build pack **Docker Compose** e o arquivo `docker-compose.yml`.
 2. No domínio do serviço `escritorio`, ponha `https://escritorio.exemplo.com:7371`. O `:7371` só diz ao proxy do Coolify em que porta o container escuta; quem visita continua no `https://` normal.
-3. Nas variáveis, defina `ESCRITORIO_BASE=https://escritorio.exemplo.com` (o mesmo domínio, **sem** a porta e sem barra no fim) e `AGENTES_ORG=<id da sua organização>`. O Coolify não deixa publicar sem as duas.
+3. Nas variáveis, defina `ESCRITORIO_BASE=https://escritorio.exemplo.com` (o mesmo domínio, **sem** a porta e sem barra no fim) e, se for usar o agentes.chat, `AGENTES_ORG=<id da sua organização>`. O Coolify não deixa publicar sem a `ESCRITORIO_BASE`; a `AGENTES_ORG` é opcional.
 4. Publique. Depois, no **Terminal** do serviço, rode `python3 -I -B escritorio.py codigo` para ver o código de primeiro acesso. Ele não vai para o log.
 5. Abra o endereço, crie o usuário logo depois do deploy (veja [Endereço público](#endereço-público)) e conecte.
 
-**Fora do Coolify**, atrás do seu próprio proxy HTTPS, na mesma rede do Docker: `ESCRITORIO_BASE=https://... AGENTES_ORG=... docker compose up -d`. O primeiro acesso sai com `docker exec -it <container> python3 -I -B escritorio.py codigo`. O compose não publica porta nenhuma: publicada, a porta serve HTTP sem TLS, com a senha em texto puro. Para testar só na sua máquina, descomente o `127.0.0.1:7381:7371` e use `ESCRITORIO_BASE=http://127.0.0.1:7381`.
+**Fora do Coolify**, atrás do seu próprio proxy HTTPS, na mesma rede do Docker: `ESCRITORIO_BASE=https://... AGENTES_ORG=... docker compose up -d` (a `AGENTES_ORG` é opcional). O primeiro acesso sai com `docker exec -it <container> python3 -I -B escritorio.py codigo`. O compose não publica porta nenhuma: publicada, a porta serve HTTP sem TLS, com a senha em texto puro. Para testar só na sua máquina, descomente o `127.0.0.1:7381:7371` e use `ESCRITORIO_BASE=http://127.0.0.1:7381`.
 
 - **O volume `/dados`** guarda o token do agentes.chat, os usuários, as sessões, a marca e a planta. Faça backup cifrado e nunca o deixe público. Com o `docker-compose.yml` do repositório, o container roda com o sistema de arquivos só de leitura, sem capacidades e com 256 MB de memória.
 - **`conversas`** (ler ou responder) ainda sai do `times.json`: crie o `/dados/times.json` no volume, por exemplo com `docker exec -i <container> sh -c 'cat > /dados/times.json' < times.json`. Ele vale sem reiniciar. O nome, a cor, o logo, o expediente, a cidade do clima, as datas comemorativas, os times e a aparência já vão pela tela **Personalizar**.

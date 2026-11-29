@@ -103,7 +103,9 @@ function aplicarMarca() {
   if (config.logo) $("logo").src = $("logo-topo").src = config.logo;
   document.title = `${config.empresa} · Firmópolis`;
   if (config.cor) aplicarCor(config.cor);
-  for (const a of document.querySelectorAll("[data-externo]")) a.href = `${config.app_url}/${a.dataset.externo}`;
+  // sem o agentes.chat configurado (AGENTES_ORG vazio no servidor), os atalhos para ele somem em vez de levar a lugar nenhum
+  document.body.toggleAttribute("data-sem-agenteschat", config.agentes_chat === false || !config.app_url);
+  for (const a of document.querySelectorAll("[data-externo]")) if (config.app_url) a.href = `${config.app_url}/${a.dataset.externo}`;
   // código-fonte (AGPL §13): o servidor já validou o https; a demonstração não lê o servidor e fica sem o link
   const fonte = typeof config.fonte === "string" && /^https:\/\/[^\s"'<>]+$/.test(config.fonte) ? config.fonte : "";
   if (fonte) $("fonte").href = fonte;

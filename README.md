@@ -58,7 +58,7 @@ If your day runs on [Maestri](https://www.themaestri.app/), Firmópolis comes in
 - **Answer eligible questions:** the **Responder** field does not appear for every wait: only when the wait accepts free text, in Maestri and OpenCode terminals. Option dialogs and approvals do not get the field; answer in the terminal.
 - **Remote is optional:** deciding from a phone or another machine only happens with `--decidir-remoto`; without it, everything happens in this PC's browser.
 
-**Before installing:** Firmópolis still requires `AGENTES_ORG`, the [agentes.chat](https://agentes.chat) organization id, at install time. There is no Maestri-only mode, and such a mode depends on an evaluation; it is not promised. Maestri is another team's tool: Firmópolis is independent, thanks them and points to the official site, with no official partnership.
+**Before installing:** `AGENTES_ORG`, the [agentes.chat](https://agentes.chat) organization id, is optional. Without it, agentes.chat stays off (it shows as unavailable, with no error) and the office runs on the local bridge and Tucano alone. Maestri is another team's tool: Firmópolis is independent, thanks them and points to the official site, with no official partnership.
 
 The step-by-step, with the command for each system, is in [Local bridge](#local-bridge-the-terminals-on-this-computer).
 
@@ -190,8 +190,8 @@ All screenshots come from **demo mode** or from a preview with **fictional data*
 
 **For your team, in 4 steps** (Linux with systemd, Python 3.10+ and [Tailscale](https://tailscale.com) with MagicDNS and HTTPS enabled; without Tailscale, see [Docker and Coolify](#docker-and-coolify)):
 
-1. **Get your organization id:** it is what comes after `/org/` in your agentes.chat address.
-2. **Run the installer** from the repository folder:
+1. **With agentes.chat (optional), get your organization id:** it is what comes after `/org/` in your agentes.chat address. Without it, the office shows only the local bridge and Tucano.
+2. **Run the installer** from the repository folder (without agentes.chat, drop the `AGENTES_ORG=...`):
    ```bash
    sudo AGENTES_ORG=<your organization id> bash instalar.sh
    ```
@@ -204,7 +204,7 @@ That's it. Everything else (brand, city, teams, radio, floors) is set from the *
 
 At the end, in a terminal, the installer shows the **first-access code**. To see it again, run `sudo escritorio-codigo`. The code works once, only while no user exists, and does not expire. When the output is not a terminal (automation, `| tee`), the code is not printed: run `sudo escritorio-codigo` afterwards.
 
-The organization id is what comes after `/org/` in your agentes.chat address. Without it neither the installer nor the server starts: it is what filters links to your organization.
+The organization id is what comes after `/org/` in your agentes.chat address, and it is what filters links to your organization. It is optional: without it, the installer warns and goes on, the server starts with agentes.chat off (`/oauth/conectar` explains it is not configured, nothing goes out to agentes.chat and the log says so once, at startup) and the office shows the local bridge and Tucano. To turn it on later, set `AGENTES_ORG` in `/etc/escritorio.env` and restart the service. When set, it must be a valid id, or neither the installer nor the server starts.
 
 The service listens on `127.0.0.1:737`, a privileged port, so no regular user on the machine can grab it while the service restarts. To use another one, pass `ESCRITORIO_PORTA=<port below 1024>`. The installer stops if `net.ipv4.ip_unprivileged_port_start` is below 1024, and the service will not start in that case either.
 
@@ -328,11 +328,11 @@ The repository ships a `Dockerfile` and a `docker-compose.yml`. There is no publ
 **On Coolify:**
 1. Create a resource from the repository, with the **Docker Compose** build pack and the `docker-compose.yml` file.
 2. Set the `escritorio` service domain to `https://escritorio.example.com:7371`. The `:7371` only tells the Coolify proxy which port the container listens on; visitors still use plain `https://`.
-3. In the variables, set `ESCRITORIO_BASE=https://escritorio.example.com` (the same domain, **without** the port and with no trailing slash) and `AGENTES_ORG=<your organization id>`. Coolify does not deploy without both.
+3. In the variables, set `ESCRITORIO_BASE=https://escritorio.example.com` (the same domain, **without** the port and with no trailing slash) and, if you use agentes.chat, `AGENTES_ORG=<your organization id>`. Coolify does not deploy without `ESCRITORIO_BASE`; `AGENTES_ORG` is optional.
 4. Deploy. Then, in the service **Terminal**, run `python3 -I -B escritorio.py codigo` to see the first-access code. It never goes to the log.
 5. Open the address, create the user right after the deploy (see [Public address](#public-address)) and connect.
 
-**Outside Coolify**, behind your own HTTPS proxy on the same Docker network: `ESCRITORIO_BASE=https://... AGENTES_ORG=... docker compose up -d`. The first-access code comes from `docker exec -it <container> python3 -I -B escritorio.py codigo`. The compose file publishes no port: a published port serves HTTP without TLS, with the password in plain text. To test on your own machine only, uncomment the `127.0.0.1:7381:7371` line and use `ESCRITORIO_BASE=http://127.0.0.1:7381`.
+**Outside Coolify**, behind your own HTTPS proxy on the same Docker network: `ESCRITORIO_BASE=https://... AGENTES_ORG=... docker compose up -d` (`AGENTES_ORG` is optional). The first-access code comes from `docker exec -it <container> python3 -I -B escritorio.py codigo`. The compose file publishes no port: a published port serves HTTP without TLS, with the password in plain text. To test on your own machine only, uncomment the `127.0.0.1:7381:7371` line and use `ESCRITORIO_BASE=http://127.0.0.1:7381`.
 
 - **The `/dados` volume** holds the agentes.chat token, the users, the sessions, the branding and the floor plan. Keep an encrypted backup and never make it public. With the repository's `docker-compose.yml`, the container runs with a read-only file system, no capabilities and 256 MB of memory.
 - **`conversas`** (read or reply) still comes from `times.json`: create `/dados/times.json` in the volume, for example with `docker exec -i <container> sh -c 'cat > /dados/times.json' < times.json`. It applies without a restart. Name, color, logo, office hours, the weather city, the holidays, the teams and the appearance already go through the **Customize** screen.

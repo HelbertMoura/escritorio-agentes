@@ -9,6 +9,7 @@ All notable changes to this project are listed here, newest first. The format fo
 ### Changed
 - **Agent sources in the setup wizard:** step 1 is now **De onde vêm os seus agentes?** (where do your agents come from?), with one card per source (agentes.chat, local bridge and Tucano; MausBot and OpenBot coming soon), each source's status and a short guide with copyable commands. The bridge token is pasted right there. Turn on one, several or none.
 - **Bar only with no source:** the bar above the map shows up only when no source is on, with **Conectar uma fonte** (connect a source). With the bridge on, a disconnected agentes.chat raises no alert; its status lives in **Personalizar > Fontes de agentes**, with a low-key **Reconnect**.
+- **Optional `AGENTES_ORG`:** `instalar.sh`, `docker-compose.yml` and the server start without it. agentes.chat shows as unavailable (no Connect, no shortcuts, one log line at startup) and the office runs on the local bridge and Tucano. When set, it still has to be a valid id.
 - **Help:** the texts no longer treat agentes.chat as the only source and point to the source guides.
 
 ## 2.5.0 · 2026-11-29 · Little toucan replies and session lock

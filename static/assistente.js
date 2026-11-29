@@ -32,6 +32,8 @@ const Assistente = (() => {
 
   // ---------- as fontes ---------------------------------------------------------------------
   const ponte = () => window.Ponte || null;
+  // AGENTES_ORG vazio no servidor: o agentes.chat não existe neste escritório (indisponível, sem Conectar)
+  const semAgentes = () => { const c = lerConfig(); return !!c && c.agentes_chat === false; };
   const agentesAtivo = () => ["conectado", "pausa", "falha", "conferindo"].includes(conexao());
   const ponteAtiva = () => !!(ponte() && ponte().ativa());
   const tucaninhos = () => (ponte() ? ponte().terminais().filter(t => t.provedor === "Tucano").length : 0);
@@ -42,7 +44,7 @@ const Assistente = (() => {
   const ESTADO_AGENTES = { conectado: ["Conectado", "ok"], pausa: ["Conectado, em pausa", "ok"], falha: ["Conectado, sem resposta agora", "ok"],
     conferindo: ["Conferindo o workspace", ""], recusada: ["Recusou a leitura", "ruim"], sem_conexao: ["Não conectado", ""], carregando: ["Conferindo…", ""] };
   function estadoDaFonte(f) {
-    if (f === "agenteschat") return ESTADO_AGENTES[conexao()] || ESTADO_AGENTES.carregando;
+    if (f === "agenteschat") return semAgentes() ? ["Indisponível neste escritório", ""] : ESTADO_AGENTES[conexao()] || ESTADO_AGENTES.carregando;
     if (f === "ponte") {
       if (!ponteAtiva()) return ponte() && ponte().situacao() === "sem-ponte" ? ["A ponte não respondeu", "ruim"] : ["Não conectada", ""];
       const n = terminais(), onde = ponte().situacao() === "servidor" ? "Ligada pelo espelho" : "Ligada";
@@ -57,10 +59,12 @@ const Assistente = (() => {
       recusada: erro ? erro.charAt(0).toUpperCase() + erro.slice(1).replace(/\.?$/, ".") : "O agentes.chat recusou a leitura.",
       pausa: "Conectado, mas o agentes.chat pediu uma pausa nas leituras.", falha: "Conectado, mas o agentes.chat não respondeu na última leitura.",
       conferindo: "Conectado. Conferindo se a conta é do workspace deste andar." };
-    texto($("as-conexao"), Object.hasOwn(textos, c) ? textos[c] : textos.carregando);
-    $("as-conectar").hidden = $("as-copiar-link").hidden = agentesAtivo();
+    const indisponivel = semAgentes();
+    texto($("as-conexao"), indisponivel ? "Indisponível: o servidor deste escritório está sem a variável AGENTES_ORG. Quem administra o servidor liga o agentes.chat definindo AGENTES_ORG com o id da organização e reiniciando o serviço."
+      : Object.hasOwn(textos, c) ? textos[c] : textos.carregando);
+    $("as-conectar").hidden = $("as-copiar-link").hidden = agentesAtivo() || indisponivel;
     texto($("as-conectar"), c === "recusada" ? "Reconectar" : "Conectar ao agentes.chat");
-    const troca = typeof enderecoTrocado === "function" ? enderecoTrocado() : "";   // o mesmo aviso do endereço trocado (app.js)
+    const troca = !indisponivel && typeof enderecoTrocado === "function" ? enderecoTrocado() : "";   // o mesmo aviso do endereço trocado (app.js)
     $("as-base").hidden = !troca; texto($("as-base"), troca);
   }
   function mostrarFontes() {
@@ -269,7 +273,7 @@ const Assistente = (() => {
       texto(e, t); e.className = "pf-estado" + (tipo ? ` ${tipo}` : "");
     }
     const c = conexao(), bt = $("pf-conectar");
-    bt.hidden = c !== "sem_conexao" && c !== "recusada";
+    bt.hidden = semAgentes() || (c !== "sem_conexao" && c !== "recusada");
     texto(bt, c === "recusada" ? "Reconectar o agentes.chat" : "Conectar ao agentes.chat");
   }
   // a leitura chegou ou a ponte mudou (ligou, caiu, espelho ou a 1ª conferência): o passo das fontes, o cartão do
