@@ -144,7 +144,10 @@ def assetlinks(pacote, impressoes):
 ASSETLINKS = assetlinks(ANDROID_PACOTE, impressoes_android(os.environ.get("ESCRITORIO_ANDROID_SHA256")))
 ROTAS_ADMIN_VISITAS = ("/api/visitas/criar", "/api/visitas/revogar", "/api/visitas/anfitrioes",
                        "/api/visitas/recepcionista")
-ORG = os.environ.get("AGENTES_ORG", "").strip().lower()  # id da organização no agentes.chat; obrigatório no main()
+# id da organização no agentes.chat; opcional: vazio, o agentes.chat fica indisponível no andar principal e o escritório
+# segue com a ponte local e o Tucano (o navegador mostra a fonte como indisponível, sem erro)
+ORG = os.environ.get("AGENTES_ORG", "").strip().lower()
+ORG_FORMATO = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 TIMES = os.environ.get("ESCRITORIO_TIMES", os.path.join(os.path.dirname(os.path.abspath(__file__)), "times.json"))
 DADOS = os.environ.get("ESCRITORIO_DADOS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "dados"))
 ESTATICO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -168,6 +171,11 @@ AGENTES_A_CADA, RECARGA_MINIMA = 600, 120   # list_agents a cada 10 min; agente 
 ATENDIDO_CARENCIA = 20   # s: depois de uma resposta enviada, a leitura que ainda traz o pedido esperando vale como trabalhando
 PAUSA_429 = "O agentes.chat pediu uma pausa nas leituras; mostrando a última leitura"
 SEM_CONEXAO = "o escritório ainda não está conectado ao agentes.chat (abra /oauth/conectar)"
+SEM_AGENTES = "o agentes.chat não está configurado neste escritório (AGENTES_ORG vazio); a ponte local e o Tucano seguem valendo"
+SEM_AGENTES_PAGINA = ("O agentes.chat não está configurado",
+                      "Este escritório não tem o agentes.chat ligado (a variável AGENTES_ORG está vazia). Os agentes da ponte local "
+                      "e do Tucano seguem no mapa. Para ligar o agentes.chat, quem administra o servidor define AGENTES_ORG com o "
+                      "id da organização e reinicia o serviço.")
 FALHA_LEITURA = "agentes.chat não respondeu; mostrando a última leitura"
 # o "conexao" do /api/estado: a faixa do navegador decide por ele, e não pelo texto do "erro"
 CONEXOES = ("carregando", "conectado", "sem_conexao", "recusada", "pausa", "falha", "outra_org", "conferindo")
@@ -984,6 +992,7 @@ class Leitor(threading.Thread):
         # o andar: url_app aceita só links do workspace dele; times é o times.json dele (None: o principal); atraso
         # escalona a primeira leitura dos andares (cada um tem o seu token e o seu orçamento)
         self.url_app, self.times, self.atraso, self.org = url_app, times, atraso, org
+        self.sem_agentes = False   # o principal sem AGENTES_ORG (o main() liga): nada sai para o agentes.chat
         self.parado = False
         self.estado = {"agentes": [], "trabalhos": [], "tarefas": [], "eventos": [], "resolvidos": [], "atualizado": None,
                        "erro": "Carregando…", "conexao": "carregando"}
@@ -1010,6 +1019,8 @@ class Leitor(threading.Thread):
         return (time.time() if agora is None else agora) < self.pausa_ate
 
     def ler(self, agora=None):
+        if self.sem_agentes:
+            raise PermissaoNegada(SEM_AGENTES)
         token = self.cred.token()
         if not token:
             raise PermissaoNegada(SEM_CONEXAO)
@@ -1146,9 +1157,11 @@ class Leitor(threading.Thread):
             return INTERVALO
         except PermissaoNegada as e:
             with self.trava:
+                repetida = not e.http and self.estado.get("conexao") == "sem_conexao" and self.estado.get("erro") == str(e)
                 self.estado = {**self.estado, "erro": str(e), "conexao": "recusada" if e.http else "sem_conexao"}
-            if not e.http:   # sem token: nada sai para o agentes.chat, então o intervalo de sempre basta
-                log(evento="leitura", resultado="sem_acesso", detalhe=str(e)[:200])
+            if not e.http:   # sem token (ou sem org): nada sai para o agentes.chat, então o intervalo de sempre basta
+                if not repetida:   # uma linha de log por episódio, nunca uma a cada leitura
+                    log(evento="leitura", resultado="sem_acesso", detalhe=str(e)[:200])
                 return INTERVALO
             # recusada (401, 402, 403): espera crescente como nas falhas, com a sessão MCP de novo na próxima
             self.mcp.sessao = None
@@ -2328,7 +2341,9 @@ def _validar_times(bruto, org=None):
     cor = str(bruto.get("cor", "#f5b83d"))
     return {"empresa": empresa[:40] if ROTULO_OK.fullmatch(empresa[:40]) else EMPRESA_PADRAO, "times": times, "aparencia": aparencia,
             "cor": cor if re.fullmatch(r"#[0-9a-fA-F]{6}", cor) else "#f5b83d",
-            "app_url": f"{AGENTES}/org/{org or ORG}", "clima": clima, "expediente": expediente,
+            # sem org (AGENTES_ORG vazio), nenhum link leva ao agentes.chat e a fonte aparece como indisponível
+            "app_url": f"{AGENTES}/org/{org or ORG}" if org or ORG else "", "agentes_chat": bool(org or ORG),
+            "clima": clima, "expediente": expediente,
             "conversas": bruto.get("conversas") if bruto.get("conversas") in MODOS_CONVERSA else "desligado"}
 
 
@@ -4122,6 +4137,8 @@ class Pagina(BaseHTTPRequestHandler):
         if rota == "/oauth/conectar":   # o admin do andar (a guarda) ou o do prédio; o saguão não tem conexão
             if andar.saguao:
                 return self._sem_andar()
+            if not andar.org:   # o principal sem AGENTES_ORG: o agentes.chat está desligado, sem erro e sem log
+                return self._envia(409, pagina_aviso(*SEM_AGENTES_PAGINA), "text/html; charset=utf-8")
             try:   # o pendente guarda quem começou: a volta só vale na sessão dela (E.2)
                 if isinstance(andar.cred, Credenciais):
                     url = andar.cred.url_autorizacao(usuario=usuario, revalidar=self._revalidar_acesso)
@@ -6269,10 +6286,10 @@ def main():
         registro = Andares(DADOS, ORG)   # andares.json ilegível também não: um andar não some calado
     except (UsuariosIlegiveis, AndaresIlegiveis) as x:
         sys.exit(str(x))
-    # no modo saguão (o v2 da migração) o térreo não tem conexão: o AGENTES_ORG só é obrigatório no modo clássico
-    if not registro.saguao and not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", ORG):
-        sys.exit("defina AGENTES_ORG com o id da sua organização no agentes.chat "
-                 "(o que vem depois de /org/ no endereço do app)")
+    # AGENTES_ORG é opcional: vazio, o agentes.chat fica desligado no principal; definido, precisa ser um id válido
+    if ORG and not ORG_FORMATO.fullmatch(ORG):
+        sys.exit("AGENTES_ORG precisa ser o id da sua organização no agentes.chat (o que vem depois de /org/ no endereço "
+                 "do app); deixe vazia para usar só a ponte local e o Tucano")
     import migracao_saguao   # a trava do serviço (dados/servico.trava): a migração não roda com o serviço de pé
     try:
         trava = migracao_saguao.travar(DADOS)   # fica presa pela vida do processo
@@ -6316,6 +6333,9 @@ def servir(srv):
     if not registro.saguao:
         cred = Credenciais(ARQ_TOKEN)
         leitor = Leitor(cred)
+        leitor.sem_agentes = not ORG
+        if not ORG:   # uma linha só, na subida
+            log(evento="inicio", aviso="AGENTES_ORG vazio: agentes.chat desligado; a ponte local e o Tucano seguem valendo")
         # jornal da semana: só ids e números, gravado de forma atômica; o clima do meio-dia sai do mesmo Clima da página
         leitor.jornal = Jornal(log, FUSO, lambda dados: gravar(ARQ_JORNAL, dados), ler_jornal(),
                                lambda: (clima.foto() or {}).get("tipo"), lambda: config_publica()["expediente"])

@@ -6,6 +6,12 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+### Mudado
+- **Fontes de agentes no assistente:** o passo 1 virou **De onde vêm os seus agentes?**, com um cartão por fonte (agentes.chat, ponte local e Tucano; MausBot e OpenBot em breve), o estado de cada uma e um guia curto com os comandos copiáveis. O token da ponte se cola ali mesmo. Dá para ligar uma, várias ou nenhuma.
+- **Faixa só sem nenhuma fonte:** a faixa acima do mapa aparece apenas quando nenhuma fonte está ligada, com **Conectar uma fonte**. Com a ponte ligada, o agentes.chat desconectado não gera alerta; o estado fica em **Personalizar > Fontes de agentes**, com o **Reconectar** discreto.
+- **`AGENTES_ORG` opcional:** o `instalar.sh`, o `docker-compose.yml` e o servidor sobem sem ela. O agentes.chat fica indisponível (sem Conectar, sem atalhos, um aviso no log na subida) e o escritório funciona com a ponte local e o Tucano. Definida, ela segue precisando ser um id válido.
+- **Ajuda:** os textos deixaram de tratar o agentes.chat como fonte única e apontam para os guias das fontes.
+
 ## 2.5.0 · 2026-11-29 · Conversas com tucaninhos e bloqueio da sessão
 
 Release [`v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v2.5.0). Commits: [`v2.4.0...v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/compare/v2.4.0...v2.5.0).
