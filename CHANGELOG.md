@@ -19,6 +19,9 @@ Release [`v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/releases/t
 - **Website:** little toucans now appear on the streets and in **Quem mora aqui** (Meet the residents). **Fale com a gente** (Get in touch) brings the contact channels together. MausBot and OpenBot are coming soon.
 - **Android app 1.1.0:** adaptive icon and a new opening screen with all four Firmópolis families: little critters, terminals, toucans and people.
 
+### Fixed
+- A session that locks or ends during password confirmation receives the corresponding access response without logging a rejected password.
+
 ### Thanks
 - Thanks to **agentes.chat**, **Maestri** and **Tucano** for the tools we use every day.
 

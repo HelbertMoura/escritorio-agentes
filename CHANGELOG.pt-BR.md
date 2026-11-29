@@ -15,9 +15,12 @@ Release [`v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/releases/t
 - **Bloqueio da sessão:** em **Personalizar → Acesso**, cadastre o dispositivo e escolha **Imediato**, **1**, **5**, **15** ou **30 minutos**. Desbloqueie com a digital, o rosto ou o PIN do dispositivo, ou com a senha do Firmópolis.
 - **Guia de provedores:** [docs/provedores.md](./docs/provedores.md) mostra como integrar novas fontes de agentes à ponte e como funciona a opção de responder ao Tucano.
 
-### Alterado
+### Mudado
 - **Site:** os tucaninhos ganharam espaço nas ruas e em **Quem mora aqui**. A seção **Fale com a gente** reúne os canais de contato. MausBot e OpenBot chegam em breve.
 - **App Android 1.1.0:** ícone adaptativo e nova abertura com as quatro famílias do Firmópolis: bichinhos, terminalzinhos, tucaninhos e humaninhos.
+
+### Corrigido
+- Uma sessão travada ou encerrada durante a confirmação de senha recebe a resposta de acesso correspondente, sem gerar um registro de senha recusada.
 
 ### Agradecimentos
 - Obrigado ao **agentes.chat**, ao **Maestri** e ao **Tucano** pelas ferramentas que usamos todos os dias.
