@@ -6,6 +6,10 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+## 2.5.1 · 2026-11-29 · Guias para todas as fontes
+
+Release [`v2.5.1`](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v2.5.1). Commits: [`v2.5.0...v2.5.1`](https://github.com/HelbertMoura/escritorio-agentes/compare/v2.5.0...v2.5.1).
+
 ### Adicionado
 - **Conta de demonstração:** criada só pela linha de comando do servidor (`escritorio.py demo criar <usuario>`), entra com usuário e senha e vê apenas os dados fictícios da prévia, com a faixa **Modo demonstração · dados fictícios**. Toda rota fora da lista dela responde 403 e nenhuma escrita sai do servidor. Pensada para a revisão da Google Play.
 
