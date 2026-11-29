@@ -238,6 +238,7 @@ class GuardaHTTP(unittest.TestCase):
         casos = (
             ("/api/conversa/modo", {"senha": SENHA}, "abrir_modo"),
             (f"/api/membros?andar={id_andar}", {"acao": "convidar", "nome": "Novo", "senha": SENHA}, "conferir"),
+            ("/api/conta/excluir", {"senha": SENHA, "confirmar": "EXCLUIR"}, "conferir"),
         )
         for rota, dados, metodo in casos:
             for excecao, status, erro in (
@@ -249,7 +250,7 @@ class GuardaHTTP(unittest.TestCase):
                         patch.object(self.e, "log") as log:
                     resposta = self.req(rota, "POST", dados)
                     conferir.assert_called_once()
-                    self.assertFalse(any(c.kwargs.get("resultado") in ("recusado", "senha_recusada")
+                    self.assertFalse(any(c.kwargs.get("resultado") in ("recusado", "senha_recusada", "excluir_recusado")
                                          for c in log.call_args_list))
                     self.assertEqual((resposta[0], json.loads(resposta[1])), (status, {"erro": erro}))
 

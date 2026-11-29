@@ -5232,6 +5232,8 @@ class Pagina(BaseHTTPRequestHandler):
                 self._revalidar_acesso()
                 removida = acesso.remover(usuario, getattr(self.server, "andares", {}))
             self.geracao_acesso = None
+        except (SessaoTravada, SessaoAusente):
+            raise
         except PermissionError as x:
             if isinstance(x, UltimoAdmin):
                 return self._json(*erro(409, "ultimo_admin", self._texto_ultimo_admin(x, "Você é a única pessoa que administra")
