@@ -81,7 +81,7 @@ async function abrir(hash, { clima = CLIMA, reduzido = false, climaFalha = false
     },
     performance: { now: () => 0 }, requestAnimationFrame: f => quadros.push(f),
     console: { error: (...a) => (contexto.erros ||= []).push(a.map(String).join(" ")), warn() {}, log() {} },
-    setInterval(f, ms) { intervalos.push(ms); }, clearInterval() {}, setTimeout, Math, Promise, JSON, URLSearchParams,
+    setInterval(f, ms) { intervalos.push(ms); (contexto.repeticoes ||= []).push([ms, f]); }, clearInterval() {}, setTimeout, Math, Promise, JSON, URLSearchParams,
     // as imagens só carregam (ou falham) quando o teste pede (carregar, falhar)
     Image: class {
       constructor() { this.complete = false; this.naturalWidth = 0; this.ouvintes = {}; (contexto.imagens ||= []).push(this); }
@@ -116,7 +116,7 @@ async function abrir(hash, { clima = CLIMA, reduzido = false, climaFalha = false
   // o Math numa ligação léxica da VM: os scripts o acham sem passar pelo objeto global contextualizado (lento a cada busca)
   vm.runInContext("const Math = globalThis.Math;", contexto);
   contexto.window.Som = som;
-  const scripts = ["static/festas.js", "static/avatar.js", "static/mundo_bairro.js", "static/mundo_mapa_arte.js", "static/mundo_mapa_perto.js",
+  const scripts = ["static/festas.js", "static/avatar.js", "static/regiao.js", "static/mundo_bairro.js", "static/mundo_mapa_arte.js", "static/mundo_mapa_perto.js",
     "static/mundo_mapa.js",
     "static/mundo_globo.js", "static/mundo_cidade_cenas.js", "static/mundo_cidade_planta.js", "static/mundo_festa.js",
     "static/mundo_cidade_chao.js", "static/mundo_cidade_letreiro.js", "static/mundo_cidade.js", "static/mundo.js"];
@@ -148,22 +148,28 @@ async function chegarAtlas(m) {
   for (const img of m.contexto.imagens || []) if (String(img.src).startsWith("/mundo/atlas.png")) img.carregar();
   m.rodar(2);
 }
-// a festa do dia na cena de uma cidade (com o atlas): algo desenhado, e a fonte e cada peça dentro da praça.
-// Devolve se alguma arte do atlas apareceu e se alguma forma por código apareceu
-function festaNaPraca(c, onde) {
+// a festa do dia na cena de uma cidade (com o atlas): algo desenhado (na praça, nos cordões, nos fios ou no palco), e a
+// fonte e cada peça dentro da praça. Devolve se alguma arte do atlas apareceu, se alguma forma por código apareceu e as
+// artes que essa festa pode levar (as peças a mais, as da festa e as da praça de cada enfeite), quando ela é dada
+function festaNaPraca(c, onde, festa, MundoFesta) {
   const e = c.enfeites, [x0, y0, x1, y1] = c.planta.praca.r;
   const dentro = r => r[0] >= x0 && r[1] >= y0 && r[2] <= x1 && r[3] <= y1;
   assert.ok(e.chave, `${onde}: a festa do dia`);
-  assert.ok(e.formas.length + e.pecas.length + e.cordoes > 0, `${onde}: algo desenhado`);
+  assert.ok(e.formas.length + e.pecas.length + e.cordoes + e.fios + e.palco.length > 0, `${onde}: algo desenhado (na praça, nos cordões, nos fios ou no palco)`);
   assert.ok(e.fonte && dentro(e.fonte), `${onde}: fonte ${e.fonte} na praça`);
   for (const s of e.pecas) assert.ok(dentro(s.slice(1)), `${onde}: ${s[0]} na praça`);
-  return { pecas: e.pecas.length > 0, formas: e.formas.length > 0 };
+  const artes = festa && MundoFesta ? [...(MundoFesta.EXTRAS[festa.chave] || []), ...(festa.pecas || []),
+    ...festa.enfeites.map(n => MundoFesta.NA_PRACA[n]).filter(Boolean)] : null;
+  return { pecas: e.pecas.length + e.palco.length > 0, formas: e.formas.length > 0, artes };   // a arte no palco também conta
 }
-// em todas as datas juntas: se alguma arte de festa do atlas cabe na praça (a altura acima do pé e a largura no vão ao
-// lado da fonte, com as folgas de 2 px do mundo_festa.js), ao menos uma peça; senão, ao menos uma forma por código
+// em todas as datas juntas: se alguma arte que as festas vistas podem levar (ou, sem essa lista, qualquer arte de festa do
+// atlas) cabe na praça (a altura acima do pé e a largura no vão ao lado da fonte, com as folgas de 2 px do mundo_festa.js),
+// ao menos uma peça; senão, ao menos uma forma por código
 function festasDaCidade(vistas, praca, onde) {
   const [x0, y0, x1] = praca.r, meia = Math.ceil(praca.fonte[0] / 2), vao = Math.max(praca.x - meia - x0, x1 - praca.x - meia) - 4;
-  const cabe = Object.entries(ATLAS.quadros).some(([n, r]) => n.startsWith("festa-") && r[2] <= vao && r[3] <= praca.y - y0);
+  const vistasArtes = vistas.every(v => v.artes) ? new Set(vistas.flatMap(v => v.artes)) : null;
+  const cabe = Object.entries(ATLAS.quadros).some(([n, r]) => n.startsWith("festa-") && (!vistasArtes || vistasArtes.has(n))
+    && r[2] <= vao && r[3] <= praca.y - y0);
   assert.ok(vistas.some(v => (cabe ? v.pecas : v.formas)), `${onde}: ${cabe ? "arte" : "forma"} em ao menos uma data`);
 }
 
@@ -200,7 +206,7 @@ async function principal() {
   assert.ok(c.intervalos.includes(15 * 60 * 1000));
 
   // Esc no bairro sobe para a cidade; Esc na cidade sobe para o Brasil. O bairro usa o tempo da cidade (a casa).
-  // (aqui os quadros são de 100 ms: cada troca de nível, 0,48 s de cortina, cabe em 12 quadros)
+  // (aqui os quadros são de 100 ms: cada troca de nível, 2 metades de 6 degraus de cortina, cabe em 12 quadros)
   const e = await abrir("#cidade=recife", { clima: { ...CLIMA, casa: "recife" }, passo: 100 });
   assert.equal(e.M.nivel, "cidade");
   e.M.ir("bairro"); e.rodar(12);
@@ -715,7 +721,7 @@ async function principal() {
   assert.equal(cam().z, 1); dentro();
   assert.equal(a.M.nivel, "brasil");
   // afastar mais uma vez no mínimo do mapa volta ao globo, logo que ele chega (a pausa é só da roda)
-  a.elementos["mundo-menos"].disparar("click"); a.rodar(4);
+  a.elementos["mundo-menos"].disparar("click"); a.rodar(7);   // a cortina fecha em 6 degraus, um por quadro
   assert.equal(a.M.nivel, "globo", "o − no mínimo do Brasil sobe ao globo");
 
   // zoom centrado no cursor: o ponto do mapa sob ele é o mesmo antes e depois (roda e duplo clique, medidos antes do gesto)
@@ -781,9 +787,10 @@ async function principal() {
   }
 
   // celular (390x507 de CSS, dpr 3): uma pinça que volta ao tamanho de partida para em z = 1, a base exata (sem arredondar
-  // para a escala inteira acima dela, que cortaria o mapa ou os chalés); a cidade também entra em z = 1
+  // para a escala inteira acima dela, que cortaria o mapa); a cidade também entra em z = 1. O bairro e a cidade são cena
+  // cheia (Camera inteira): o bairro em escala inteira (85% da altura: 1521 / 180 · 0,85 ≈ 7), cortado nos lados
   const CEL = [390, 507, 3];
-  for (const [hash, base] of [["#brasil", 2.925], ["#bairro", 1170 / 320]]) {
+  for (const [hash, base] of [["#brasil", 2.925], ["#bairro", 7]]) {
     const p = await abrir(hash, { tela: CEL });
     assert.ok(Math.abs(p.M.camera.base - base) < 1e-9, `${hash}: base ${p.M.camera.base}`);
     p.toque("pointerdown", 1, 100, 250); p.toque("pointerdown", 2, 300, 250);
@@ -792,12 +799,13 @@ async function principal() {
     p.rodar(60);
     const c = p.M.camera;
     assert.equal(c.z, 1, `${hash}: a pinça termina em z = 1`); assert.equal(c.alvoZ, 1);
-    assert.ok(c.x - c.W / 2 / c.P <= c.caixa[0] + 1e-9 && c.x + c.W / 2 / c.P >= c.caixa[2] - 1e-9, `${hash}: a largura inteira cabe`);
+    if (hash === "#brasil") assert.ok(c.x - c.W / 2 / c.P <= c.caixa[0] + 1e-9 && c.x + c.W / 2 / c.P >= c.caixa[2] - 1e-9, `${hash}: a largura inteira cabe`);
+    else assert.ok(Number.isInteger(c.P) && c.x - c.W / 2 / c.P >= c.caixa[0] - 1e-9 && c.x + c.W / 2 / c.P <= c.caixa[2] + 1e-9, `${hash}: pixel inteiro, sem tarja nos lados`);
   }
   const pc = await abrir("#cidade=recife", { tela: CEL });
   pc.rodar(30);
   const [, , cw, ch] = pc.M.camera.caixa;
-  assert.ok(Math.abs(pc.M.camera.base - Math.min(1170 / cw, 1521 / ch)) < 1e-9, "cidade: base " + pc.M.camera.base);
+  assert.equal(pc.M.camera.base, Math.ceil(Math.max(1170 / cw, 1521 / ch)), "cidade no celular: a menor escala inteira que cobre a tela");
   assert.equal(pc.M.camera.z, 1, "cidade entra em z = 1"); assert.equal(pc.M.camera.alvoZ, 1);
 
   // aba escondida: nenhum quadro novo; de volta, um só
@@ -882,19 +890,15 @@ async function principal() {
   ze.rodar(110);
   assert.equal(ze.elementos["mundo-estado"].textContent, daCapital, "o tempo da etiqueta da cidade não troca o status do Brasil");
 
-  // vista curta e hora/clima junto da cena: reaproveitam o nível e a cidade atuais; no celular a ajuda longa começa recolhida
+  // vista curta e hora/clima junto da cena: reaproveitam o nível e a cidade atuais; a ajuda longa começa recolhida
   const vv = await abrir("#globo");
   await carregar(vv);
   assert.equal(vv.elementos["mundo-vista"].textContent, "Globo");
   assert.equal(vv.elementos["mundo-cena"].textContent, "12:00 · céu limpo");
-  assert.equal(vv.elementos["mundo-ajuda"].open, false, "no celular a ajuda vira o disclosure recolhido");
-  vv.elementos["mundo-ajuda"].open = true;   // a pessoa abriu: um resize de altura (barra do navegador) não pode reencolher
-  vv.redimensionar(640, 500);
-  assert.equal(vv.elementos["mundo-ajuda"].open, true, "resize de altura no mesmo breakpoint preserva a ajuda aberta");
-  vv.redimensionar(1024, 400);
-  assert.equal(vv.elementos["mundo-ajuda"].open, true, "no computador a ajuda fica aberta como antes");
-  vv.redimensionar(640, 400);
-  assert.equal(vv.elementos["mundo-ajuda"].open, false, "ao cruzar de volta para o celular, recolhe");
+  assert.match(fs.readFileSync("static/mundo.html", "utf8"), /<details id="mundo-ajuda" class="mundo-ajuda">/, "a ajuda longa começa recolhida em Como explorar");
+  vv.elementos["mundo-ajuda"].open = true;   // a pessoa abriu: nenhum resize reencolhe
+  vv.redimensionar(640, 500); vv.redimensionar(1024, 400);
+  assert.equal(vv.elementos["mundo-ajuda"].open, true, "resize preserva a ajuda que a pessoa abriu");
   const vc = await abrir("#cidade=recife");
   await carregar(vc);
   assert.equal(vc.elementos["mundo-vista"].textContent, "Recife · PE");

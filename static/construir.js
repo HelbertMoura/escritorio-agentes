@@ -105,6 +105,9 @@
     ignorados = (predio.planta && Array.isArray(predio.planta.ignorados)) ? predio.planta.ignorados : [];
     salas = new Map();
     for (const s of [...predio.salas, ...predio.baixo]) if (s.chave && s.tipo !== "banheiro") salas.set(s.chave, s);   // o banheiro é todo desenhado em código: fora da planta
+    const r = quadroVisto();   // o palco tem a proporção do prédio: o mapa inteiro encosta no topo e na base, sem tarja
+    palco.parentElement.style.setProperty("--ar", `${r.w + 24} / ${r.h + 24}`);
+    palco.parentElement.style.setProperty("--prop", String((r.h + 24) / (r.w + 24)));
     pecas = new Map();
     for (const o of predio.objetos) if (typeof o.id === "string" && o.salaChave && salas.has(o.salaChave)) pecas.set(o.id, o);
     if (sel && !pecas.has(sel)) sel = null;
@@ -149,7 +152,7 @@
     tela.style.width = `${vw}px`; tela.style.height = `${vh}px`;
     if (predio) { cam.k = limitarK(cam.k); prender(); aplicarCamada(); }
   }
-  const quadroVisto = () => predio.predioRet || { x: 0, y: 0, w: predio.W, h: predio.H };
+  const quadroVisto = () => ({ x: 0, y: 0, w: predio.W, h: predio.H });   // o prédio inteiro, com a fachada e a rua
   function encaixe() { const r = quadroVisto(); return Math.min(vw / (r.w + 24), vh / (r.h + 24)) * dpr; }
   const limitarK = k => Math.max(encaixe() * 0.8, Math.min(8 * dpr, k));
   function prender() { cam.x = Math.max(0, Math.min(predio.W, cam.x)); cam.y = Math.max(0, Math.min(predio.H, cam.y)); }
@@ -232,17 +235,10 @@
     ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 3 * fino; ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
     ctx.strokeStyle = cor; ctx.lineWidth = 2 * fino; ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
   }
-  function nomesDasSalas() { // nome de cada sala no canto do chão, em tamanho de tela (legível em qualquer zoom)
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const tam = Math.round(11 * dpr);
-    ctx.font = `700 ${tam}px Figtree, system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-    for (const s of salas.values()) {
-      const x = tela.width / 2 + (s.px - cam.x) * cam.k + 6 * dpr, y = tela.height / 2 + (s.chao - cam.y) * cam.k + 6 * dpr;
-      const w = Math.ceil(ctx.measureText(s.nome).width) + 12 * dpr, h = tam + 8 * dpr;
-      if (w > s.pw * cam.k - 8 * dpr) continue;   // a sala ficou pequena demais na tela para o nome
-      ctx.fillStyle = s.chave === salaSel ? "rgba(15,15,14,.92)" : "rgba(15,15,14,.72)";
-      ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = "#efefec"; ctx.fillText(s.nome, x + 6 * dpr, y + h / 2 + dpr * 0.5);
+  function nomesDasSalas() { // as placas das salas, as mesmas do mapa (Mapa.pintarPlaca), no tamanho do mundo e junto da porta
+    for (const s of [...predio.salas, ...predio.baixo]) {
+      const p = s.placa;
+      if (p) Mapa.pintarPlaca(ctx, s, p.x, p.y, Math.max(30, Math.min(p.w, p.max)));
     }
   }
 

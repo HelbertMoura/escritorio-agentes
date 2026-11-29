@@ -368,8 +368,8 @@ const Vida = (() => {
   // tarefa terminou: sai de trás da mesa (para aparecer), pula com confete (efeitos.js) e os colegas aplaudem
   function comemorar(m, b, agora) {
     falar(b, FRASES.estado.pronto, 4);
-    m.eventos.push({ nome: "pronto" });
     const k = b.lugar && b.lugar.tipo === "mesa" && !b.rota.length && b.lugar.mesa;
+    m.eventos.push(k ? { nome: "pronto", x: k.x, y: k.topo - 4 } : { nome: "pronto" });   // na mesa, o confete sai de cima dela (efeitos.js)
     if (k) irPara(m, b, { tipo: "vaga", vaga: { sala: k.sala, x: k.saida, y: k.pe + 2, tipo: "festa", mesa: k, olha: "baixo", chave: k.topo + 18, temp: true } });
     else festejar(m, b, agora);
     for (const o of m.lista) if (o !== b && !o.rota.length && o.lugar && o.lugar.tipo !== "fora" && Math.hypot(o.x - b.x, o.y - b.y) < 130 && Math.random() < 0.7)
@@ -1864,7 +1864,7 @@ const Vida = (() => {
   function salaDoTerminal(m, d) {
     const salas = m.predio.salas, recepcao = salas.find(s => s.tipo === "recepcao");
     if (d.estado === "ocupado") {
-      const reuniao = d.gerente && salaDaChave(m, "reuniao");
+      const reuniao = d.gerente && d.provedor !== "Tucano" && salaDaChave(m, "reuniao");   // o chefe de setor fica no Ninho
       if (reuniao) return reuniao;
       const times = salas.filter(s => typeof s.chave === "string" && s.chave.startsWith("time:"));   // a mesma band (ou workspace) fica junta
       // o workspace (a sala automática) ou a band com o nome de um time (sem acento nem caixa) vai para a sala dele; senão, a semente
