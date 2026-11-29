@@ -3,6 +3,8 @@
 *
 !escritorio.py
 !acesso.py
+!acesso_webauthn.py
+!requirements-webauthn.txt
 !andares.py
 !presenca.py
 !social.py

@@ -3720,6 +3720,12 @@ sincronizarFiltros();
 // a abertura do Firmópolis (abertura.js): uma vez por sessão, por cima do carregamento; a TV liga direto
 if (window.Abertura && new URLSearchParams(location.search).get("tv") !== "1") Abertura.tocar();
 iniciar().catch(() => { falhou = true; mostrarConexao(); atualizarEstados(); setTimeout(() => location.reload(), 10000); });
+window.addEventListener("acesso:descartar", () => {
+  rascunhos.clear();
+  fecharFicha();
+  fecharConvPagina();
+  window.ChatSala?.fechar(false);
+});
 async function abrirAviso(a) {
   if (!a) return;
   if (a.andar !== Andar.atual) await trocarAndar(a.andar);
@@ -3731,7 +3737,8 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
   // toque no aviso com esta aba aberta: o sw.js foca a aba e manda ir ao agente, ou (aviso pessoal: menção, DM, aceno,
   // porta) o andar e o canal: troca para o andar e abre o canal no painel (chat_sala.js)
-  navigator.serviceWorker.addEventListener("message", ev => {
+  navigator.serviceWorker.addEventListener("message", async ev => {
+    if (window.AcessoSessao && !await AcessoSessao.revalidar()) return;
     const d = ev.data;
     if (d && d.tipo === "reuniao" && Andar.valido(d.andar) && Number.isSafeInteger(d.reuniao) && d.reuniao > 0) abrirReuniao(d.andar, d.reuniao);
     else if (ev.data && ev.data.tipo === "agente" && typeof ev.data.agente === "string") irAoAgente(ev.data.agente);
