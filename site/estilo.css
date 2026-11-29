@@ -480,7 +480,7 @@ details p { margin: 0; padding: 0 20px 20px; color: var(--texto-2); }
   .versao-corpo code { overflow-wrap: anywhere; }
 }
 
-/* ---------- Baixe o app: o selo da Google Play só aparece com PLAY_PUBLICADO (site.js) ---------- */
+/* ---------- Baixe o app: o botão do Google Play só aparece com PLAY_PUBLICADO (site.js) ---------- */
 .app { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 24px 48px; align-items: center; padding-block: 64px; }
 .app-texto p { margin: 0; max-width: 56ch; color: var(--texto-2); text-wrap: pretty; }
 .lojas { display: grid; gap: 12px; justify-items: start; }
@@ -498,9 +498,7 @@ details p { margin: 0; padding: 0 20px 20px; color: var(--texto-2); }
 .loja-play:active { transform: translateY(2px); }
 .loja-espera, .loja-apagado { background: none; box-shadow: none; border: 2px dashed #77778a; }
 .loja-apagado { color: var(--texto-2); }
-.loja-botao[hidden], .loja-selo[hidden] { display: none; }
+.loja-botao[hidden] { display: none; }
 .quadro-print { display: block; width: min(100%, 180px); height: auto; margin-top: 10px; border: 3px solid var(--tinta); }
-.loja-selo { display: block; width: 200px; }
-.loja-selo img { display: block; width: 100%; height: auto; }
 .festas-cidades { width: 100%; max-width: 960px; justify-self: center; }
 @media (max-width: 860px) { .app { grid-template-columns: 1fr; padding-block: 48px; } }
