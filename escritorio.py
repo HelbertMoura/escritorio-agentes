@@ -3372,16 +3372,19 @@ class LeitorFicticio:
 
 
 class ConversasFicticias(Conversas):
-    """O Conversas do servidor (cache, tetos, corte do fim), com a conversa fictícia no lugar do agentes.chat: cada
-    conversa aberta é a mesma, com horários relativos a agora. Nada sai para a rede."""
+    """O Conversas do servidor (cache, corte do fim), com a conversa fictícia no lugar do agentes.chat: cada conversa
+    aberta é a mesma, com horários relativos a agora. Nada sai para a rede, então sem os tetos do agentes.chat (seriam
+    compartilhados por toda sessão demo e dariam 429 a quem só navega)."""
     FALAS = ((40, "person", "Bom dia! Consegue revisar o rascunho de hoje e me dizer o que falta?", 0),
              (38, "agent", "Bom dia! Revisei: faltam a conclusão e duas fontes. Quer que eu complete?", 0),
              (12, "person", "Pode completar, por favor. Mandei a planilha de apoio.", 1),
              (11, "agent", "Feito. Deixei as fontes no fim e marquei o que mudou.", 0),
              (1, "person", "Obrigado! Depois vejo com calma.", 0))   # minutos atrás; texto fictício
 
-    def _buscar(self, destino, token, agora):   # a mesma assinatura do servidor: thread ou canal, conta nos tetos
-        self.chamadas.append(agora)
+    def _teto(self, agora):
+        return None
+
+    def _buscar(self, destino, token, agora):   # a mesma assinatura do servidor: thread ou canal
         return {"messages": [{"author": {"kind": quem, "name": "Agente de exemplo" if quem == "agent" else "Pessoa de exemplo"},
                               "sent_at": _iso(agora - minutos * 60), "untrusted_text": texto,
                               "attachments": [{"name": "anexo"}] * anexos} for minutos, quem, texto, anexos in self.FALAS]}

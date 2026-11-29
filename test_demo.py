@@ -145,6 +145,9 @@ class Demo(unittest.TestCase):
             json.dump({"v": 1, "clima": {"cidade": "Canariopolis", "lat": 1, "lon": 2}}, f)
         with open(e.ARQ_LOGO, "wb") as f:
             f.write(b"\x89PNG\r\n\x1a\n" + b"CANARIO-logo" * 4)
+        with open(e.ARQ_FESTAS, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "rev": 1, "desligadas": ["natal"], "proprias": [
+                {"nome": "CANARIO festa", "data": "12-24", "dias": 1, "tema": "festa", "falas": ["CANARIO fala"]}]}, f)
 
         cls.srv = srv = e.Servidor(("127.0.0.1", 0), e.Pagina)
         srv.proxy_visitas = e.proxy_visitas("127.0.0.1")
@@ -322,6 +325,14 @@ class Demo(unittest.TestCase):
         self.assertNotEqual(st, 200)
         self.assertEqual(ConversasCanario.buscas, [])
 
+    def test_conversa_ficticia_sem_teto_compartilhado(self):
+        estado = json.loads(self.get("/api/estado", self.demo)[1])
+        conversas = e.andar_demo(self.srv).conversas
+        for i in range(50):   # sem o cache, cada leitura chegaria ao _buscar: nenhuma pode dar 429
+            conversas.esquecer()
+            st, corpo, _ = self.get("/api/conversa?id=" + estado["conversas"][i % len(estado["conversas"])]["id"], self.demo)
+            self.assertEqual(st, 200, (i, corpo[:200]))
+
     def test_ponte_ficticia_com_tucaninho_pedindo_aprovacao(self):
         ponte = json.loads(self.get("/api/ponte", self.demo)[1])
         self.assertTrue(ponte["ativo"])
@@ -351,6 +362,7 @@ class Demo(unittest.TestCase):
             st_tucano = self.get(tucano.ROTA, self.dono)[0]
         self.assertIn(b"CANARIO agente", estado)
         self.assertEqual(cfg["empresa"], "CANARIO Marca")
+        self.assertEqual(cfg["festas"]["proprias"][0]["nome"], "CANARIO festa")   # o canário das festas foi lido
         self.assertIn(ORG_REAL, cfg["app_url"])
         self.assertNotIn("demo", cfg)
         self.assertIn(b"CANARIO tucano", ponte)
