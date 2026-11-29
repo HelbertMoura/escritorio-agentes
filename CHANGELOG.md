@@ -6,6 +6,10 @@ All notable changes to this project are listed here, newest first. The format fo
 
 ## Unreleased
 
+## 2.5.1 · 2026-11-29 · Guides for every source
+
+Release [`v2.5.1`](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v2.5.1). Commits: [`v2.5.0...v2.5.1`](https://github.com/HelbertMoura/escritorio-agentes/compare/v2.5.0...v2.5.1).
+
 ### Added
 - **Demo account:** created only from the server command line (`escritorio.py demo criar <user>`), it signs in with a username and password and sees only the preview's fictional data, under the **Modo demonstração · dados fictícios** (demo mode, fictional data) banner. Every route outside its list answers 403 and no write leaves the server. Built for the Google Play review.
 
