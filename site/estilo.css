@@ -150,7 +150,8 @@ h1 em { font-style: normal; color: var(--ambar); text-shadow: 4px 4px 0 #6b3f00;
 }
 .balao::after { content: ""; position: absolute; left: 18px; bottom: -8px; border: 8px solid transparent; border-top-color: var(--creme); border-bottom: 0; }
 .balao.mostrar { opacity: 1; transform: none; }
-.rua { position: relative; width: 100%; height: 180px; margin-top: -96px; image-rendering: pixelated; }
+/* A faixa transparente acima da calçada dá espaço aos balões sem deslocar a rua. */
+.rua { position: relative; width: 100%; height: 192px; margin-top: -108px; image-rendering: pixelated; pointer-events: none; }
 @media (max-width: 860px) {
   .hero { padding-top: 40px; }
   .hero-grade { grid-template-columns: 1fr; }
@@ -176,7 +177,6 @@ img.troca { opacity: .25; }
   /* o mascote encolhe para a rua viva caber junto */
   .mascote { width: min(200px, 56vw); }
   .balao { top: -6%; right: 0; max-width: 11em; font-size: .8rem; }
-  .rua { height: 132px; margin-top: -48px; }
   .topo-linha { min-height: 56px; gap: 12px; }
 }
 

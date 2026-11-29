@@ -187,7 +187,7 @@
   // vindo do outro lado, os dois param, acenam e soltam um balãozinho
   var PARADAS = { gente: ['parar', 'celular', 'celular'], terminal: ['parar', 'parar', 'esperar'], tucano: ['parar', 'ficar'], bichinho: ['parar'] };
   var BALOES = ['oi', 'oi', 'coracao', 'nota', 'cafe'];
-  var ALTURA = { gente: 30, terminal: 28, tucano: 18, bichinho: 34 };
+  var ALTURA = { gente: 30, terminal: 28, tucano: 30, bichinho: 34 };
   Rua.prototype.viver = function (agora, k) {
     var gente = this.coisas.filter(function (o) { return o.f != null; });
     gente.forEach(function (o) {
@@ -412,11 +412,11 @@
   }
 
   /* ---------- Clima e folhinha: gravações do modo demonstração (paradas com movimento reduzido) ---------- */
-  var gravacao = function (nome) { return 'img/tempo/' + nome + (parado ? '-parado' : '') + '.webp?v=15'; };
+  var gravacao = function (nome) { return 'img/tempo/' + nome + (parado ? '-parado' : '') + '.webp?v=16'; };
   // a variante mobile (590 px) entra no srcset; a de tela cheia fica para o desktop
   var gravacaoSrcset = function (nome) {
     var base = 'img/tempo/' + nome + (parado ? '-parado' : '');
-    return base + '-m.webp?v=15 590w, ' + base + '.webp?v=15 944w';
+    return base + '-m.webp?v=16 590w, ' + base + '.webp?v=16 944w';
   };
   var climaImg = document.querySelector('.clima-img'), climaLegenda = document.querySelector('.clima-legenda');
   var climaBotoes = document.querySelectorAll('[data-clima]');
@@ -439,15 +439,15 @@
   var mundoImg = document.querySelector('.mundo-img'), mundoLegenda = document.querySelector('.mundo-legenda');
   var lugares = document.querySelectorAll('[data-cidade]');
   var gravacaoMundo = function (id) {
-    if (id === 'brasil') return 'img/19-mundo-brasil.webp?v=15';
-    return 'img/mundo/' + (id === 'globo' ? 'mundo-globo' : 'cidade-' + id) + (parado ? '-parado' : '') + '.webp?v=15';
+    if (id === 'brasil') return 'img/19-mundo-brasil.webp?v=16';
+    return 'img/mundo/' + (id === 'globo' ? 'mundo-globo' : 'cidade-' + id) + (parado ? '-parado' : '') + '.webp?v=16';
   };
   var gravacaoMundoSrcset = function (id) {
-    if (id === 'brasil') return 'img/19-mundo-brasil-m.webp?v=15 640w, img/19-mundo-brasil.webp?v=15 760w';
+    if (id === 'brasil') return 'img/19-mundo-brasil-m.webp?v=16 640w, img/19-mundo-brasil.webp?v=16 760w';
     var base = 'img/mundo/' + (id === 'globo' ? 'mundo-globo' : 'cidade-' + id) + (parado ? '-parado' : '');
     // o globo ja tem 600 px: nao ha variante mobile que valha a pena
-    if (id === 'globo') return base + '.webp?v=15 600w';
-    return base + '-m.webp?v=15 640w, ' + base + '.webp?v=15 720w';
+    if (id === 'globo') return base + '.webp?v=16 600w';
+    return base + '-m.webp?v=16 640w, ' + base + '.webp?v=16 720w';
   };
   lugares.forEach(function (b) {
     b.addEventListener('click', function () {
