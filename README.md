@@ -196,7 +196,7 @@ All screenshots come from **demo mode** or from a preview with **fictional data*
    sudo AGENTES_ORG=<your organization id> bash instalar.sh
    ```
 3. **Create your account:** open `https://<your-machine>.<your-tailnet>.ts.net/` and use the **first-access code** the installer printed at the end (to see it again: `sudo escritorio-codigo`). On a phone, the Tailscale app turned on is all you need.
-4. **Connect:** click **Conectar ao agentes.chat** (connect) in the strip above the map and authorize read access. The agents show up right away. The installer already sets the return address (`ESCRITORIO_BASE`).
+4. **Turn on your sources:** the setup wizard opens on **De onde vêm os seus agentes?** (where do your agents come from?), with a card and a short guide per source: agentes.chat, the local bridge and Tucano (MausBot and OpenBot coming soon). In the agentes.chat guide, use **Conectar ao agentes.chat** (connect) and authorize read access; the agents show up right away. The installer already sets the return address (`ESCRITORIO_BASE`).
 
 That's it. Everything else (brand, city, teams, radio, floors) is set from the **Personalizar** (customize) screen, with no files to edit. To also see the terminals on your computer, follow [Local bridge](#local-bridge-the-terminals-on-this-computer). The installer details are below; you only need them if something is out of the ordinary.
 
@@ -231,11 +231,13 @@ On GCP and Oracle, `169.254.169.254` is also the metadata server, so prefer syst
 
 `ESCRITORIO_BASE` is the office's public address, origin only, like `https://escritorio.example.com`: no path and no trailing slash. agentes.chat sends you back to it after the authorization, and the server checks the origin of every submission against it. In any other format, the service does not start and says why.
 
-While the office is not connected, the bar above the map shows a **Connect to agentes.chat** button, which opens `/oauth/conectar` in the same tab. When you come back from the authorization, the first read happens right away. **Copy link** copies `<ESCRITORIO_BASE>/oauth/conectar`, to open it in another tab or browser. Without a clipboard (outside https), the bar shows the address already selected.
+agentes.chat is one of the agent sources, next to the local bridge and Tucano, and none of them is required. The bar above the map only shows up when **no** source is on: it says the office has no agent source yet and offers **Conectar uma fonte** (connect a source), which opens the sources step of the setup wizard (the wizard also opens by itself, once per session, in that case). With the bridge on, there is no bar, and the agentes.chat status lives in the sources step and in **Personalizar > Fontes de agentes**.
 
-If agentes.chat refuses the read (HTTP 401, 402 or 403), the bar says so, with the code, and the button becomes **Reconnect**. Check that the connected account belongs to the organization and that the plan allows external apps. While it keeps refusing, the office retries with a growing wait, from 30 s up to 5 min.
+In the agentes.chat guide, **Connect to agentes.chat** opens `/oauth/conectar` in the same tab, and coming back from the authorization reopens the wizard on the sources step, with the first read right away. **Copy link** copies `<ESCRITORIO_BASE>/oauth/conectar`, to open it in another tab or browser. Without a clipboard (outside https), the guide shows the address already selected.
 
-If the office is opened from an address other than `ESCRITORIO_BASE`, the bar warns you before anything else, because agentes.chat always sends you back to `ESCRITORIO_BASE`: fix the variable on the server. The sign-in screen shows the right address too.
+If agentes.chat refuses the read (HTTP 401, 402 or 403), the guide says so, with the code, and the button becomes **Reconnect**; **Personalizar > Fontes de agentes** keeps the same low-key **Reconnect**. Check that the connected account belongs to the organization and that the plan allows external apps. While it keeps refusing, the office retries with a growing wait, from 30 s up to 5 min.
+
+If the office is opened from an address other than `ESCRITORIO_BASE`, the agentes.chat guide (and the bar, when no source is on) warns you before anything else, because agentes.chat always sends you back to `ESCRITORIO_BASE`: fix the variable on the server. The sign-in screen shows the right address too.
 
 When Connect fails, a short page says why, in the office's own words: the server cannot reach agentes.chat, the return address was refused, or the authorization was refused or expired (it is valid for 10 minutes). The text that comes from agentes.chat is never shown.
 

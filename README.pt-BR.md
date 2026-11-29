@@ -196,7 +196,7 @@ Todas as capturas saem do **modo demonstração** ou de uma prévia com **dados 
    sudo AGENTES_ORG=<id da sua organização> bash instalar.sh
    ```
 3. **Crie a sua conta:** abra `https://<sua-máquina>.<sua-tailnet>.ts.net/` e use o **código de primeiro acesso** que o instalador mostrou no fim (para ver de novo: `sudo escritorio-codigo`). No celular, basta o app da Tailscale ligado.
-4. **Conecte:** clique em **Conectar ao agentes.chat** na faixa acima do mapa e autorize a leitura. Os agentes aparecem na hora. O instalador já configura o endereço de volta (`ESCRITORIO_BASE`).
+4. **Ligue as fontes:** o assistente de instalação abre no passo **De onde vêm os seus agentes?**, com um cartão e um guia curto por fonte: agentes.chat, ponte local e Tucano (MausBot e OpenBot em breve). No guia do agentes.chat, use **Conectar ao agentes.chat** e autorize a leitura; os agentes aparecem na hora. O instalador já configura o endereço de volta (`ESCRITORIO_BASE`).
 
 Pronto. O resto (marca, cidade, times, rádio, andares) se ajusta pela tela **Personalizar**, sem mexer em arquivo. Para ver também os terminais do seu computador, siga a [Ponte local](#ponte-local-os-terminais-deste-computador). Os detalhes do instalador estão abaixo; só precisa deles se algo sair do comum.
 
@@ -231,11 +231,13 @@ No GCP e na Oracle, o `169.254.169.254` também é o servidor de metadados; por 
 
 A `ESCRITORIO_BASE` é o endereço público do escritório, só a origem, como `https://escritorio.exemplo.com`: sem caminho e sem barra no fim. É para ela que o agentes.chat devolve depois da autorização, e com ela o servidor confere a origem de cada envio. Fora desse formato, o serviço não sobe e diz o porquê.
 
-Enquanto o escritório não está conectado, a faixa acima do mapa mostra o botão **Conectar ao agentes.chat**, que abre o `/oauth/conectar` na mesma aba. Na volta da autorização, a primeira leitura sai na hora. **Copiar o link** copia `<ESCRITORIO_BASE>/oauth/conectar`, para abrir em outra aba ou em outro navegador. Sem área de transferência (fora do https), a faixa mostra o endereço já selecionado.
+O agentes.chat é uma das fontes de agentes, ao lado da ponte local e do Tucano, e nenhuma é obrigatória. A faixa acima do mapa só aparece quando **nenhuma** fonte está ligada: diz "Nenhuma fonte de agentes conectada ainda." e traz **Conectar uma fonte**, que abre o passo das fontes do assistente (ele também abre sozinho, uma vez por sessão, nessa situação). Com a ponte ligada, não há faixa, e o estado do agentes.chat fica no passo das fontes e em **Personalizar > Fontes de agentes**.
 
-Se o agentes.chat recusar a leitura (HTTP 401, 402 ou 403), a faixa diz isso, com o código, e o botão vira **Reconectar**. Confira se a conta conectada é da organização e se o plano permite apps externos. Enquanto ele recusa, o escritório tenta de novo com espera crescente, de 30 s até 5 min.
+No guia do agentes.chat, **Conectar ao agentes.chat** abre o `/oauth/conectar` na mesma aba, e a volta da autorização retoma o assistente no passo das fontes, com a primeira leitura na hora. **Copiar o link** copia `<ESCRITORIO_BASE>/oauth/conectar`, para abrir em outra aba ou em outro navegador. Sem área de transferência (fora do https), o guia mostra o endereço já selecionado.
 
-Se o escritório for aberto por um endereço diferente da `ESCRITORIO_BASE`, a faixa avisa antes de tudo, porque o agentes.chat devolve sempre para a `ESCRITORIO_BASE`: ajuste a variável no servidor. A tela de entrar também mostra o endereço certo.
+Se o agentes.chat recusar a leitura (HTTP 401, 402 ou 403), o guia diz isso, com o código, e o botão vira **Reconectar**; em **Personalizar > Fontes de agentes** fica o mesmo **Reconectar**, discreto. Confira se a conta conectada é da organização e se o plano permite apps externos. Enquanto ele recusa, o escritório tenta de novo com espera crescente, de 30 s até 5 min.
+
+Se o escritório for aberto por um endereço diferente da `ESCRITORIO_BASE`, o guia do agentes.chat (e a faixa, quando nenhuma fonte está ligada) avisa antes de tudo, porque o agentes.chat devolve sempre para a `ESCRITORIO_BASE`: ajuste a variável no servidor. A tela de entrar também mostra o endereço certo.
 
 Quando o Conectar falha, uma página curta diz o motivo, com textos do próprio escritório: o servidor não alcança o agentes.chat, o endereço de retorno foi recusado, a autorização foi recusada ou venceu (ela vale 10 minutos). O texto que vem do agentes.chat nunca é mostrado.
 
