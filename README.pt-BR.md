@@ -321,6 +321,21 @@ A imagem Docker e `instalar.sh` instalam `webauthn==3.0.1` e as dependências fi
 
 - [ ] Em HTTPS de homologação, cadastrar uma credencial no Chrome desktop, no Chrome Android e na TWA do Galaxy Z Flip 6. Em cada um, confirmar que o objeto de atestação do cadastro usa `fmt: "none"` e que o servidor aceita o cadastro. Travar a sessão e testar o desbloqueio com o dispositivo. No Z Flip 6, cancelar o prompt e testar também a senha.
 
+### Conta de demonstração
+
+Para a revisão de uma loja de apps, ou para mostrar o Firmópolis sem expor o seu escritório, crie uma conta de demonstração. Ela entra com usuário e senha, como qualquer conta, mas vê só os dados fictícios da prévia: os agentes, as conversas, os terminalzinhos e os tucaninhos de `ferramentas/previa.exemplo.json`, com a faixa **Modo demonstração · dados fictícios**. Nada do escritório de verdade chega a ela. Agentes, conversas, anexos, ponte, Tucano, presença, aviso no celular, configurações e administração respondem 403. Mandar mensagem, aprovar ou salvar no Personalizar não grava nada e mostra "Modo demonstração". A conta não aparece para os outros, não recebe papel nem andar e não convida nem exclui contas.
+
+Crie e remova com o serviço parado, porque o serviço só lê as contas ao subir. A senha é pedida duas vezes no terminal e nunca vai para a linha de comando:
+
+```sh
+docker compose stop escritorio
+docker compose run --rm escritorio python3 -I -B escritorio.py demo criar revisao
+docker compose start escritorio
+# para remover: docker compose run --rm escritorio python3 -I -B escritorio.py demo remover revisao
+```
+
+Fora do Docker, rode `python3 -I -B escritorio.py demo criar revisao` com o serviço parado. Sem terminal, a senha vem da primeira linha da entrada.
+
 ## Docker e Coolify
 
 O repositório traz um `Dockerfile` e um `docker-compose.yml`. Não há imagem publicada: o Coolify (ou você) constrói a imagem direto do Git. O build usa `pip` para instalar as dependências WebAuthn com hashes fixados. O serviço roda com um usuário próprio, sem shell. O `.dockerignore` é uma lista de permissão: mesmo construída de uma pasta que tem `dados/` ou `times.json`, a imagem não leva nada disso.

@@ -6,6 +6,9 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+### Adicionado
+- **Conta de demonstração:** criada só pela linha de comando do servidor (`escritorio.py demo criar <usuario>`), entra com usuário e senha e vê apenas os dados fictícios da prévia, com a faixa **Modo demonstração · dados fictícios**. Toda rota fora da lista dela responde 403 e nenhuma escrita sai do servidor. Pensada para a revisão da Google Play.
+
 ### Mudado
 - **Fontes de agentes no assistente:** o passo 1 virou **De onde vêm os seus agentes?**, com um cartão por fonte (agentes.chat, ponte local e Tucano; MausBot e OpenBot em breve), o estado de cada uma e um guia curto com os comandos copiáveis. O token da ponte se cola ali mesmo. Dá para ligar uma, várias ou nenhuma.
 - **Faixa só sem nenhuma fonte:** a faixa acima do mapa aparece apenas quando nenhuma fonte está ligada, com **Conectar uma fonte**. Com a ponte ligada, o agentes.chat desconectado não gera alerta; o estado fica em **Personalizar > Fontes de agentes**, com o **Reconectar** discreto.

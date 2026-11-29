@@ -6,6 +6,9 @@ All notable changes to this project are listed here, newest first. The format fo
 
 ## Unreleased
 
+### Added
+- **Demo account:** created only from the server command line (`escritorio.py demo criar <user>`), it signs in with a username and password and sees only the preview's fictional data, under the **Modo demonstração · dados fictícios** (demo mode, fictional data) banner. Every route outside its list answers 403 and no write leaves the server. Built for the Google Play review.
+
 ### Changed
 - **Agent sources in the setup wizard:** step 1 is now **De onde vêm os seus agentes?** (where do your agents come from?), with one card per source (agentes.chat, local bridge and Tucano; MausBot and OpenBot coming soon), each source's status and a short guide with copyable commands. The bridge token is pasted right there. Turn on one, several or none.
 - **Bar only with no source:** the bar above the map shows up only when no source is on, with **Conectar uma fonte** (connect a source). With the bridge on, a disconnected agentes.chat raises no alert; its status lives in **Personalizar > Fontes de agentes**, with a low-key **Reconnect**.
