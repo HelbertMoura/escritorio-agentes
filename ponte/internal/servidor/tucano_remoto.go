@@ -323,6 +323,7 @@ func (s *Servidor) despacharTucano(ctx context.Context, cliente *http.Client, c 
 	prazo, cancelar := context.WithDeadline(ctx, minTempo(pedido.Vence, time.Now().Add(45*time.Second)))
 	defer cancelar()
 	var releErr error
+	mudou := false // o estado mudou entre autorizar e enviar: nada saiu
 	recibo, err := escritor.Responder(prazo, pedido.Agente, pedido.Texto, func(ctx context.Context) error {
 		if !validar() {
 			return tucano.ErrAutorizacao
@@ -331,11 +332,14 @@ func (s *Servidor) despacharTucano(ctx context.Context, cliente *http.Client, c 
 		if releErr != nil {
 			return releErr
 		}
-		if !validar() {
+		if mudou = !validar(); mudou {
 			return tucano.ErrAutorizacao
 		}
 		return nil
 	})
+	if mudou {
+		recibo = tucano.Recibo{Estado: "recusado", Motivo: "conversa"}
+	}
 	return recibo, err, releErr
 }
 

@@ -98,6 +98,19 @@ class RespostasTest(unittest.TestCase):
         with self.assertRaises(tr.Recusa):
             self.fila.resultado(self.id, "indeterminado", "sem_confirmacao")
 
+    def test_recusa_sem_envio_depois_de_autorizar(self):
+        self.pedir()
+        self.fila.retirar(True)
+        self.fila.autorizar(self.id)
+        for motivo in ("chave", "limite", "indisponivel"):
+            with self.assertRaises(tr.Recusa):
+                self.fila.resultado(self.id, "recusado", motivo)
+        for _ in range(2):
+            self.fila.resultado(self.id, "recusado", "conversa")
+        self.assertEqual(self.fila.consultar(self.id, "operador", "principal"),
+                         {"pedido_id": self.id, "estado": "recusado", "motivo": "conversa"})
+        self.assertIsNone(self.fila.em_curso)
+
     def test_retencao_e_modo_privado(self):
         import os
         import stat

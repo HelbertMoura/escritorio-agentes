@@ -1963,7 +1963,7 @@ function fichaTucano(dado) {
   form.id = "tucano-responder-form";
   const legenda = elem("label", null, `Resposta para ${d.nome}`);
   legenda.htmlFor = "tucano-texto";
-  const remetente = elem("p", "term-ajuda", "A mensagem sai pela conta do Helbert no Tucano.");
+  const remetente = elem("p", "term-ajuda", "A mensagem sai pela sua conta no Tucano.");
   const limite = elem("p", "term-ajuda", "Uma linha, até 1.000 caracteres.");
   limite.id = "tucano-limite";
   const campo = elem("input");

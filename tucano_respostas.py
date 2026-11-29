@@ -272,7 +272,9 @@ class Fila:
                     return
                 permitido = {"preparando": {"recusado", "expirado"},
                              "despachando": {"enviado", "indeterminado"}}
-                if motivo in {"reinicio", "desligado", "revogado"} or estado not in permitido.get(antes, ()):
+                # A ponte autorizou, viu o estado mudar e não enviou: não há o que conferir.
+                sem_envio = (antes, estado, motivo) == ("despachando", "recusado", "conversa")
+                if motivo in {"reinicio", "desligado", "revogado"} or not (sem_envio or estado in permitido.get(antes, ())):
                     raise Recusa(409, "estado")
                 if not self.em_curso or self.em_curso[0] != id_:
                     raise Recusa(409, "estado")
