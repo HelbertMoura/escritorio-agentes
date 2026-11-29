@@ -3058,7 +3058,7 @@ ACESSO_GET_PUBLICOS = frozenset({
     "/api/ponte/decisoes", "/desbloquear", ACESSO_ESTADO,
 })
 ACESSO_POST_PUBLICOS = POST_PUBLICOS | {"/sair", "/api/sair-todos"} | {ACESSO_API + r for r in FINALIDADES}
-VOLTAS_ACESSO = {"/", "/index.html", "/construir.html", "/mundo.html", "/recepcionista.html", "/visitas-admin.html"}
+VOLTAS_ACESSO = {"/", "/index.html", "/construir.html", "/recepcionista.html", "/visitas-admin.html"}
 
 
 def campos_acesso(acao, dados):
@@ -3352,11 +3352,12 @@ class Pagina(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", politica_seguranca(moldura, midia))
 
     def _envia(self, status, corpo=b"", tipo="text/plain; charset=utf-8", extra=None, cache="no-store", moldura=False,
-               midia=()):
-        try:
-            self._revalidar_acesso()
-        except (SessaoTravada, SessaoAusente) as exc:
-            return self._recusar_acesso(exc)
+               midia=(), *, revalidar=True):
+        if revalidar:
+            try:
+                self._revalidar_acesso()
+            except (SessaoTravada, SessaoAusente) as exc:
+                return self._recusar_acesso(exc)
         self.send_response(status)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(corpo)))
@@ -3377,10 +3378,10 @@ class Pagina(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):   # fecharam a aba antes ou no meio: sem traceback
             self.close_connection = True
 
-    def _json(self, status, obj, extra=None):
+    def _json(self, status, obj, extra=None, *, revalidar=True):
         # "replace": um rótulo cortado no meio de um emoji (surrogate sozinho) vira "?" em vez de derrubar a resposta
         return self._envia(status, json.dumps(obj, ensure_ascii=False).encode("utf-8", "replace"), "application/json; charset=utf-8",
-                           extra)
+                           extra, revalidar=revalidar)
 
     def _valor_cookie(self, nome):
         for parte in (self.headers.get("Cookie") or "").split(";"):
@@ -3798,17 +3799,17 @@ class Pagina(BaseHTTPRequestHandler):
             return self._json(400, {"erro": "Pedido inválido ou limite atingido."})
 
     def _recusar_acesso(self, exc):
-        self.geracao_acesso = None
         rota = urllib.parse.urlsplit(self.path).path
         travada = isinstance(exc, SessaoTravada)
         if rota.startswith("/api/"):
-            return self._json(423 if travada else 401, {"erro": "sessao_travada" if travada else "entre de novo"})
+            return self._json(423 if travada else 401, {"erro": "sessao_travada" if travada else "entre de novo"},
+                              revalidar=False)
         destino = "/entrar"
         if travada:
             destino = "/desbloquear"
             if rota in VOLTAS_ACESSO:
                 destino += "?" + urllib.parse.urlencode({"voltar": rota})
-        return self._envia(303 if self.command == "POST" else 302, extra={"Location": destino})
+        return self._envia(303 if self.command == "POST" else 302, extra={"Location": destino}, revalidar=False)
 
     def _guardar_acesso(self, caminho):
         """Antes de papéis, dados ou efeitos privados. Exceções de máquina usam as próprias credenciais."""
@@ -3830,13 +3831,13 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _get_acesso(self, rota, caminho):
         acesso, token = self.server.acesso, self._token()
+        previa = self._previa()
         if rota == ACESSO_ESTADO:
-            if self._previa():
+            if previa:
                 return self._json(200, {"estado": "ativa", "timeout_s": None, "restante_s": None,
                                         "webauthn_disponivel": False, "previa": True})
             return self._json(200, acesso_webauthn.estado_publico(acesso, token, BASE, listar=caminho.query == "listar=1"))
-        estado = acesso.estado(token)
-        if estado["estado"] != "travada":
+        if previa or acesso.estado(token)["estado"] != "travada":
             voltar = urllib.parse.parse_qs(caminho.query).get("voltar", ["/"])[0]
             return self._envia(302, extra={"Location": voltar if voltar in VOLTAS_ACESSO else "/"})
         return self._estatico("desbloquear.html")
@@ -3860,12 +3861,14 @@ class Pagina(BaseHTTPRequestHandler):
             if webauthn:
                 ip = origem_visita(self.client_address[0], self.headers, getattr(self.server, "proxy_visitas", None),
                                     getattr(self.server, "cabecalho_visitas", "X-Real-IP"))
-                try:
-                    acesso.limitar_webauthn(token, ip, "confirmar" if confirma else "iniciar")
-                except TentativasDemais:
-                    if confirma:
-                        acesso_webauthn.invalidar_desafio(acesso, token, geracao, finalidade)
-                    raise
+                with acesso.trava:
+                    acesso._conferir_estado(token, geracao, finalidade == "dispositivo")
+                    try:
+                        acesso.limitar_webauthn(token, ip, "confirmar" if confirma else "iniciar")
+                    except TentativasDemais:
+                        if confirma:
+                            acesso_webauthn.invalidar_desafio(acesso, token, geracao, finalidade)
+                        raise
             novo = None
             if confirma:
                 novo = acesso_webauthn.confirmar(acesso, token, geracao, BASE, finalidade, dados, valido)
@@ -4451,6 +4454,7 @@ class Pagina(BaseHTTPRequestHandler):
         try:
             with TRAVA_ANDARES:
                 andares = dict(getattr(self.server, "andares", {}))
+                self._revalidar_acesso()
                 if acao == "criar":
                     reg = registro.criar(dados["nome"], dados["org"])
                     novo = Andar(reg, registro.dados, clima=getattr(self.server, "clima", None),
@@ -4468,11 +4472,20 @@ class Pagina(BaseHTTPRequestHandler):
                     registro.remover(dados["id"])
                     saiu = andares.pop(dados["id"])
                     saiu.parar()   # o Leitor e a vida social param; a revogação do token é rede: fora do pedido
-                    threading.Thread(target=saiu.cred.desconectar, daemon=True).start()
+
+                    def desconectar():
+                        try:
+                            saiu.cred.desconectar(revalidar=self._revalidar_acesso)
+                        except (SessaoTravada, SessaoAusente):
+                            pass
+
+                    threading.Thread(target=desconectar, daemon=True).start()
                     resposta = {"ok": True}
                 self.server.andares = andares   # trocado inteiro: quem está lendo segue com a lista anterior
         except ValueError as x:   # a mensagem é nossa (andares.py), sem ecoar o valor
             return self._json(*erro_andar(400, "pedido", str(x)))
+        except (SessaoTravada, SessaoAusente):
+            raise
         except OSError as x:
             log(evento="andares", resultado="nao_gravou", detalhe=type(x).__name__)
             return self._json(*erro_andar(500, "gravar", "Não deu para salvar os andares agora."))
@@ -5005,22 +5018,28 @@ class Pagina(BaseHTTPRequestHandler):
                     return self._json(*erro(429, "tentativas_demais", "Tentativas demais; espere alguns minutos."))
                 return self._json(*erro(403, "senha_incorreta", "Senha incorreta."))
         try:
+            with acesso.trava:
+                self._revalidar_acesso()
+                if acao == "convidar":
+                    token, convite = acesso.convidar(dados["nome"], dados["andares"], principal=classico)
+                elif acao == "revogar":
+                    acesso.revogar_convite(dados["id"])
+                elif acao == "papel":
+                    acesso.mudar_papel(dados["usuario"], dados["papel"])
+                elif acao == "andares":
+                    antes = set(acesso.andares_da_conta(dados["usuario"]))
+                    acesso.definir_andares(dados["usuario"], dados["andares"], principal=classico)
+                    conta = dados["usuario"].strip().lower()
+                    sairam = antes - set(acesso.andares_da_conta(conta))
+                else:
+                    # some do mapa dos outros na hora, pelo nome normalizado ("Ana " e "ANA" são a conta "ana")
+                    removida = acesso.remover(dados["usuario"], getattr(self.server, "andares", {}))
             if acao == "convidar":
-                token, convite = acesso.convidar(dados["nome"], dados["andares"], principal=classico)
                 log(evento="membros", resultado="convidou", usuario=usuario, convite=convite["id"])
                 return self._json(200, {"link": f"{BASE}/convite#{token}", "convite": convite})
-            if acao == "revogar":
-                acesso.revogar_convite(dados["id"])
-            elif acao == "papel":
-                acesso.mudar_papel(dados["usuario"], dados["papel"])
-            elif acao == "andares":
-                antes = set(acesso.andares_da_conta(dados["usuario"]))
-                acesso.definir_andares(dados["usuario"], dados["andares"], principal=classico)
-                conta = dados["usuario"].strip().lower()   # nas conversas dos andares que saíram, vira ex-membro
-                self._esquecer_na_equipe(conta, antes - set(acesso.andares_da_conta(conta)))
-            else:
-                # some do mapa dos outros na hora, pelo nome normalizado ("Ana " e "ANA" são a conta "ana")
-                removida = acesso.remover(dados["usuario"], getattr(self.server, "andares", {}))
+            if acao == "andares":
+                self._esquecer_na_equipe(conta, sairam)
+            elif acao == "remover":
                 self._depois_de_remover(removida)
         except UltimoAdmin as x:
             return self._json(*erro(409, "ultimo_admin", self._texto_ultimo_admin(x, "Essa conta é a única que administra")))
@@ -5058,16 +5077,20 @@ class Pagina(BaseHTTPRequestHandler):
                     return self._json(*erro(429, "tentativas_demais", "Tentativas demais; espere alguns minutos."))
                 return self._json(*erro(403, "senha_incorreta", "Senha incorreta."))
         try:
+            with acesso.trava:
+                self._revalidar_acesso()
+                if acao == "convidar":
+                    token, convite = acesso.convidar(dados["nome"], [id_andar], principal=False)
+                elif acao == "revogar":
+                    acesso.revogar_convite(dados["id"], andar=id_andar)
+                elif acao == "papel":
+                    acesso.mudar_papel(dados["usuario"], dados["papel"], id_andar)
+                else:
+                    tirada = acesso.tirar_andar(dados["usuario"], id_andar)
             if acao == "convidar":
-                token, convite = acesso.convidar(dados["nome"], [id_andar], principal=False)
                 log(evento="membros", resultado="convidou", usuario=usuario, convite=convite["id"], andar=id_andar)
                 return self._json(200, {"link": f"{BASE}/convite#{token}", "convite": convite})
-            if acao == "revogar":
-                acesso.revogar_convite(dados["id"], andar=id_andar)
-            elif acao == "papel":
-                acesso.mudar_papel(dados["usuario"], dados["papel"], id_andar)
-            else:
-                tirada = acesso.tirar_andar(dados["usuario"], id_andar)
+            if acao == "remover":
                 self._esquecer_na_equipe(tirada, [id_andar])
                 if not acesso.andares_da_conta(tirada):   # sem andar nenhum: some do mapa dos outros na hora
                     self.server.presenca.sair(tirada)
