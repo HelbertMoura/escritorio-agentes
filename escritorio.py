@@ -3594,7 +3594,7 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _recusar_demo(self):
         """A rota fora da lista da demonstração: 403 com o texto claro, sem ler nada do servidor."""
-        return self._json(*erro(403, "demo", TEXTO_DEMO))
+        return self._json(403, {"erro": TEXTO_DEMO, "codigo": "demo", "mensagem": TEXTO_DEMO})   # as telas leem "erro"
 
     def _usuario(self):
         if self._previa():

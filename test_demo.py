@@ -237,7 +237,7 @@ class Demo(unittest.TestCase):
 
     def eh_recusa_demo(self, st, corpo):
         try:
-            return st == 403 and json.loads(corpo).get("erro") == "demo"
+            return st == 403 and json.loads(corpo).get("codigo") == "demo"
         except ValueError:
             return False
 
