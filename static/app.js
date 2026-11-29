@@ -108,9 +108,11 @@ function aplicarMarca() {
   const fonte = typeof config.fonte === "string" && /^https:\/\/[^\s"'<>]+$/.test(config.fonte) ? config.fonte : "";
   if (fonte) $("fonte").href = fonte;
   $("fonte-par").hidden = !fonte;
-  if (config.previa && !document.querySelector(".faixa-previa")) { // só a prévia local manda previa: true (o servidor real nunca)
+  // só a prévia local manda previa: true; demo: true, só a conta de demonstração (a revisão da loja). O servidor real, nunca
+  if ((config.previa || config.demo) && !document.querySelector(".faixa-previa")) {
     const f = document.createElement("div"); f.className = "faixa-demo faixa-previa"; f.setAttribute("role", "status");
-    f.append(Object.assign(document.createElement("strong"), { textContent: "Prévia de desenvolvimento" }), " · dados fixos, não é o agentes.chat ao vivo");
+    if (config.demo) f.append(Object.assign(document.createElement("strong"), { textContent: "Modo demonstração" }), " · dados fictícios");
+    else f.append(Object.assign(document.createElement("strong"), { textContent: "Prévia de desenvolvimento" }), " · dados fixos, não é o agentes.chat ao vivo");
     document.body.prepend(f);
   }
 }
@@ -3385,7 +3387,7 @@ $("aparecer").addEventListener("change", () => {
 // as pessoas da equipe no mapa (vida.js); a TV e quem desligou "Aparecer" leem sem marcar presença. Na prévia não há conta
 addEventListener("aovivo", mostrarOlhando);   // a cada leitura das pessoas do andar
 addEventListener("aovivo", atualizarResumoSala);   // gente, terminais e agenda novas: o resumo aberto acompanha
-function ligarAoVivo() { if (!Brincar.demo && !config.previa) Vida.aoVivo({ invisivel: () => TV.invisivel || !aparecer }); }
+function ligarAoVivo() { if (!Brincar.demo && !config.previa && !config.demo) Vida.aoVivo({ invisivel: () => TV.invisivel || !aparecer }); }
 // os outros vêm das pessoas deste andar no mapa (vida.js); antes da 1ª leitura e na prévia, do /api/estado.
 // O texto é o botão que abre a lista de quem está no andar
 function mostrarOlhando() {

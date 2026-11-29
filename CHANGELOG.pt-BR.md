@@ -6,6 +6,9 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+### Adicionado
+- **Conta de demonstração:** criada só pela linha de comando do servidor (`escritorio.py demo criar <usuario>`), entra com usuário e senha e vê apenas os dados fictícios da prévia, com a faixa **Modo demonstração · dados fictícios**. Toda rota fora da lista dela responde 403 e nenhuma escrita sai do servidor. Pensada para a revisão da Google Play.
+
 ## 2.5.0 · 2026-11-29 · Conversas com tucaninhos e bloqueio da sessão
 
 Release [`v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v2.5.0). Commits: [`v2.4.0...v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/compare/v2.4.0...v2.5.0).

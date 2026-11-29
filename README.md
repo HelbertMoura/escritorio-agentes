@@ -319,6 +319,21 @@ The Docker image and `instalar.sh` install `webauthn==3.0.1` and the dependencie
 
 - [ ] On an HTTPS staging instance, register a credential in desktop Chrome, Android Chrome and the TWA on the Galaxy Z Flip 6. For each, verify the registration attestation uses `fmt: "none"` and the server accepts it. Lock the session and test unlocking with the device. On the Z Flip 6, cancel the prompt and test the password as well.
 
+### Demo account
+
+For an app store review, or to show Firmópolis without exposing your office, create a demo account. It signs in with a username and password like any other account, but it only sees the preview's fictional data: the agents, conversations, terminals and toucans from `ferramentas/previa.exemplo.json`, under the **Modo demonstração · dados fictícios** (demo mode, fictional data) banner. Nothing from the real office reaches it. Agents, conversations, attachments, bridge, Tucano, presence, push notifications, settings and administration all answer 403. Sending a message, approving or saving in Customize writes nothing and shows "Modo demonstração". The account is invisible to others, never gets a role or floor, and cannot invite or delete accounts.
+
+Create and remove it with the service stopped, since the service only reads accounts at startup. The password is asked twice in the terminal and never goes on the command line:
+
+```sh
+docker compose stop escritorio
+docker compose run --rm escritorio python3 -I -B escritorio.py demo criar revisao
+docker compose start escritorio
+# to remove it: docker compose run --rm escritorio python3 -I -B escritorio.py demo remover revisao
+```
+
+Outside Docker, run `python3 -I -B escritorio.py demo criar revisao` with the service stopped. Without a terminal, the password is read from the first line of standard input.
+
 ## Docker and Coolify
 
 The repository ships a `Dockerfile` and a `docker-compose.yml`. There is no published image: Coolify (or you) builds it straight from Git. The build uses `pip` to install the hash-pinned WebAuthn dependencies. The service runs as its own user with no shell. The `.dockerignore` is an allowlist: even when built from a folder that has `dados/` or `times.json`, the image carries none of it.

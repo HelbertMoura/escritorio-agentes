@@ -35,9 +35,11 @@ import secrets
 import shutil
 import signal
 import sys
+import tempfile
 import threading
 import time
 import traceback
+import uuid
 import ssl
 import urllib.error
 import urllib.parse
@@ -2497,7 +2499,7 @@ def config_publica(andar=None):
     clima_arquivo = cfg["clima"]
     proprio = clima_proprio(andar) if extra else None
     cfg["clima"], origem = (proprio, "andar") if proprio else clima_vigente(clima_arquivo)
-    festas = festas_salvas()
+    festas = ajustes.festas_vazias() if getattr(andar, "id", None) == ANDAR_DEMO else festas_salvas()
     cfg["festas"] = {"proprias": festas["proprias"], "desligadas": festas["desligadas"]}
     saguao = getattr(andar, "saguao", False)
     equipe = None if saguao else equipe_salva(None if andar is None else andar.arq_equipe)   # substitui inteiros os times e a aparência do times.json (sem misturar listas)
@@ -2547,6 +2549,8 @@ def fuso_do_andar(andar):
 
 def foto_clima(clima, andar):
     """O tempo de agora no andar, do Clima do servidor: o da cidade própria, senão o do prédio (como sempre foi)."""
+    if getattr(andar, "id", None) == ANDAR_DEMO:   # nunca a cidade nem o tempo do prédio
+        return dict(CLIMA_DEMO)
     if not clima:
         return None
     proprio = clima_proprio(andar)
@@ -3060,6 +3064,23 @@ ACESSO_GET_PUBLICOS = frozenset({
 ACESSO_POST_PUBLICOS = POST_PUBLICOS | {"/sair", "/api/sair-todos"} | {ACESSO_API + r for r in FINALIDADES}
 VOLTAS_ACESSO = {"/", "/index.html", "/construir.html", "/recepcionista.html", "/visitas-admin.html"}
 
+# A conta de demonstração (a revisão da loja): NEGAR POR PADRÃO. Só estas rotas respondem à sessão dela, todas a partir
+# do AndarDemo (dados fictícios); qualquer outra, inclusive uma rota nova, sai 403 "demo" antes de ler dado ou corpo.
+# test_demo.py confere que toda rota do servidor está aqui ou na lista das negadas de lá.
+DEMO_GET = frozenset({
+    "/", "/entrar", "/desbloquear", ACESSO_ESTADO, "/privacidade", "/excluir-conta", "/.well-known/assetlinks.json",
+    "/logo", "/api/estado", "/api/config", "/api/conversa", "/api/social", "/api/social/placar", "/api/jornal",
+    "/api/linha", "/api/fora", "/api/novidades", "/api/ao-vivo", "/api/perfil", "/api/ponte",
+})
+DEMO_POST = frozenset({"/entrar", "/sair", ACESSO_API + "atividade", ACESSO_API + "travar", ACESSO_API + "desbloquear/senha"})
+
+
+def demo_permite(metodo, rota):
+    """A rota responde à sessão de demonstração? GET: DEMO_GET ou um estático da lista fechada (ARQUIVOS, sem dado)."""
+    if metodo == "POST":
+        return rota in DEMO_POST
+    return rota in DEMO_GET or rota.lstrip("/") in ARQUIVOS
+
 
 def campos_acesso(acao, dados):
     obrigatorios = {
@@ -3260,6 +3281,154 @@ class Andar:
         self.social.parar()
 
 
+# ---------------------------------------------------------------- dados fictícios: a prévia local e a conta de demonstração
+# O mesmo arquivo da prévia (ferramentas/previa.exemplo.json, o das capturas da loja) serve as duas: a prévia local
+# (ferramentas/previa.py) e a sessão da conta de demonstração (acesso.py, "demo": true), que nunca vê dado de verdade.
+
+PREVIA_EXEMPLO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ferramentas", "previa.exemplo.json")
+TIMES_EXEMPLO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "times.exemplo.json")
+LEITURA_VAZIA = {"agentes": [], "trabalhos": [], "tarefas": [], "eventos": [], "resolvidos": [], "atualizado": None}
+
+
+class TokenFicticio:
+    def token(self):
+        return "previa"
+
+
+class LeitorFicticio:
+    """Um Leitor sem OAuth: o arquivo com as respostas brutas do MCP passa pelo mesmo resumir() e pelo mesmo Diario do
+    servidor, relido quando muda. conexao: o "conexao" do /api/estado (a prévia mostra cada faixa; a demonstração fica
+    em "conectado"). org: uma organização fictícia; com ela, cada tarefa sem url ganha um canal fictício dela (a página
+    Conversas lista as tarefas por canal), e só os links dela valem: nunca o AGENTES_ORG de verdade."""
+    pausa_ate = 0.0
+
+    def __init__(self, arquivo, conexao="conectado", org=None):
+        self.arquivo, self.marca, self.conexao, self.org = arquivo, None, conexao, org
+        self.url_app = url_app(AGENTES, org) if org else None
+        self.estado = {"agentes": [], "trabalhos": [], "tarefas": [], "eventos": [], "resolvidos": []}
+        self.diario, self.trava, self.jornal, self.avisos = Diario(), threading.Lock(), None, None
+        self.memoria, self.conversas, self.cred = ConversasDoDia(self.url_app), {"por_id": {}, "mudou": {}}, TokenFicticio()
+
+    def _com_canal(self, tarefas):
+        if not self.org:
+            return tarefas
+        canal = lambda t: uuid.uuid5(uuid.NAMESPACE_URL, f"{(t.get('agent') or {}).get('id')}:{t.get('label')}")
+        return [{**t, "url": t.get("url") or f"{AGENTES}/org/{self.org}/c/{canal(t)}"} for t in tarefas]
+
+    def _ler(self, bruto, tarefas, agora=None):
+        """Uma "leitura": o Diario, o jornal e a memória da página Conversas, como no Leitor.ciclo()."""
+        agora = time.time() if agora is None else agora
+        tarefas = self._com_canal(tarefas)
+        estado = self.diario.aplicar(resumir(bruto["agents"], tarefas, self.url_app), agora=agora)
+        if self.jornal:
+            self.jornal.ler(self.diario.novos, estado, agora)
+        if self.avisos:
+            self.avisos.transicoes(self.diario.novos, estado, agora)
+        self.conversas = self.memoria.atualizar(normalizar(bruto["agents"], tarefas, self.url_app)[1],
+                                                {t["run_id"]: t.get("desde") for t in estado["tarefas"]}, True, agora)
+        return estado
+
+    def pausado(self, agora=None):
+        return self.conexao == "pausa"   # as rotas que chamam o MCP (a ficha da conversa) também veem a pausa
+
+    def conversas_do_dia(self):
+        self.foto()   # o arquivo pode ter mudado
+        return self.conversas
+
+    def foto(self):
+        with self.trava:
+            erro = None
+            try:
+                marca = os.stat(self.arquivo).st_mtime_ns
+                if marca != self.marca:  # arquivo mudou: é uma "leitura" nova
+                    with open(self.arquivo, encoding="utf-8") as f:
+                        bruto = json.load(f)
+                    self.estado = self._ler(bruto, bruto["tasks"])
+                    self.marca = marca
+            except (OSError, ValueError, KeyError, TypeError) as x:  # salvo pela metade, renomeado ou sem as listas
+                erro = f"prévia: não consegui ler {os.path.basename(self.arquivo)} ({type(x).__name__}); mostrando a leitura anterior"
+            agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            if self.conexao == "carregando":
+                return {**LEITURA_VAZIA, "erro": "Carregando…", "conexao": self.conexao}
+            if self.conexao == "sem_conexao":
+                return {**LEITURA_VAZIA, "erro": SEM_CONEXAO, "conexao": self.conexao}
+            textos = {"recusada": texto_recusa(403), "pausa": PAUSA_429, "falha": FALHA_LEITURA}
+            return {**self.estado, "atualizado": agora, "erro": textos.get(self.conexao, erro), "conexao": self.conexao}
+
+
+class ConversasFicticias(Conversas):
+    """O Conversas do servidor (cache, tetos, corte do fim), com a conversa fictícia no lugar do agentes.chat: cada
+    conversa aberta é a mesma, com horários relativos a agora. Nada sai para a rede."""
+    FALAS = ((40, "person", "Bom dia! Consegue revisar o rascunho de hoje e me dizer o que falta?", 0),
+             (38, "agent", "Bom dia! Revisei: faltam a conclusão e duas fontes. Quer que eu complete?", 0),
+             (12, "person", "Pode completar, por favor. Mandei a planilha de apoio.", 1),
+             (11, "agent", "Feito. Deixei as fontes no fim e marquei o que mudou.", 0),
+             (1, "person", "Obrigado! Depois vejo com calma.", 0))   # minutos atrás; texto fictício
+
+    def _buscar(self, destino, token, agora):   # a mesma assinatura do servidor: thread ou canal, conta nos tetos
+        self.chamadas.append(agora)
+        return {"messages": [{"author": {"kind": quem, "name": "Agente de exemplo" if quem == "agent" else "Pessoa de exemplo"},
+                              "sent_at": _iso(agora - minutos * 60), "untrusted_text": texto,
+                              "attachments": [{"name": "anexo"}] * anexos} for minutos, quem, texto, anexos in self.FALAS]}
+
+
+ANDAR_DEMO = "demo"   # fora do ID_OK dos andares (8 hex) e do "principal": nunca coincide com um andar de verdade
+ORG_DEMO = "00000000-0000-4000-8000-00000000de00"   # a organização fictícia dos links da demonstração
+NOME_DEMO = "Escritório de demonstração"
+CIDADE_DEMO = {"cidade": "São Paulo", "lat": -23.55, "lon": -46.63, "fuso": "America/Sao_Paulo"}
+CLIMA_DEMO = {"tipo": "limpo", "codigo": 1, "temperatura": 25, "vento": 8, "nuvens": 20, "cidade": CIDADE_DEMO["cidade"]}
+TEXTO_DEMO = "Modo demonstração: os dados são fictícios e nada é salvo."
+TRAVA_DEMO = threading.Lock()
+
+
+class AndarDemo:
+    """O andar da conta de demonstração: o leitor, as conversas, a vida social, o jornal e a planta da prévia, numa pasta
+    temporária só dele (fora do /dados). Sem conexão, resposta, linha do tempo nem push; nenhuma gravação vai ao disco
+    (só os times e a cidade fixos, escritos aqui na subida). Nasce na primeira sessão de demonstração."""
+    id, nome, org, saguao = ANDAR_DEMO, NOME_DEMO, ORG_DEMO, False   # org fictício: nem o app_url leva o AGENTES_ORG
+    cred = respostas = linha = None
+
+    def __init__(self):
+        pasta = self.pasta = tempfile.mkdtemp(prefix="escritorio-demo-")
+        caminho = lambda nome: os.path.join(pasta, nome)
+        self.times, self.arq_equipe, self.arq_planta = caminho("times.json"), caminho("equipe.json"), caminho("planta.json")
+        self.arq_marca, self.arq_logo, self.arq_clima = caminho("marca.json"), caminho("logo.img"), caminho("clima.json")
+        with open(TIMES_EXEMPLO, encoding="utf-8") as f:
+            times = json.load(f)
+        gravar(self.times, json.dumps({**times, "conversas": "ler"}, ensure_ascii=False).encode("utf-8"))
+        gravar(self.arq_clima, ajustes.bytes_do_clima(CIDADE_DEMO))
+        nada = lambda dados: None
+        self.leitor = LeitorFicticio(PREVIA_EXEMPLO, org=ORG_DEMO)
+        self.conversas = ConversasFicticias(self.leitor)
+        self.jornal = self.leitor.jornal = Jornal(log, FUSO, nada, None, lambda: CLIMA_DEMO["tipo"],
+                                                  lambda: config_publica(self)["expediente"])
+        self.social = Social(self.leitor, lambda: config_publica(self), log, FUSO, guardar=nada, placar=None,
+                             contar_jornal=self.jornal.contar)
+        self.planta = Planta(self.arq_planta, log, nada)
+        self.social.fuso = self.jornal.fuso = fuso_do_andar(self)
+        with open(PREVIA_EXEMPLO, encoding="utf-8") as f:
+            self.bruto_ponte = json.load(f).get("ponte") or {}
+        self.social.start()
+
+    def ponte(self):
+        """O /api/ponte fictício (terminalzinhos e tucaninhos do arquivo), pelo mesmo validar() do espelho: o "desde_min"
+        vira hora relativa a agora. Sem pedidos (ninguém decide aqui) nem a origem do espelho."""
+        agora = datetime.datetime.now(datetime.timezone.utc)
+        moradores = [{**{k: v for k, v in m.items() if k != "desde_min"},
+                      "desde": (agora - datetime.timedelta(minutes=m.get("desde_min", 0))).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                     for m in self.bruto_ponte.get("moradores", []) if isinstance(m, dict)]
+        limpo = ponte_espelho.validar({"v": 1, "moradores": moradores, "workspaces": self.bruto_ponte.get("workspaces")})
+        return {"ativo": True, "idade_s": 2, **{k: v for k, v in limpo.items() if k != "pendentes"}}
+
+
+def andar_demo(srv):
+    """O AndarDemo do servidor, criado na primeira sessão de demonstração (quem não usa não paga a thread)."""
+    with TRAVA_DEMO:
+        if getattr(srv, "andar_demo", None) is None:
+            srv.andar_demo = AndarDemo()
+        return srv.andar_demo
+
+
 def andares_publicos(srv, pode):
     """[{id, nome, conexao, cidade}] dos andares que a pessoa pode ver, o principal primeiro (o "elevador" da tela). O
     saguão não tem conexão (null). A cidade do clima vai só pelo nome (a própria, senão a do prédio; sem clima, null), e
@@ -3274,6 +3443,8 @@ def andares_publicos(srv, pode):
 VISITANTES_MAX = 50
 VISITANTE_VALIDADE = 45   # s: cada tela pede o /api/estado a cada 10 s
 CORES_VISITANTE = ("#e07a5f", "#3d9be9", "#81b29a", "#f2cc8f", "#b388eb", "#ef6f9a", "#4ecdc4", "#f4a261")
+# os visitantes fictícios da demonstração (os humaninhos que olham): ids fixos, nenhuma sessão de verdade
+VISITANTES_DEMO = [{"id": i, "cor": CORES_VISITANTE[int(i, 16) % len(CORES_VISITANTE)]} for i in ("de0a0001", "de0a0002", "de0a0003")]
 
 
 class Visitantes:
@@ -3395,6 +3566,20 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _previa(self):
         return getattr(self.server, "previa_sem_login", False)  # só a prévia local (ferramentas/previa.py)
+
+    def _demo(self):
+        """A sessão é da conta de demonstração (acesso.py, "demo": true): só os dados fictícios do AndarDemo e só as rotas
+        de DEMO_GET/DEMO_POST (o resto sai 403 no do_GET/_post). Nunca na prévia local, que não tem sessão."""
+        if self._previa():
+            return False
+        acesso = self.server.acesso
+        eh_demo = getattr(acesso, "eh_demo", None)
+        usuario = acesso.sessao(self._token()) if eh_demo else None
+        return bool(usuario) and eh_demo(usuario)
+
+    def _recusar_demo(self):
+        """A rota fora da lista da demonstração: 403 com o texto claro, sem ler nada do servidor."""
+        return self._json(*erro(403, "demo", TEXTO_DEMO))
 
     def _usuario(self):
         if self._previa():
@@ -3547,7 +3732,10 @@ class Pagina(BaseHTTPRequestHandler):
     def _papel(self, id_andar=ANDAR_PRINCIPAL):
         """O papel da sessão no andar: "admin", "membro", "pessoa" (a pessoa do prédio, no saguão) ou None. O admin do
         prédio é "admin" em todo andar. Sem papéis no acesso, e na prévia, todo logado é admin (o escritório de antes
-        das contas de membro)."""
+        das contas de membro). A conta de demonstração só tem o andar fictício (as abas de admin dele aparecem; as rotas
+        delas seguem barradas pelo DEMO_GET/DEMO_POST) e nenhum andar de verdade."""
+        if self._demo():
+            return "admin" if id_andar == ANDAR_DEMO else None
         if self._admin_do_predio():
             return "admin"
         usuario, papel = self._usuario(), self.server.acesso.papel
@@ -3569,6 +3757,8 @@ class Pagina(BaseHTTPRequestHandler):
     def _id_andar(self):
         """O id do andar do pedido: o ?andar=; sem ele, o principal (o saguão), ou, no modo clássico, o primeiro andar de
         quem não tem o principal (a conta só de uma empresa)."""
+        if self._demo():   # o ?andar= não vale: a demonstração só tem o andar fictício
+            return ANDAR_DEMO
         pedido = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("andar")
         if pedido:
             return pedido[0]
@@ -3580,7 +3770,10 @@ class Pagina(BaseHTTPRequestHandler):
     def _guarda(self, metodo, rota, nome=""):
         """A guarda de papéis, num lugar só e antes de qualquer rota com sessão, pelo papel NO ANDAR do pedido (negar por
         padrão): None passa; "papel" é o 403 da guarda; "andar" é o 404 de andar que não existe (sem acesso ao andar dá
-        a mesma resposta). O admin do prédio pode tudo; papel desconhecido, nada (falha fechada)."""
+        a mesma resposta). O admin do prédio pode tudo; papel desconhecido, nada (falha fechada). A demonstração já passou
+        pela lista dela (DEMO_GET/DEMO_POST, no do_GET/_post), mais curta que a de qualquer papel, e só vê o AndarDemo."""
+        if self._demo():
+            return None
         if self._admin_do_predio():
             return None
         usuario, papel = self._usuario(), self.server.acesso.papel
@@ -3627,6 +3820,8 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _admin_do_predio(self):
         """Admin do andar principal (sem papéis no acesso.py, todo logado é admin)."""
+        if self._demo():
+            return False
         papel = getattr(self.server.acesso, "papel", None)
         return papel is None or self._previa() or papel(self._usuario(), ANDAR_PRINCIPAL) == "admin"
 
@@ -3651,6 +3846,8 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _andar(self):
         """O andar do pedido (_id_andar), ou None: inexistente e sem acesso dão a mesma resposta (404)."""
+        if self._demo():
+            return andar_demo(self.server)
         pedido = self._id_andar()
         if pedido == ANDAR_PRINCIPAL:
             return AndarPrincipal(self.server) if self._pode_andar(ANDAR_PRINCIPAL) else None
@@ -3662,6 +3859,8 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _pode_responder(self, andar=None):
         """Fase R: modo "responder" no times.json, conexão com escrita e fora da prévia (calculado aqui, nunca no cliente)."""
+        if self._demo():
+            return False
         andar = andar or AndarPrincipal(self.server)
         cred = andar.cred
         return not self._previa() and andar.respostas is not None and cred is not None \
@@ -3906,6 +4105,8 @@ class Pagina(BaseHTTPRequestHandler):
         caminho = urllib.parse.urlsplit(self.path)
         try:
             self._guardar_acesso(caminho)
+            if self._demo() and not demo_permite("GET", caminho.path):
+                return self._recusar_demo()
             if caminho.path in ("/desbloquear", ACESSO_ESTADO):
                 return self._get_acesso(caminho.path, caminho)
             return self._get(caminho)
@@ -3929,6 +4130,8 @@ class Pagina(BaseHTTPRequestHandler):
             return self._envia(200, ASSETLINKS, "application/json", cache="public, max-age=3600")
         if rota == "/convite":   # o link do convite: a página lê o token do fragmento, que nunca chega ao servidor
             return self._estatico("convite.html")
+        if rota == "/logo" and self._demo():   # nem a marca do prédio: o logo padrão
+            return self._estatico("logo.png")
         if rota == "/logo":   # público: a tela de entrar mostra a marca. Só PNG, JPEG ou WEBP pelos bytes; o resto vira o padrão
             arq = ARQ_LOGO
             if urllib.parse.parse_qs(caminho.query).get("andar", [ANDAR_PRINCIPAL])[0] != ANDAR_PRINCIPAL:
@@ -3988,7 +4191,9 @@ class Pagina(BaseHTTPRequestHandler):
             estado = {**foto, "conversas": conversas, "clima": foto_clima(clima, andar),
                       "usuario": usuario, "modo_resposta": {"resta_s": modo[0], "teto_s": modo[1]} if modo else None,
                       "config_v": config_v(andar)}
-            if andar.id == ANDAR_PRINCIPAL and not andar.saguao:
+            if andar.id == ANDAR_DEMO:   # nem marca a sessão nem vê as de verdade
+                estado["visitantes"] = VISITANTES_DEMO
+            elif andar.id == ANDAR_PRINCIPAL and not andar.saguao:
                 # os visitantes anônimos contam as sessões de todo o prédio: só no principal do modo clássico, como hoje
                 visitantes = getattr(self.server, "visitantes", None)   # ?invisivel=1: a TV e quem desligou "Aparecer"
                 invisivel = urllib.parse.parse_qs(caminho.query).get("invisivel") == ["1"]
@@ -4018,9 +4223,13 @@ class Pagina(BaseHTTPRequestHandler):
                 cfg["planta"] = planta.publica()
             cfg["andar"], cfg["andares"] = andar.id, andares_publicos(self.server, self._pode_andar)
             cfg["equipe"] = self._config_equipe(andar, usuario, cfg.get("empresa") or andar.nome)
+            if andar.id == ANDAR_DEMO:   # a tela vê o principal de um prédio de um andar só, o fictício
+                cfg.update(demo=True, andar=ANDAR_PRINCIPAL, terreo="classico", andares=[
+                    {"id": ANDAR_PRINCIPAL, "nome": andar.nome, "conexao": "conectado", "cidade": CIDADE_DEMO["cidade"]}])
+                cfg["ajustes"] = {**cfg["ajustes"], "clima_arquivo": False}
             return self._json(200, cfg)
         if rota == "/api/ao-vivo":   # quem mais está neste andar e o chat da sala; ?invisivel=1 (a TV) só lê
-            if self._previa():
+            if self._previa() or self._demo():   # a demonstração não aparece para ninguém nem vê ninguém
                 return self._json(200, {"seq": 0, "eu": None, "pessoas": [], "mensagens": []})
             q = urllib.parse.parse_qs(caminho.query)
             desde = q.get("desde", ["0"])[0]
@@ -4649,7 +4858,9 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _get_ponte(self):
         """O espelho da ponte para quem é do andar dele (a guarda já barrou o saguão e quem não tem papel): fresco (até
-        90 s), ou {"ativo": false}. Sem cache (o _envia manda no-store)."""
+        90 s), ou {"ativo": false}. Sem cache (o _envia manda no-store). A demonstração: a ponte fictícia do AndarDemo."""
+        if self._demo():
+            return self._json(200, andar_demo(self.server).ponte())
         andar = self._andar()
         if andar is None:
             return self._sem_andar()
@@ -5255,7 +5466,7 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _equipe(self, andar):
         """O store do andar, ou None: sem conta nem andares.json (o escritório de antes da 1.6) e na prévia."""
-        if self._previa() or not equipe_ligada(self.server):
+        if self._previa() or self._demo() or not equipe_ligada(self.server):
             return None
         return self.server.equipe_de(andar)
 
@@ -5925,6 +6136,11 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _post(self, caminho):
         rota = caminho.path
+        if self._demo() and not demo_permite("POST", rota):
+            tam = self.headers.get("Content-Length", "")
+            if re.fullmatch(r"[0-9]{1,7}", tam) and int(tam) <= CORPO_ANTES:
+                self.rfile.read(int(tam))   # descartado: nada do que o revisor digitou é lido, guardado ou logado
+            return self._recusar_demo()
         if rota in tucano.MAQUINA:
             return self._tucano_maquina(caminho)
         if rota == tucano.ROTA + "/responder":
@@ -6438,6 +6654,44 @@ def despachar_saguao(argv):
     return migracao_saguao.principal(argv, DADOS, TIMES, ORG)
 
 
+def despachar_demo(argv, entrada=None):
+    """Subcomando `demo criar <usuario>` ou `demo remover <usuario>`: a conta de demonstração (a revisão da loja), com o
+    serviço parado (o serviço só lê o usuarios.json ao subir). A senha vem do terminal (pedida duas vezes) ou, sem
+    terminal, da primeira linha da entrada; nunca da linha de comando nem do log. Devolve o código de saída (0 feito,
+    1 recusado, 2 uso)."""
+    if len(argv) != 2 or argv[0] not in ("criar", "remover"):
+        print("uso: escritorio.py demo criar|remover <usuario>  (com o serviço parado)", file=sys.stderr)
+        return 2
+    acao, usuario = argv
+    try:
+        acesso = Acesso(DADOS)
+    except UsuariosIlegiveis as x:
+        print(str(x), file=sys.stderr)
+        return 1
+    try:
+        if acao == "remover":
+            if not acesso.eh_demo(usuario):
+                print("essa conta não existe ou não é de demonstração", file=sys.stderr)
+                return 1
+            print(f"Conta de demonstração removida: {acesso.remover(usuario)}")
+            return 0
+        entrada = entrada or sys.stdin
+        if entrada.isatty():
+            import getpass
+            senha = getpass.getpass("Senha da conta de demonstração: ")
+            if getpass.getpass("Repita a senha: ") != senha:
+                print("as senhas não conferem", file=sys.stderr)
+                return 1
+        else:
+            senha = entrada.readline().rstrip("\r\n")
+        nome = acesso.criar_demo(usuario, senha)
+    except (ValueError, NaoGravou) as x:
+        print(f"recusado: {x}", file=sys.stderr)
+        return 1
+    print(f"Conta de demonstração pronta: {nome}. Ela entra com usuário e senha e vê só os dados fictícios.")
+    return 0
+
+
 def mostrar_codigo():
     """Subcomando `codigo` (sudo escritorio-codigo): mostra o código de primeiro acesso enquanto não há usuário.
     Só lê, com as mesmas funções do serviço: não instancia Acesso (que criaria pasta e código), não grava nada e
@@ -6463,5 +6717,7 @@ if __name__ == "__main__":
         mostrar_codigo()
     elif sys.argv[1:2] == ["saguao"]:
         sys.exit(despachar_saguao(sys.argv[2:]))
+    elif sys.argv[1:2] == ["demo"]:
+        sys.exit(despachar_demo(sys.argv[2:]))
     else:
         main()
