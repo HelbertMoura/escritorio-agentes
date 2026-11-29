@@ -412,11 +412,11 @@
   }
 
   /* ---------- Clima e folhinha: gravações do modo demonstração (paradas com movimento reduzido) ---------- */
-  var gravacao = function (nome) { return 'img/tempo/' + nome + (parado ? '-parado' : '') + '.webp?v=16'; };
+  var gravacao = function (nome) { return 'img/tempo/' + nome + (parado ? '-parado' : '') + '.webp?v=17'; };
   // a variante mobile (590 px) entra no srcset; a de tela cheia fica para o desktop
   var gravacaoSrcset = function (nome) {
     var base = 'img/tempo/' + nome + (parado ? '-parado' : '');
-    return base + '-m.webp?v=16 590w, ' + base + '.webp?v=16 944w';
+    return base + '-m.webp?v=17 590w, ' + base + '.webp?v=17 944w';
   };
   var climaImg = document.querySelector('.clima-img'), climaLegenda = document.querySelector('.clima-legenda');
   var climaBotoes = document.querySelectorAll('[data-clima]');
@@ -439,15 +439,15 @@
   var mundoImg = document.querySelector('.mundo-img'), mundoLegenda = document.querySelector('.mundo-legenda');
   var lugares = document.querySelectorAll('[data-cidade]');
   var gravacaoMundo = function (id) {
-    if (id === 'brasil') return 'img/19-mundo-brasil.webp?v=16';
-    return 'img/mundo/' + (id === 'globo' ? 'mundo-globo' : 'cidade-' + id) + (parado ? '-parado' : '') + '.webp?v=16';
+    if (id === 'brasil') return 'img/19-mundo-brasil.webp?v=17';
+    return 'img/mundo/' + (id === 'globo' ? 'mundo-globo' : 'cidade-' + id) + (parado ? '-parado' : '') + '.webp?v=17';
   };
   var gravacaoMundoSrcset = function (id) {
-    if (id === 'brasil') return 'img/19-mundo-brasil-m.webp?v=16 640w, img/19-mundo-brasil.webp?v=16 760w';
+    if (id === 'brasil') return 'img/19-mundo-brasil-m.webp?v=17 640w, img/19-mundo-brasil.webp?v=17 760w';
     var base = 'img/mundo/' + (id === 'globo' ? 'mundo-globo' : 'cidade-' + id) + (parado ? '-parado' : '');
     // o globo ja tem 600 px: nao ha variante mobile que valha a pena
-    if (id === 'globo') return base + '.webp?v=16 600w';
-    return base + '-m.webp?v=16 640w, ' + base + '.webp?v=16 720w';
+    if (id === 'globo') return base + '.webp?v=17 600w';
+    return base + '-m.webp?v=17 640w, ' + base + '.webp?v=17 720w';
   };
   lugares.forEach(function (b) {
     b.addEventListener('click', function () {
