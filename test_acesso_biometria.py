@@ -230,6 +230,29 @@ class GuardaHTTP(unittest.TestCase):
                 self.assertEqual(registro.mock_calls, [])
                 self.assertEqual(self.a.convites_pendentes(), convites)
 
+    def test_falha_de_sessao_na_conferencia_nao_registra_senha_recusada(self):
+        id_andar = "a1b2c3d4"
+        self.srv.andares = {id_andar: SimpleNamespace(id=id_andar)}
+        geracao = self.a.estado(self.token)["geracao"]
+        self.token = self.a.desbloquear_senha(self.token, geracao, SENHA)
+        casos = (
+            ("/api/conversa/modo", {"senha": SENHA}, "abrir_modo"),
+            (f"/api/membros?andar={id_andar}", {"acao": "convidar", "nome": "Novo", "senha": SENHA}, "conferir"),
+        )
+        for rota, dados, metodo in casos:
+            for excecao, status, erro in (
+                (SessaoTravada, 423, "sessao_travada"), (SessaoAusente, 401, "entre de novo"),
+            ):
+                with self.subTest(rota=rota, excecao=excecao.__name__), \
+                        patch.object(self.a, metodo, side_effect=excecao) as conferir, \
+                        patch.object(self.e.Pagina, "_pode_responder", return_value=True), \
+                        patch.object(self.e, "log") as log:
+                    resposta = self.req(rota, "POST", dados)
+                    conferir.assert_called_once()
+                    self.assertFalse(any(c.kwargs.get("resultado") in ("recusado", "senha_recusada")
+                                         for c in log.call_args_list))
+                    self.assertEqual((resposta[0], json.loads(resposta[1])), (status, {"erro": erro}))
+
     def test_revogacao_oauth_do_andar_revalida_na_thread(self):
         geracao = self.a.estado(self.token)["geracao"]
         self.token = self.a.desbloquear_senha(self.token, geracao, SENHA)

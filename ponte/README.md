@@ -227,13 +227,13 @@ rm ~/tucano-chave.txt
 - **Nível:** a ponte confere duas vezes (o `tools/list` sem `send_message` e `key_level: read` em cada `get_state`). Com outro nível, o setup não grava; se mudar depois, a ponte para de chamar e tira os tucaninhos. Detectar não desfaz a exposição: tire a chave errada no Tucano.
 - **Chamadas:** só `initialize`, `tools/list`, `get_state` (a cada 60 s) e `list_runs` com `limit: 100` (a cada 5 s), cerca de 13 por minuto. Sem redirect, 5 s de prazo, resposta de até 4 MiB. `http` só em `127.0.0.1`, `localhost` ou `::1`; fora do PC, `https`.
 - **O que sai da ponte** (para o navegador e, pelo espelho, para o servidor e quem é do andar): nome e papel de cada agente (até 40), o nome do workspace do Tucano, o setor ("Setor de <chefe>"), o estado e as horas. Instruções, skills, conectores, canais, pessoas, custos e textos de erro não são lidos.
-- **No mapa:** um morador por agente não arquivado (até 24, por nome). O setor sai do organograma, por nome: nome repetido fica sem setor e sem estado. Estados: aprovação pendente, pergunta, trabalhando (os três só se a execução começou há menos de 24 h), erro (até 10 min depois do fim) e livre. Um tucaninho nunca vira pedido de aprovação: aprove no Tucano.
+- **No mapa:** um morador por agente não arquivado (até 24, por nome). O setor sai do organograma, por nome: nome repetido fica sem setor e sem estado. Estados: aprovação pendente, pergunta, trabalhando (os três só se a execução começou há menos de 24 h), erro (até 10 min depois do fim) e livre. A ficha do tucaninho oferece **Aprovar no Tucano** quando o endereço da interface está configurado.
 - **Falhas:** 429 e 503 esperam o `retry-after` (5 s a 5 min); rede e respostas inesperadas recuam de 5 s a 5 min, e depois de 3 min sem resposta boa o Ninho sai do mapa. Com 401, sai na hora e a ponte só volta a chamar quando o `tucano.json` mudar. O motivo vai para o log.
 
 ### Responder pelo Firmópolis (opcional)
 
 1. No Firmópolis, configure o espelho com a origem HTTPS canônica e o andar correto. Defina `ESCRITORIO_TUCANO_OPERADOR` com o login da conta administradora do principal que pertence ao andar do espelho. No proxy HTTPS, configure o endereço exato em `ESCRITORIO_VISITAS_PROXY`. O proxy deve preservar o `Host` original, substituir `X-Forwarded-Proto` por `https` na conexão TLS e manter a porta interna inacessível ao público.
-2. Gere uma credencial exclusiva do relé com `openssl rand -hex 32`, diretamente para um arquivo privado com `umask 077`. Configure o mesmo valor em `ESCRITORIO_TUCANO_RELE_CHAVE` no servidor. No Tucano, entre com a conta remetente do Helbert, crie uma chave exclusiva de nível **Falar** e guarde-a em outro arquivo privado. Os arquivos de entrada devem ter modo `0600`.
+2. Gere uma credencial exclusiva do relé com `openssl rand -hex 32`, diretamente para um arquivo privado com `umask 077`. Configure o mesmo valor em `ESCRITORIO_TUCANO_RELE_CHAVE` no servidor. No Tucano, entre com a conta que enviará as respostas, crie uma chave exclusiva de nível **Falar** e guarde-a em outro arquivo privado. Os arquivos de entrada devem ter modo `0600`.
 3. Rode o setup e remova os arquivos de entrada. A ponte guarda a chave Falar em `tucano.json` e a do relé em `tucano-rele.json`, ambos privados. O plano mostra somente a opção e a origem do Firmópolis.
 
 ```sh
@@ -241,7 +241,7 @@ ponte setup --plano --tucano-responder --tucano-talk-chave-arquivo ~/tucano-fala
 ponte setup --aplicar --tucano-responder --tucano-talk-chave-arquivo ~/tucano-falar.txt --tucano-rele-chave-arquivo ~/tucano-rele.txt
 ```
 
-Configure `ESCRITORIO_TUCANO_WEB_URL` com o endereço HTTPS da interface do Tucano acessível ao operador. Use a origem e o caminho da tela, sem query, fragmento ou credenciais. A aprovação acontece no Tucano. Sessões travadas no Firmópolis precisam ser desbloqueadas antes de responder.
+Configure `ESCRITORIO_TUCANO_WEB_URL` com o endereço HTTPS da interface do Tucano acessível ao operador. Use a origem e o caminho da tela, sem query, fragmento ou credenciais. O botão **Aprovar no Tucano** abre esse endereço. Sessões travadas no Firmópolis precisam ser desbloqueadas antes de responder.
 
 O texto digitado passa pelo Firmópolis em HTTPS e aguarda em RAM por até 45 s. Depois de a ponte retirar o pedido, o servidor guarda somente autor, andar, tucaninho, horários, estado e motivo, por 30 dias em `dados/tucano-respostas.db` (0600). **Enviada ao Tucano** indica que o MCP confirmou o registro da mensagem. O Tucano resolve a pergunta pendente no momento do envio. Se a confirmação se perder, confira a conversa privada antes de escrever novamente. A ponte faz uma única chamada de envio.
 

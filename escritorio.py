@@ -70,7 +70,7 @@ from presenca import Limite as LimitePresenca, Presenca  # noqa: E402
 import ponte_espelho  # noqa: E402
 import tucano_respostas as tucano  # noqa: E402
 
-VERSAO = "2.4.0"
+VERSAO = "2.5.0"
 AGENTES_PADRAO = "https://app.agentes.chat"
 # a nuvem ou a sua instalação self-host (o PUBLIC_URL dela): o main() confere (erro_agentes)
 AGENTES = os.environ.get("AGENTES_URL", "").strip().rstrip("/") or AGENTES_PADRAO
@@ -4265,6 +4265,8 @@ class Pagina(BaseHTTPRequestHandler):
                 return self._json(*erro(400, "pedido", "Pedido inválido."))
             try:
                 cookie = acesso.abrir_modo(token, senha, geracao=self.geracao_acesso)
+            except (SessaoTravada, SessaoAusente):
+                raise
             except PermissionError as x:   # conta no balde do login: 8 erros em 15 min travam também o login
                 log(evento="modo_resposta", resultado="recusado", usuario=usuario)
                 if isinstance(x, TentativasDemais):
@@ -5071,6 +5073,8 @@ class Pagina(BaseHTTPRequestHandler):
         if "senha" in dados:
             try:
                 acesso.conferir(usuario, dados["senha"])
+            except (SessaoTravada, SessaoAusente):
+                raise
             except PermissionError as x:
                 log(evento="membros", resultado="senha_recusada", usuario=usuario, andar=id_andar)
                 if isinstance(x, TentativasDemais):

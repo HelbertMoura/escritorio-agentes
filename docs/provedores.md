@@ -1,6 +1,6 @@
 # Como adicionar um novo provedor de agentes
 
-Um provedor é um programa ou serviço cujos agentes aparecem no mapa pela ponte local, como o Claude Code, o Codex ou o Tucano. O Tucano é o modelo a copiar para um bot que roda fora deste computador e só pode ser lido: cada fonte tem uma pasta própria, fica desligada sem config e não escreve nada no serviço de origem.
+Um provedor é um programa ou serviço cujos agentes aparecem no mapa pela ponte local, como o Claude Code, o Codex ou o Tucano. A integração de leitura do Tucano serve de modelo para bots que rodam fora deste computador. Cada fonte tem uma pasta própria e fica desligada sem configuração. O Tucano tem também um [fluxo opcional de escrita](#escrita-para-tucaninhos), com credencial separada.
 
 ## 1. Na ponte (Go)
 
