@@ -375,7 +375,8 @@ const Ponte = (() => {
   const comSetor = m => (m.provedor === "Tucano" ? { ...m, setor: (ws(m.workspace) && ws(m.workspace).bands.get(m.band)) || "" } : m);
   return { terminais: () => [...st.moradores.values()].map(comSetor), versao: () => st.v, situacao,
     // fonte ativa: a ponte deste computador ligada, ou a de outra máquina pelo espelho; conferida: já houve a 1ª leitura
-    ativa: () => st.situacao === "ligada" || st.servidor, conferida: () => st.conferida, usarToken,
+    // com token, a conferência espera também a 1ª saída do WebSocket local (ligou ou falhou), senão a faixa piscaria
+    ativa: () => st.situacao === "ligada" || st.servidor, conferida: () => st.conferida && st.situacao !== "conectando", usarToken,
     texto: () => (SITUACOES[situacao()] || SITUACOES.desligada)[0],
     // responder pelo escritório: os pedidos ainda no prazo de um terminal, se quem está aqui decide
     podeDecidir: () => st.decide,

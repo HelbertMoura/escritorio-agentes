@@ -10,8 +10,8 @@ const TOKEN = "cd".repeat(32);
 const espera = () => new Promise(r => setImmediate(r));
 
 // ---------- ponte.js: ativa, conferida, usarToken e o evento ponte-situacao ----------
-function criarPonte(respostaSrv) {
-  const abertos = [], eventos = [], guardado = new Map();
+function criarPonte(respostaSrv, tokenSalvo) {
+  const abertos = [], eventos = [], guardado = new Map(tokenSalvo ? [["firmopolis.ponte", tokenSalvo]] : []);
   class FalsoWS { constructor(url, p) { this.url = url; this.p = p; abertos.push(this); } close() {} send() {} }
   const ctx = {
     WebSocket: FalsoWS, JSON, Object, Math, Map, Array, CustomEvent: class { constructor(t) { this.type = t; } },
@@ -54,6 +54,26 @@ function criarPonte(respostaSrv) {
     assert.equal(Ponte.ativa(), true);
     await espera(); await espera();
     assert.equal(Ponte.conferida(), true, "a leitura do servidor terminou também com a ponte local ligada");
+  }
+
+  {   // com token salvo, a 1ª leitura do servidor não basta: a conferência espera o WebSocket local sair do "conectando"
+    const { Ponte, abertos, eventos } = criarPonte({ status: 200, corpo: JSON.stringify({ ativo: false, espelho: "" }) }, TOKEN);
+    assert.equal(abertos.length, 1);
+    assert.equal(Ponte.situacao(), "conectando");
+    await espera(); await espera();
+    assert.equal(Ponte.conferida(), false, "a ponte local ainda não respondeu: nem faixa nem assistente por cima");
+    const antes = eventos.filter(e => e === "ponte-situacao").length;
+    abertos[0].onopen();
+    assert.equal(Ponte.ativa(), true);
+    assert.equal(Ponte.conferida(), true);
+    assert.ok(eventos.filter(e => e === "ponte-situacao").length > antes, "a saída do conectando avisa a faixa e o assistente");
+    const outra = criarPonte({ status: 200, corpo: JSON.stringify({ ativo: false, espelho: "" }) }, TOKEN);
+    await espera(); await espera();
+    assert.equal(outra.Ponte.conferida(), false);
+    outra.abertos[0].onclose();   // a ponte local não está rodando: conferida, sem fonte
+    assert.equal(outra.Ponte.situacao(), "sem-ponte");
+    assert.equal(outra.Ponte.conferida(), true);
+    assert.equal(outra.Ponte.ativa(), false);
   }
 
   // ---------- assistente.js com um DOM falso ----------

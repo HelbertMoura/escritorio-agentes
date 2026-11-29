@@ -14,12 +14,12 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=154">
-  <link rel="stylesheet" href="chat_sala.css?v=154">
-  <link rel="stylesheet" href="reunioes.css?v=154">
-  <link rel="stylesheet" href="linha_tempo.css?v=154">
-  <link rel="stylesheet" href="/acesso.css?v=154">
-  <script src="/acesso.js?v=154"></script>
+  <link rel="stylesheet" href="estilo.css?v=155">
+  <link rel="stylesheet" href="chat_sala.css?v=155">
+  <link rel="stylesheet" href="reunioes.css?v=155">
+  <link rel="stylesheet" href="linha_tempo.css?v=155">
+  <link rel="stylesheet" href="/acesso.css?v=155">
+  <script src="/acesso.js?v=155"></script>
 </head>
 <body>
   <section id="acesso-cobertura" aria-label="Proteção da sessão">
@@ -813,18 +813,20 @@
           <li>Compile a ponte, na pasta <code>ponte/</code> do código-fonte:
             <div class="as-cmd"><code id="as-cmd-build">go build -o ~/.local/bin/ponte ./cmd/ponte</code><button class="botao secundario" type="button" data-copiar="as-cmd-build" aria-label="Copiar o comando de compilar">Copiar</button></div>
             <p class="ajuda">No Windows, compile em <code>%LOCALAPPDATA%\Firmopolis\bin\ponte.exe</code>; o guia da ponte tem o passo a passo.</p></li>
-          <li>Instale os ganchos dos programas e libere este endereço:
-            <div class="as-cmd"><code id="as-cmd-setup">ponte setup --aplicar --origem</code><button class="botao secundario" type="button" data-copiar="as-cmd-setup" aria-label="Copiar o comando de instalar">Copiar</button></div></li>
+          <li>Instale os ganchos dos programas deste computador:
+            <div class="as-cmd"><code id="as-cmd-ganchos">ponte setup --aplicar</code><button class="botao secundario" type="button" data-copiar="as-cmd-ganchos" aria-label="Copiar o comando de instalar os ganchos">Copiar</button></div></li>
+          <li>Libere este endereço; o comando mostra o token:
+            <div class="as-cmd"><code id="as-cmd-setup">ponte setup --aplicar --origem</code><button class="botao secundario" type="button" data-copiar="as-cmd-setup" aria-label="Copiar o comando de liberar este endereço">Copiar</button></div></li>
           <li>Deixe a ponte rodando:
             <div class="as-cmd"><code id="as-cmd-rodar">ponte</code><button class="botao secundario" type="button" data-copiar="as-cmd-rodar" aria-label="Copiar o comando de rodar">Copiar</button></div></li>
-          <li><form id="as-form-ponte" novalidate><label for="as-pt-token">Cole o token que o passo 2 mostrou</label>
+          <li><form id="as-form-ponte" novalidate><label for="as-pt-token">Cole o token que o passo 3 mostrou</label>
             <div class="st-linha"><input id="as-pt-token" class="as-campo" type="password" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="as-pt-estado"><button id="as-pt-ligar" class="botao" type="submit">Ligar</button></div></form></li>
         </ol>
         <p id="as-pt-estado" class="as-status" role="status"></p>
         <details class="as-programas"><summary>O que cada programa pede</summary>
           <ul class="ajuda">
             <li><strong>Maestri:</strong> nada a mais. Cada terminal ganha o próprio nome e a sala do workspace.</li>
-            <li><strong>Claude Code, agy, OpenCode e MiniMax:</strong> o passo 2 instala tudo. Sessões já abertas entram depois de reiniciar.</li>
+            <li><strong>Claude Code, agy, OpenCode e MiniMax:</strong> o comando do passo 2 instala os ganchos. Sessões já abertas entram depois de reiniciar.</li>
             <li><strong>Codex:</strong> depois do passo 2, abra o <code>codex</code>, rode <code>/hooks</code> e aprove.</li>
           </ul>
         </details>
@@ -977,38 +979,38 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=154"></script>
-  <script src="avatar.js?v=154"></script>
-  <script src="regiao.js?v=154"></script>
-  <script src="mapa.js?v=154"></script>
-  <script src="expediente.js?v=154"></script>
-  <script src="vida.js?v=154"></script>
-  <script src="apresentacao.js?v=154"></script>
-  <script src="sprites.js?v=154"></script>
-  <script src="ponte.js?v=154"></script>
-  <script src="zeladoria.js?v=154"></script>
-  <script src="som.js?v=154"></script>
-  <script src="radio.js?v=154"></script>
-  <script src="ceu.js?v=154"></script>
-  <script src="clima.js?v=154"></script>
-  <script src="festas.js?v=154"></script>
-  <script src="simular.js?v=154"></script>
-  <script src="efeitos.js?v=154"></script>
-  <script src="brincar.js?v=154"></script>
-  <script src="tv.js?v=154"></script>
-  <script src="jornal.js?v=154"></script>
-  <script src="novidades.js?v=154"></script>
-  <script src="timelapse.js?v=154"></script>
-  <script src="avisar.js?v=154"></script>
-  <script src="resposta_rapida.js?v=154"></script>
-  <script src="linha_tempo.js?v=154"></script>
-  <script src="reunioes.js?v=154"></script>
-  <script src="times_auto.js?v=154"></script>
-  <script src="recepcao.js?v=154"></script>
-  <script src="app.js?v=154"></script>
-  <script src="personalizar.js?v=154"></script>
-  <script src="ajustes.js?v=154"></script>
-  <script src="assistente.js?v=154"></script>
-  <script src="chat_sala.js?v=154"></script>
+  <script src="abertura.js?v=155"></script>
+  <script src="avatar.js?v=155"></script>
+  <script src="regiao.js?v=155"></script>
+  <script src="mapa.js?v=155"></script>
+  <script src="expediente.js?v=155"></script>
+  <script src="vida.js?v=155"></script>
+  <script src="apresentacao.js?v=155"></script>
+  <script src="sprites.js?v=155"></script>
+  <script src="ponte.js?v=155"></script>
+  <script src="zeladoria.js?v=155"></script>
+  <script src="som.js?v=155"></script>
+  <script src="radio.js?v=155"></script>
+  <script src="ceu.js?v=155"></script>
+  <script src="clima.js?v=155"></script>
+  <script src="festas.js?v=155"></script>
+  <script src="simular.js?v=155"></script>
+  <script src="efeitos.js?v=155"></script>
+  <script src="brincar.js?v=155"></script>
+  <script src="tv.js?v=155"></script>
+  <script src="jornal.js?v=155"></script>
+  <script src="novidades.js?v=155"></script>
+  <script src="timelapse.js?v=155"></script>
+  <script src="avisar.js?v=155"></script>
+  <script src="resposta_rapida.js?v=155"></script>
+  <script src="linha_tempo.js?v=155"></script>
+  <script src="reunioes.js?v=155"></script>
+  <script src="times_auto.js?v=155"></script>
+  <script src="recepcao.js?v=155"></script>
+  <script src="app.js?v=155"></script>
+  <script src="personalizar.js?v=155"></script>
+  <script src="ajustes.js?v=155"></script>
+  <script src="assistente.js?v=155"></script>
+  <script src="chat_sala.js?v=155"></script>
 </body>
 </html>
