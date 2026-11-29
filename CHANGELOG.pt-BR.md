@@ -6,6 +6,9 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+### Mudado
+- **Site:** o andar do Mundo mostra as 90 cidades em cena única de pixel art (27 capitais e Mateus Leme, 50 médias e 12 de fora), com novas gravações do globo, do Brasil e de nove cidades, entre elas Recife, Tóquio e Caruaru no São João, e texto alternativo descritivo em cada troca. Os retratos do escritório, de quem espera você e da sala Ninho saem da prévia atual, com bichinhos, terminalzinhos, tucaninhos e humaninhos fictícios, e as festas do Recife e de Foz do Iguaçu usam as cenas novas. O quadro ganhou o bloqueio da sessão, e a seção **Baixe o app** ganhou botões em pixel: **Google Play · aguardando revisão** (vira **Baixar no Google Play** quando o app sair) e **App Store · em breve**.
+
 ## 2.5.0 · 2026-11-29 · Conversas com tucaninhos e bloqueio da sessão
 
 Release [`v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v2.5.0). Commits: [`v2.4.0...v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/compare/v2.4.0...v2.5.0).

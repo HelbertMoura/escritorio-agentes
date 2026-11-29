@@ -6,6 +6,9 @@ All notable changes to this project are listed here, newest first. The format fo
 
 ## Unreleased
 
+### Changed
+- **Site:** the World floor shows all 90 cities as single pixel art scenes (27 state capitals plus Mateus Leme, 50 mid-sized cities and 12 abroad), with new recordings of the globe, Brazil and nine cities, including Recife, Tokyo and Caruaru at São João, plus descriptive alt text on every switch. The office, waiting-for-you and Ninho shots come from the current preview, with fictional felt critters, little terminals, little toucans and little humans, and the Recife and Foz do Iguaçu festivals use the new scenes. The board lists the session lock, and **Get the app** has pixel buttons: **Google Play · awaiting review** (it becomes **Get it on Google Play** once the app is out) and **App Store · coming soon**.
+
 ## 2.5.0 · 2026-11-29 · Little toucan replies and session lock
 
 Release [`v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v2.5.0). Commits: [`v2.4.0...v2.5.0`](https://github.com/HelbertMoura/escritorio-agentes/compare/v2.4.0...v2.5.0).
