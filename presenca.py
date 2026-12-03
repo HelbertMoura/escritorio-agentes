@@ -37,6 +37,10 @@ class Limite(Exception):
     """Pedidos demais (o balde da pessoa esvaziou) ou o andar está cheio."""
 
 
+class VozEmUso(Exception):
+    """Outra aba ou aparelho da mesma conta já está com a voz ligada."""
+
+
 def _coord(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= COORD_MAX:
         raise ValueError("posição fora do mapa")
@@ -87,8 +91,9 @@ class Presenca:
             self.baldes = {k: v for k, v in self.baldes.items() if agora - v[1] < 60}
         return a
 
-    def marcar(self, andar, usuario, nome, aparencia, x, y, destino, sala, olha):
-        """A posição de quem pediu (o destino é o do clique: os outros animam o caminho). A sala já vem conferida."""
+    def marcar(self, andar, usuario, nome, aparencia, x, y, destino, sala, olha, voz=False, aba=None):
+        """A posição de quem pediu (o destino é o do clique: os outros animam o caminho). A sala já vem conferida.
+        voz e aba: a voz por proximidade; só a aba que ligou a voz pode desligar."""
         x, y = _coord(x), _coord(y)
         if destino is not None:
             if not isinstance(destino, list) or len(destino) != 2:
@@ -96,6 +101,10 @@ class Presenca:
             destino = [_coord(destino[0]), _coord(destino[1])]
         if olha not in DIRECOES:
             raise ValueError("direção inválida")
+        if not isinstance(voz, bool):
+            raise ValueError("voz inválida")
+        if voz and (not isinstance(aba, str) or not 8 <= len(aba) <= 32 or any(c not in "0123456789abcdef" for c in aba)):
+            raise ValueError("aba inválida")
         agora = self.relogio()
         with self.trava:
             self._gastar(usuario, "presenca", agora)
@@ -103,10 +112,18 @@ class Presenca:
             p = a["pessoas"].get(usuario)
             if p is None and len(a["pessoas"]) >= PESSOAS_MAX:
                 raise Limite("O andar está cheio agora.")
+            if voz:
+                if p is not None and p["voz"] and p["aba"] != aba:
+                    raise VozEmUso("A voz está ligada em outra aba ou aparelho.")
+                nova_voz, nova_aba = True, aba
+            elif p is not None and p["voz"] and p["aba"] == aba:
+                nova_voz, nova_aba = False, None   # a dona desligou
+            else:
+                nova_voz, nova_aba = (p["voz"], p["aba"]) if p is not None else (False, None)   # outra aba: não mexe
             a["seq"] += 1
             entrou = a["seq"] if p is None or p["sala"] != sala else p["entrou_seq"]
             a["pessoas"][usuario] = {"nome": nome, "aparencia": aparencia, "x": x, "y": y, "destino": destino, "sala": sala,
-                                     "olha": olha, "visto": agora, "entrou_seq": entrou}
+                                     "olha": olha, "visto": agora, "entrou_seq": entrou, "voz": nova_voz, "aba": nova_aba}
             return a["seq"]
 
     def ao_vivo(self, andar, usuario, desde, renovar=True, mascara=None):
@@ -123,7 +140,7 @@ class Presenca:
             if eu is not None and renovar:
                 eu["visto"] = agora
             pessoas = sorted(({"usuario": mostra(u), "nome": p["nome"], "aparencia": p["aparencia"], "x": p["x"],
-                               "y": p["y"], "destino": p["destino"], "sala": p["sala"], "olha": p["olha"]}
+                               "y": p["y"], "destino": p["destino"], "sala": p["sala"], "olha": p["olha"], "voz": p["voz"]}
                               for u, p in a["pessoas"].items() if u != usuario),
                              key=lambda p: p["usuario"])   # na ordem do "usuario" que sai, não do login
             mensagens = []

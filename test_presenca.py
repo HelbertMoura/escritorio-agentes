@@ -33,7 +33,7 @@ class Unidade(unittest.TestCase):
         self.entra("bia", x=50, y=60)
         vivo = self.p.ao_vivo("principal", "ana", 0)
         self.assertEqual([(q["usuario"], q["x"], q["y"]) for q in vivo["pessoas"]], [("bia", 50, 60)])   # sem a própria
-        self.assertEqual(set(vivo["pessoas"][0]), {"usuario", "nome", "aparencia", "x", "y", "destino", "sala", "olha"})
+        self.assertEqual(set(vivo["pessoas"][0]), {"usuario", "nome", "aparencia", "x", "y", "destino", "sala", "olha", "voz"})
         self.r.t += presenca.PRESENCA_TTL - 1
         self.p.ao_vivo("principal", "ana", 0)   # a ana renova lendo; a bia não pede nada
         self.r.t += 2
@@ -150,6 +150,32 @@ class Unidade(unittest.TestCase):
         self.entra("bia")
         self.p.sair("ana")
         self.assertEqual(self.p.ao_vivo("principal", "bia", 0)["pessoas"], [])
+
+    def test_voz_e_aba(self):
+        self.entra("ana")
+        self.entra("bia")
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="a1b2c3d4")
+        self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"])
+        self.assertFalse(self.p.ao_vivo("principal", "ana", 0)["pessoas"][0]["voz"])   # a bia não ligou
+
+    def test_outra_aba_nao_toma_nem_apaga_a_voz(self):
+        self.entra("ana")
+        self.entra("bia")
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="a1b2c3d4")
+        with self.assertRaises(presenca.VozEmUso):
+            self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="ffffffff")
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="ffffffff")
+        self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"], "a perdedora não apaga a voz da dona")
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="a1b2c3d4")
+        self.assertFalse(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"], "a dona desliga")
+
+    def test_voz_exige_aba_valida(self):
+        self.entra("ana")
+        for aba in (None, "", "xyz", "a" * 33, 7):
+            with self.assertRaises(ValueError):
+                self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba=aba)
+        with self.assertRaises(ValueError):
+            self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz="sim", aba="a1b2c3d4")
 
     def test_so_memoria(self):
         """Nada de disco, rede, log ou print no módulo: o texto do chat e a posição nunca saem da memória."""

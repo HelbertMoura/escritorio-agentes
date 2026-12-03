@@ -68,7 +68,7 @@ from novidades import Novidades  # noqa: E402
 from planta import PLANTA_BYTES, Planta, validar_planta  # noqa: E402
 from social import PLACAR_BYTES, PLACAR_MAX, PLACAR_TETO, Social  # noqa: E402
 from visitas_sala import Salas, LimiteRequisicoes  # noqa: E402
-from presenca import Limite as LimitePresenca, Presenca  # noqa: E402
+from presenca import Limite as LimitePresenca, Presenca, VozEmUso  # noqa: E402
 import ponte_espelho  # noqa: E402
 import tucano_respostas as tucano  # noqa: E402
 
@@ -5130,17 +5130,20 @@ class Pagina(BaseHTTPRequestHandler):
                     self._depois_de_enviar(andar, eq, usuario, nome, msg, mencoes)
                     resposta["id"] = msg["id"]
                 return self._json(200, resposta)
-            if dados is None or set(dados) != {"x", "y", "destino", "sala", "olha"} or dados["sala"] not in salas_do_andar(andar):
+            campos = {"x", "y", "destino", "sala", "olha"}
+            if dados is None or not campos <= set(dados) or set(dados) - campos - {"voz", "aba"} or dados["sala"] not in salas_do_andar(andar):
                 return self._json(*erro(400, "pedido", "Pedido inválido."))
             perfil = self.server.acesso.perfil(usuario)
             nome = perfil["nome"]
             if andar.saguao and nome.strip().lower() == perfil["usuario"]:   # no saguão, nem o login vira nome (M2)
                 nome = NOME_PESSOA_SAGUAO
             seq = presenca.marcar(andar.id, usuario, nome, aparencia_da_conta(usuario, perfil), dados["x"], dados["y"],
-                                  dados["destino"], dados["sala"], dados["olha"])
+                                  dados["destino"], dados["sala"], dados["olha"], dados.get("voz", False), dados.get("aba"))
             return self._json(200, {"seq": seq})
         except LimitePresenca as x:
             return self._json(*erro(429, "limite", str(x)))
+        except VozEmUso as x:
+            return self._json(*erro(409, "voz", str(x)))
         except (ValueError, TypeError) as x:
             return self._json(*erro(400, "pedido", str(x)[:120]))
 
