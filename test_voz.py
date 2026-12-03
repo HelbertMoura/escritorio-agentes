@@ -74,7 +74,8 @@ class Unidade(unittest.TestCase):
 
     def test_so_memoria(self):
         """Nada de disco, rede, log ou print no módulo: a sinalização nunca sai da memória."""
-        arvore = ast.parse(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "voz.py"), encoding="utf-8").read())
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "voz.py"), encoding="utf-8") as f:
+            arvore = ast.parse(f.read())
         nomes = {n.id for n in ast.walk(arvore) if isinstance(n, ast.Name)} | \
                 {n.attr for n in ast.walk(arvore) if isinstance(n, ast.Attribute)}
         importados = {a.name for n in ast.walk(arvore) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
