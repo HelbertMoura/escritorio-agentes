@@ -28,6 +28,10 @@ class Unidade(unittest.TestCase):
         self.r.t += 1   # longe dos baldes: cada teste mede o seu limite de propósito
         return self.p.marcar(andar, usuario, usuario.title(), AP, x, y, None, sala, "baixo")
 
+    def marcar(self, usuario, voz=False, aba=None):
+        self.r.t += 1   # cada pedido gasta uma ficha do balde de presença: longe dos limites
+        return self.p.marcar("principal", usuario, usuario.title(), AP, 10, 20, None, "lounge", "baixo", voz=voz, aba=aba)
+
     def test_quem_esta_e_quem_saiu_pelo_ttl(self):
         self.entra("ana")
         self.entra("bia", x=50, y=60)
@@ -154,28 +158,77 @@ class Unidade(unittest.TestCase):
     def test_voz_e_aba(self):
         self.entra("ana")
         self.entra("bia")
-        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="a1b2c3d4")
+        self.marcar("ana", voz=True, aba="a1b2c3d4")
         self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"])
         self.assertFalse(self.p.ao_vivo("principal", "ana", 0)["pessoas"][0]["voz"])   # a bia não ligou
 
     def test_outra_aba_nao_toma_nem_apaga_a_voz(self):
         self.entra("ana")
         self.entra("bia")
-        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="a1b2c3d4")
+        self.marcar("ana", voz=True, aba="a1b2c3d4")
         with self.assertRaises(presenca.VozEmUso):
-            self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="ffffffff")
-        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="ffffffff")
+            self.marcar("ana", voz=True, aba="ffffffff")
+        self.marcar("ana", voz=False, aba="ffffffff")
         self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"], "a perdedora não apaga a voz da dona")
-        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="a1b2c3d4")
+        self.marcar("ana", voz=False, aba="a1b2c3d4")
         self.assertFalse(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"], "a dona desliga")
 
     def test_voz_exige_aba_valida(self):
         self.entra("ana")
         for aba in (None, "", "xyz", "a" * 33, 7):
             with self.assertRaises(ValueError):
-                self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba=aba)
+                self.marcar("ana", voz=True, aba=aba)
         with self.assertRaises(ValueError):
-            self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz="sim", aba="a1b2c3d4")
+            self.marcar("ana", voz="sim", aba="a1b2c3d4")
+
+    def test_voz_false_devolve_o_direito_a_qualquer_aba(self):
+        self.entra("ana")
+        self.entra("bia")
+        self.marcar("ana", voz=True, aba="a1b2c3d4")
+        self.marcar("ana", voz=False, aba="a1b2c3d4")   # a dona desligou
+        self.marcar("ana", voz=True, aba="ffffffff")    # outra aba ou aparelho assume
+        self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"])
+
+    def test_corpo_sem_voz_nao_apaga_a_dona(self):
+        self.entra("ana")
+        self.entra("bia")
+        self.marcar("ana", voz=True, aba="a1b2c3d4")
+        self.marcar("ana")   # o cliente antigo: sem voz e sem aba
+        self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"], "a dona segue com a voz")
+
+    def test_quem_ainda_nao_esta_no_andar_pode_ligar(self):
+        self.entra("bia")
+        self.marcar("ana", voz=True, aba="a1b2c3d4")
+        self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"])
+
+    def test_posse_vence_quando_a_dona_nao_confirma(self):
+        self.entra("ana")
+        self.entra("bia")
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="a1b2c3d4")   # a dona ligou
+        for _ in range(2):   # outra aba da mesma conta segue postando presença a cada 20 s, sem voz (a ana não sai do andar)
+            self.r.t += 20
+            self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="ffffffff")
+        self.r.t += 19   # 59 s depois: a posse ainda é da dona
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="ffffffff")
+        self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"], "a outra aba não apaga a voz da dona")
+        self.r.t += 2   # 61 s depois: a aba dona morreu sem avisar
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="ffffffff")
+        self.assertFalse(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"], "a voz que ficou para trás some do andar")
+
+    def test_outra_aba_assume_depois_da_posse_vencer(self):
+        self.entra("ana")
+        self.entra("bia")
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="a1b2c3d4")   # a dona ligou
+        for _ in range(2):   # outra aba da mesma conta segue postando presença a cada 20 s, sem voz
+            self.r.t += 20
+            self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="ffffffff")
+        self.r.t += 19   # 59 s depois: ainda é da dona
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=False, aba="ffffffff")
+        with self.assertRaises(presenca.VozEmUso):
+            self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="ffffffff")
+        self.r.t += 2   # 61 s depois: a posse venceu
+        self.p.marcar("principal", "ana", "Ana", AP, 10, 20, None, "lounge", "baixo", voz=True, aba="ffffffff")
+        self.assertTrue(self.p.ao_vivo("principal", "bia", 0)["pessoas"][0]["voz"], "a outra aba assumiu a voz")
 
     def test_so_memoria(self):
         """Nada de disco, rede, log ou print no módulo: o texto do chat e a posição nunca saem da memória."""

@@ -5,9 +5,10 @@
 O escritorio.py confere sessão, papel e andar antes e passa os dados de quem pediu (nome e boneco saem da conta, nunca
 do cliente); aqui ficam os limites, o tempo de vida e as fronteiras de sala e de andar.
 
-- Por andar, quem está com o escritório aberto: nome, boneco, posição, destino do último clique, sala e para onde olha.
-  Some PRESENCA_TTL segundos depois do último pedido. No máximo PESSOAS_MAX por andar. Uma conta é um boneco só: as abas
-  e os aparelhos da mesma pessoa dividem a posição (vale o último pedido).
+- Por andar, quem está com o escritório aberto: nome, boneco, posição, destino do último clique, sala, para onde olha
+  e se a voz por proximidade está ligada (com a aba que a ligou). Some PRESENCA_TTL segundos depois do último pedido.
+  No máximo PESSOAS_MAX por andar. Uma conta é um boneco só: as abas e os aparelhos da mesma pessoa dividem a posição
+  (vale o último pedido).
 - Chat da sala: a mensagem vai para a sala em que o autor está aqui no servidor (o cliente não escolhe a sala), com até
   TEXTO_MAX caracteres, 1 por segundo com rajada de 5. Anel de ANEL mensagens por sala, cada uma vive MENSAGEM_VIDA
   segundos. Ninguém recebe o que foi dito antes de entrar na sala. Reiniciar o serviço apaga tudo.
@@ -31,6 +32,7 @@ COORD_MAX = 8192   # px do mundo; o prédio cabe com folga
 DIRECOES = ("baixo", "cima", "esq", "dir")
 # (por segundo, rajada) de cada tipo de pedido, por pessoa
 LIMITES = {"presenca": (2, 4), "ao_vivo": (4, 8), "chat": (1, 5)}
+VOZ_VIDA = 60   # s: a posse da voz (a aba que a ligou) vence se ela ficar esse tempo sem confirmar com voz: true
 
 
 class Limite(Exception):
@@ -93,7 +95,8 @@ class Presenca:
 
     def marcar(self, andar, usuario, nome, aparencia, x, y, destino, sala, olha, voz=False, aba=None):
         """A posição de quem pediu (o destino é o do clique: os outros animam o caminho). A sala já vem conferida.
-        voz e aba: a voz por proximidade; só a aba que ligou a voz pode desligar."""
+        voz e aba: a voz por proximidade; só a aba que ligou a voz pode desligar, e a posse vence se a dona ficar
+        VOZ_VIDA segundos sem confirmar (a aba que morreu sem avisar não trava a conta para sempre)."""
         x, y = _coord(x), _coord(y)
         if destino is not None:
             if not isinstance(destino, list) or len(destino) != 2:
@@ -112,18 +115,22 @@ class Presenca:
             p = a["pessoas"].get(usuario)
             if p is None and len(a["pessoas"]) >= PESSOAS_MAX:
                 raise Limite("O andar está cheio agora.")
+            dona = p is not None and p["voz"] and agora - p["voz_visto"] < VOZ_VIDA   # a posse da aba que ligou ainda vale?
             if voz:
-                if p is not None and p["voz"] and p["aba"] != aba:
+                if dona and p["aba"] != aba:
                     raise VozEmUso("A voz está ligada em outra aba ou aparelho.")
-                nova_voz, nova_aba = True, aba
-            elif p is not None and p["voz"] and p["aba"] == aba:
-                nova_voz, nova_aba = False, None   # a dona desligou
+                nova_voz, nova_aba, novo_visto = True, aba, agora
+            elif dona and p["aba"] == aba:
+                nova_voz, nova_aba, novo_visto = False, None, 0   # a dona desligou
+            elif dona:
+                nova_voz, nova_aba, novo_visto = True, p["aba"], p["voz_visto"]   # outra aba: não mexe
             else:
-                nova_voz, nova_aba = (p["voz"], p["aba"]) if p is not None else (False, None)   # outra aba: não mexe
+                nova_voz, nova_aba, novo_visto = False, None, 0   # sem voz, ou a posse venceu
             a["seq"] += 1
             entrou = a["seq"] if p is None or p["sala"] != sala else p["entrou_seq"]
             a["pessoas"][usuario] = {"nome": nome, "aparencia": aparencia, "x": x, "y": y, "destino": destino, "sala": sala,
-                                     "olha": olha, "visto": agora, "entrou_seq": entrou, "voz": nova_voz, "aba": nova_aba}
+                                     "olha": olha, "visto": agora, "entrou_seq": entrou, "voz": nova_voz, "aba": nova_aba,
+                                     "voz_visto": novo_visto}
             return a["seq"]
 
     def ao_vivo(self, andar, usuario, desde, renovar=True, mascara=None):

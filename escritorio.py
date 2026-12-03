@@ -5099,9 +5099,10 @@ class Pagina(BaseHTTPRequestHandler):
         return self._json(200, {"ok": True}, {"Set-Cookie": self._cookie(token, 30 * 86400)})
 
     def _post_presenca(self, rota):
-        """A posição de quem pediu e o chat da sala, por andar (?andar=). Origin igual à BASE, sessão e JSON exato de até
-        1 KB (posição) ou 2 KB (mensagem). Nome e boneco saem da conta, nunca do pedido; a sala é conferida contra as
-        do andar. Nada daqui vai ao log: nem posição, nem texto."""
+        """A posição de quem pediu e o chat da sala, por andar (?andar=). Origin igual à BASE, sessão e JSON de até
+        1 KB (posição, com voz e aba opcionais) ou 2 KB (mensagem). Nome e boneco saem da conta, nunca do pedido; a sala é
+        conferida contra as do andar. 409: outra aba ou aparelho da mesma conta já está com a voz ligada. Nada daqui vai
+        ao log: nem posição, nem texto."""
         if self.headers.get("Origin") != BASE:
             log(evento="http", rota=rota[:40], resultado="origem_recusada")
             return self._json(*erro(403, "origem", "Origem não permitida."))
