@@ -144,7 +144,7 @@ const ANA = { usuario: "ana", nome: "Ana", aparencia: { color: "#e11d48", eyes: 
     assert.equal(posts()[0].opcoes.method, "POST");
     assert.equal(posts()[0].opcoes.headers["Content-Type"], "application/json");
     const corpo0 = JSON.parse(posts()[0].opcoes.body);
-    assert.deepEqual(Object.keys(corpo0).sort(), ["destino", "olha", "sala", "x", "y"]);
+    assert.deepEqual(Object.keys(corpo0).sort(), ["aba", "destino", "olha", "sala", "voz", "x", "y"]);
     assert.ok(corpo0.destino[1] < 140 && corpo0.destino[1] > 60, "o destino é dentro da recepção");
     await t.responder("api/presenca", 200, { seq: 1 });
     assert.deepEqual(salas(), [{ sala: "", nome: "Corredor", andar: ID, seq: 1 }], "o seq do POST que mudou a sala vai junto");

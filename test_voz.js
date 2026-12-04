@@ -1,0 +1,401 @@
+"use strict";
+// Voz por proximidade (static/voz.js): quem entra na malha, a histerese, o ganho por distância, quem abre a oferta, a
+// tradução de estado, o 409 da outra aba e o espaçamento no 429 — com um RTCPeerConnection falso.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+// um navegador falso: relógio, timers, fetch, microfone e WebRTC sob controle do teste
+function ambiente(opcoes = {}) {
+  const ouvintes = {}, timers = [], intervalos = [], pedidos = [], pcs = [], audios = [], trilhas = [], presenca = [];
+  let relogio = 1000, idTimer = 0, resposta = { status: 200, json: { seq: 0, sinais: [] } }, pessoas = [], nivel = 0;
+  class PC {
+    constructor(cfg) { this.cfg = cfg; this.trilhas = []; this.candidatos = []; this.localDescription = null; this.remoteDescription = null;
+      this.signalingState = "stable"; this.connectionState = "new"; this.fechada = false; pcs.push(this); }
+    addTrack(t) { this.trilhas.push(t); }
+    createOffer() { return Promise.resolve({ type: "offer", sdp: "oferta" }); }
+    createAnswer() { return Promise.resolve({ type: "answer", sdp: "resposta" }); }
+    setLocalDescription(d) { this.localDescription = d; this.signalingState = d.type === "offer" ? "have-local-offer" : "stable"; return Promise.resolve(); }
+    setRemoteDescription(d) { this.remoteDescription = d; this.signalingState = "stable"; return Promise.resolve(); }
+    addIceCandidate(c) { this.candidatos.push(c); return Promise.resolve(); }
+    close() { this.fechada = true; this.connectionState = "closed"; }
+    conectar() { this.connectionState = "connected"; if (this.onconnectionstatechange) this.onconnectionstatechange(); }
+    receber() { if (this.ontrack) this.ontrack({ track: { id: "remoto" }, streams: [] }); }
+  }
+  const window = {
+    RTCPeerConnection: PC,
+    RTCIceCandidate: class { constructor(c) { Object.assign(this, c); } },
+    MediaStream: class { constructor(t) { this.trilhas = t; } },
+    Audio: class { constructor() { this.volume = 1; this.paused = true; audios.push(this); } play() { this.paused = false; return Promise.resolve(); } pause() { this.paused = true; } },
+    AudioContext: class {
+      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+      createAnalyser() { return { fftSize: 512, connect() {}, getByteTimeDomainData: d => d.fill(nivel > 0 ? Math.round(128 + nivel * 127) : 128) }; }
+    },
+    isSecureContext: opcoes.seguro !== false,
+    crypto: { getRandomValues: b => { for (let i = 0; i < b.length; i++) b[i] = (i * 37 + 11) % 256; return b; } },
+    performance: { now: () => relogio },
+    setTimeout: (fn, ms) => { const t = { fn, ms, id: ++idTimer }; timers.push(t); return t.id; },
+    clearTimeout: id => { const i = timers.findIndex(t => t.id === id); if (i >= 0) timers.splice(i, 1); },
+    setInterval: (fn, ms) => { const t = { fn, ms, id: ++idTimer }; intervalos.push(t); return t.id; },
+    clearInterval: id => { const i = intervalos.findIndex(t => t.id === id); if (i >= 0) intervalos.splice(i, 1); },
+    addEventListener: (ev, fn) => { (ouvintes[ev] ||= []).push(fn); },
+    dispatchEvent: ev => { for (const fn of ouvintes[ev.type] || []) fn(ev); },
+    CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
+    navigator: { mediaDevices: { getUserMedia: () => {
+      if (opcoes.negaMicrofone) return Promise.reject(new Error("NotAllowedError"));
+      const t = { enabled: true, stopped: false, stop() { this.stopped = true; } };
+      trilhas.push(t);
+      return Promise.resolve({ getTracks: () => [t], getAudioTracks: () => [t] });
+    } } },
+    fetch: (u, op) => {
+      pedidos.push({ url: u, metodo: (op && op.method) || "GET", corpo: op && op.body ? JSON.parse(op.body) : null });
+      const r = resposta;
+      return Promise.resolve({ ok: r.status >= 200 && r.status < 300, status: r.status, json: () => Promise.resolve(r.json) });
+    },
+    Vida: { pessoas: () => pessoas, voz: (ligada, aba) => presenca.push({ ligada, aba }) },
+    Som: { config: { voz: true, vozVolume: 0.8 } },
+    Andar: { com: u => u },
+  };
+  vm.runInNewContext(fs.readFileSync("static/voz.js", "utf8"), { window });
+  return {
+    Voz: window.Voz, window, pcs, audios, trilhas, pedidos, presenca, timers, intervalos,
+    get relogio() { return relogio; }, set relogio(v) { relogio = v; },
+    get resposta() { return resposta; }, set resposta(v) { resposta = v; },
+    get pessoas() { return pessoas; }, set pessoas(v) { pessoas = v; },
+    get nivel() { return nivel; }, set nivel(v) { nivel = v; },
+    evento: (type, detail) => window.dispatchEvent(new window.CustomEvent(type, { detail })),
+    avancar: () => { const t = timers.shift(); if (t) t.fn(); },   // roda o próximo timer; o relógio avança por fora
+    assentar: () => new Promise(r => setImmediate(r)),              // deixa as promessas já resolvidas assentarem
+  };
+}
+const eu = (x, y) => ({ eu: true, x, y });
+const em = (x, y, usuario = "bia", voz = true, nome = "Bia") => ({ usuario, nome, x, y, voz });
+const LIGADA = { disponivel: true, stun: "stun:stun.l.google.com:19302", turn: null };
+const nomes = a => JSON.parse(JSON.stringify(a.Voz.pares().map(p => p.usuario)));   // vem de outro realm (vm)
+const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.tipo === tipo);
+
+(async () => {
+  // ---- ganho por distância: 1 até 96 px, 0 a partir de 320 px
+  {
+    const a = ambiente();
+    assert.equal(a.Voz.ganho(0), 1);
+    assert.equal(a.Voz.ganho(96), 1);
+    assert.equal(a.Voz.ganho(208), 0.5);
+    assert.equal(a.Voz.ganho(320), 0);
+    assert.equal(a.Voz.ganho(900), 0);
+  }
+
+  // ---- quando não há voz: sem config (servidor antigo, demonstração, prévia), sem HTTPS, sem navegador com WebRTC
+  {
+    const a = ambiente();
+    assert.equal(a.Voz.estado(), "desligado");
+    assert.equal(a.Voz.disponivel(), false);
+    assert.match(a.Voz.motivo(), /não está disponível/);
+    assert.equal(await a.Voz.ligar(), false, "sem config, ligar não faz nada");
+    const b = ambiente({ seguro: false });
+    b.Voz.configurar(LIGADA);
+    assert.equal(b.Voz.disponivel(), false);
+    assert.match(b.Voz.motivo(), /HTTPS/);
+    const c = ambiente();
+    c.Voz.configurar(LIGADA);
+    delete c.window.RTCPeerConnection;
+    assert.match(c.Voz.motivo(), /ponto a ponto/);
+  }
+
+  // ---- ligar, mudo e desligar: os quatro estados; a presença leva voz e aba; o microfone é solto
+  {
+    const a = ambiente();
+    a.Voz.configurar({ ...LIGADA, turn: { urls: ["turn:turn.exemplo.com:3478"], usuario: "u", senha: "s" } });
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100)];
+    const p = a.Voz.ligar();
+    assert.equal(a.Voz.estado(), "conectando");
+    assert.equal(await p, true);
+    assert.equal(a.Voz.estado(), "falando");
+    assert.match(a.presenca[0].aba, /^[0-9a-f]{16}$/);
+    assert.deepEqual(a.presenca[0], { ligada: true, aba: a.presenca[0].aba });
+    a.Voz.mudo(true);
+    assert.equal(a.Voz.estado(), "mudo");
+    assert.equal(a.trilhas[0].enabled, false);
+    a.Voz.mudo(false);
+    assert.equal(a.Voz.estado(), "falando");
+    assert.equal(a.trilhas[0].enabled, true);
+    a.Voz.desligar();
+    assert.equal(a.Voz.estado(), "desligado");
+    assert.equal(a.trilhas[0].stopped, true, "o microfone é solto");
+    assert.deepEqual(a.presenca[1], { ligada: false, aba: a.presenca[0].aba }, "a dona desliga com a mesma aba");
+  }
+
+  // ---- microfone negado: volta a desligado com um aviso curto
+  {
+    const a = ambiente({ negaMicrofone: true });
+    a.Voz.configurar(LIGADA);
+    assert.equal(await a.Voz.ligar(), false);
+    assert.equal(a.Voz.estado(), "desligado");
+    assert.match(a.Voz.aviso(), /microfone/);
+  }
+
+  // ---- só quem tem a voz ligada entra na malha; quem tem o id menor abre a oferta; o maior espera a oferta
+  {
+    const a = ambiente();
+    a.Voz.configurar({ ...LIGADA, turn: { urls: ["turn:turn.exemplo.com:3478"], usuario: "u", senha: "s" } });
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), em(150, 100, "bia", true), em(120, 100, "caio", false)];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    await a.assentar();
+    assert.deepEqual(nomes(a), ["bia"], "caio está perto, mas sem voz");
+    const oferta = posts(a, "oferta")[0];
+    assert.equal(oferta.corpo.para, "bia");
+    assert.equal(oferta.corpo.dados.sdp, "oferta");
+    assert.equal(a.pcs[0].cfg.iceServers[0].urls, LIGADA.stun);
+    const turn = a.pcs[0].cfg.iceServers[1];   // objeto de outro realm (vm): campo a campo
+    assert.equal(turn.username, "u");
+    assert.equal(turn.credential, "s");
+    assert.deepEqual([...turn.urls], ["turn:turn.exemplo.com:3478"], "com TURN, ele entra nos servidores de rede");
+    assert.equal(a.Voz.noAlcance(), 1);
+  }
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "carol" });   // "carol" > "bia": quem abre é bia; eu espero a oferta e leio /api/voz/sinais
+    a.pessoas = [eu(100, 100), em(150, 100, "bia", true)];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    await a.assentar();
+    assert.equal(posts(a, "oferta").length, 0, "não abro oferta para quem tem id menor");
+    assert.equal(a.timers.length, 1);
+    assert.equal(a.timers[0].ms, 400);
+    a.resposta = { status: 200, json: { seq: 1, sinais: [{ seq: 1, de: "bia", tipo: "oferta", dados: { sdp: "oferta-de-bia" } }] } };
+    a.avancar();
+    await a.assentar();
+    assert.equal(a.pcs[0].remoteDescription.sdp, "oferta-de-bia");
+    assert.equal(posts(a, "resposta")[0].corpo.para, "bia");
+    assert.equal(posts(a, "resposta")[0].corpo.dados.sdp, "resposta");
+    a.resposta = { status: 200, json: { seq: 2, sinais: [{ seq: 2, de: "zeca", tipo: "oferta", dados: { sdp: "x" } }] } };
+    a.avancar();
+    await a.assentar();
+    assert.deepEqual(nomes(a), ["bia"], "a oferta de quem tem id maior não é para mim");
+  }
+
+  // ---- as 8 mais próximas: 10 pessoas com voz dentro do raio, 8 pares
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), ...Array.from({ length: 10 }, (_, i) => em(120 + i * 20, 100, "p" + i, true, "P" + i))];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    assert.deepEqual(nomes(a).sort(), ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
+    assert.equal(a.Voz.noAlcance(), 10);
+  }
+
+  // ---- histerese: entre o raio e o raio + 64 fica; além disso, só sai depois de 5 s
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    const bia = em(150, 100);
+    a.pessoas = [eu(100, 100), bia];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    a.pcs[0].conectar();
+    bia.x = 450;                         // 350 px: além do raio, dentro da histerese
+    a.Voz.passo();
+    assert.deepEqual(nomes(a), ["bia"]);
+    bia.x = 490;                         // 390 px: além do raio + histerese
+    a.Voz.passo();                       // o primeiro quadro além do limite começa a contar
+    a.relogio += 4000; a.Voz.passo();
+    assert.deepEqual(nomes(a), ["bia"], "4 s além ainda não basta");
+    a.relogio += 1500; a.Voz.passo();
+    assert.deepEqual(nomes(a), [], "5 s além: desconecta");
+    assert.equal(a.pcs[0].fechada, true);
+  }
+
+  // ---- aba escondida: sem requestAnimationFrame, um intervalo de 1 s mantém a malha (quem entra no raio, a histerese e o volume)
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), em(150, 100, "bia")];
+    await a.Voz.ligar();
+    assert.equal(a.intervalos.length, 1, "com a voz ligada, a batida de 1 s está armada");
+    a.Voz.passo();
+    await a.assentar();
+    assert.deepEqual(nomes(a), ["bia"]);
+    a.pessoas = [eu(100, 100), em(150, 100, "bia"), em(200, 100, "caio")];   // Caio chegou perto e nenhum quadro vem
+    a.intervalos[0].fn();
+    assert.deepEqual(nomes(a), ["bia"], "com quadros vindo, a batida não faz nada");
+    a.relogio += 1000;
+    a.intervalos[0].fn();
+    await a.assentar();
+    assert.deepEqual(nomes(a), ["bia", "caio"], "sem quadro, a batida abre o par novo");
+    a.Voz.desligar();
+    assert.equal(a.intervalos.length, 0, "desligar cancela a batida");
+  }
+
+  // ---- a posse da voz: com a aba escondida, a batida reenvia a presença com voz a cada 20 s (o servidor solta a posse em 60 s)
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100)];
+    await a.Voz.ligar();
+    const antes = a.presenca.length;
+    a.relogio += 5000; a.intervalos[0].fn();
+    assert.equal(a.presenca.length, antes, "5 s depois ainda não confirma");
+    a.relogio += 16000; a.intervalos[0].fn();
+    assert.equal(a.presenca.length, antes + 1, "21 s depois confirma a posse");
+    assert.deepEqual(a.presenca.at(-1), { ligada: true, aba: a.presenca[0].aba });
+  }
+
+  // ---- quem desliga a voz sai na hora; uma negociação que não fecha em 20 s desiste e avisa; 30 s depois, tenta de novo
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "carol" });
+    const bia = em(150, 100);
+    a.pessoas = [eu(100, 100), bia];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    bia.voz = false;
+    a.Voz.passo();
+    assert.deepEqual(nomes(a), [], "desligou a voz: sai na hora");
+    bia.voz = true;
+    a.Voz.passo();
+    assert.deepEqual(nomes(a), ["bia"], "ligou de novo: nova tentativa");
+    a.relogio += 21000; a.Voz.passo();
+    assert.deepEqual(nomes(a), []);
+    assert.match(a.Voz.aviso(), /Não deu para conectar com Bia/);
+    a.relogio += 31000; a.Voz.passo();
+    assert.deepEqual(nomes(a), ["bia"], "30 s depois, tenta de novo");
+  }
+
+  // ---- o volume por distância, a categoria do som e quem está falando
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    const bia = em(196, 100);            // 96 px: volume cheio
+    a.pessoas = [eu(100, 100), bia];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    a.pcs[0].conectar();
+    a.pcs[0].receber();                  // o áudio remoto chegou
+    a.Voz.passo();
+    assert.equal(a.audios[0].volume, 0.8);
+    bia.x = 308;                         // 208 px: metade
+    a.Voz.passo();
+    assert.equal(a.audios[0].volume, 0.4);
+    assert.equal(a.Voz.pares()[0].volume, 0.4);
+    bia.x = 420;                         // 320 px: silêncio
+    a.Voz.passo();
+    assert.equal(a.audios[0].volume, 0);
+    a.window.Som.config.voz = false;     // a categoria "voz" do painel de som desligada
+    bia.x = 196; a.Voz.passo();
+    assert.equal(a.audios[0].volume, 0);
+    a.window.Som.config.voz = true;
+    // quem fala: 150 ms acima do limiar marca; 400 ms abaixo desmarca
+    assert.equal(a.Voz.falando("bia"), false);
+    a.nivel = 0.5;
+    a.relogio += 100; a.Voz.passo();
+    assert.equal(a.Voz.falando("bia"), false, "100 ms ainda não");
+    a.relogio += 100; a.Voz.passo();
+    assert.equal(a.Voz.falando("bia"), true);
+    a.nivel = 0;
+    a.relogio += 100; a.Voz.passo();
+    assert.equal(a.Voz.falando("bia"), true, "100 ms de silêncio ainda não");
+    a.relogio += 100; a.Voz.passo();
+    a.relogio += 100; a.Voz.passo();
+    assert.equal(a.Voz.falando("bia"), true, "300 ms de silêncio ainda não");
+    a.relogio += 100; a.Voz.passo();     // cada quadro conta no máximo 250 ms
+    assert.equal(a.Voz.falando("bia"), false);
+  }
+
+  // ---- 429: a leitura espaça (400 → 800 → 1.600 → 3.200 ms, teto de 4 s) e volta ao normal quando dá certo
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "carol" });
+    a.pessoas = [eu(100, 100), em(150, 100)];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    a.resposta = { status: 429, json: {} };
+    const espacos = [];
+    for (let i = 0; i < 5; i++) { a.avancar(); await a.assentar(); espacos.push(a.timers[0].ms); }
+    assert.deepEqual(espacos, [800, 1600, 3200, 4000, 4000]);
+    a.resposta = { status: 200, json: { seq: 0, sinais: [] } };
+    a.avancar(); await a.assentar();
+    assert.equal(a.timers[0].ms, 400);
+  }
+
+  // ---- os gatilhos de encerrar: 409 de outra aba, "minha-sala" nula (andar, "Aparecer", TV), pagehide e config sem voz
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), em(150, 100)];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    a.evento("voz-mudou", { ligada: false, motivo: "outra-aba" });
+    assert.equal(a.Voz.estado(), "desligado");
+    assert.match(a.Voz.aviso(), /outra aba/);
+    assert.equal(a.trilhas[0].stopped, true);
+    assert.deepEqual(a.presenca[1], { ligada: false, aba: a.presenca[0].aba }, "a perdedora sai com a aba dela, sem apagar a voz da dona");
+    assert.equal(posts(a, "desligar")[0].corpo.para, "bia", "avisa o par que saiu");
+    assert.equal(a.pcs[0].fechada, true);
+  }
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    await a.Voz.ligar();
+    a.evento("minha-sala", { sala: null, nome: null, andar: "principal", seq: 3 });
+    assert.equal(a.Voz.estado(), "desligado");
+    const b = ambiente();
+    b.Voz.configurar(LIGADA);
+    await b.Voz.ligar();
+    b.evento("pagehide", {});
+    assert.equal(b.Voz.estado(), "desligado");
+    const c = ambiente();
+    c.Voz.configurar(LIGADA);
+    await c.Voz.ligar();
+    c.Voz.configurar({ disponivel: false, stun: "", turn: null });   // demonstração, prévia ou servidor antigo
+    assert.equal(c.Voz.estado(), "desligado");
+  }
+
+  // ---- quem recebe "desligar" fecha o par; o candidato que chega junto da oferta entra depois dela
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "carol" });
+    a.pessoas = [eu(100, 100), em(150, 100)];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    a.resposta = { status: 200, json: { seq: 2, sinais: [
+      { seq: 1, de: "bia", tipo: "oferta", dados: { sdp: "oferta-de-bia" } },
+      { seq: 2, de: "bia", tipo: "candidato", dados: { candidato: JSON.stringify({ candidate: "c1", sdpMid: "0" }) } }] } };
+    a.avancar();
+    await a.assentar();
+    assert.equal(a.pcs[0].candidatos.length, 1, "o candidato que chegou junto da oferta entra depois dela");
+    a.resposta = { status: 200, json: { seq: 3, sinais: [{ seq: 3, de: "bia", tipo: "desligar", dados: {} }] } };
+    a.avancar();
+    await a.assentar();
+    assert.deepEqual(nomes(a), [], "o desligar fecha o par");
+  }
+
+  // ---- aoMudar: avisa a cada mudança e devolve a função de sair
+  {
+    const a = ambiente();
+    let n = 0;
+    const sair = a.Voz.aoMudar(() => n++);
+    a.Voz.configurar(LIGADA);
+    await a.Voz.ligar();
+    assert.ok(n >= 3, "config, conectando e falando");
+    const antes = n;
+    sair();
+    a.Voz.desligar();
+    assert.equal(n, antes, "depois de sair, não avisa mais");
+  }
+
+  console.log("voz.js: todos os testes passaram.");
+})().catch(e => { console.error(e); process.exit(1); });

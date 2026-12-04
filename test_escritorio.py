@@ -499,6 +499,7 @@ class AcessoUnidade(unittest.TestCase):
         for lista in (e.MEMBRO_POST, e.ADMIN_EMPRESA_POST, e.PREDIO_POST, e.SAGUAO_POST, e.POST_PUBLICOS):
             self.assertNotIn("/api/voz/config", lista)   # só o admin do prédio, que passa por cima da guarda
         self.assertNotIn("/api/voz/sinal", e.POST_PUBLICOS)
+        self.assertIn("voz.js", e.ARQUIVOS)
 
     def test_validar_turn(self):
         self.assertIsNone(e.validar_turn(None))
