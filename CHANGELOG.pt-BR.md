@@ -6,6 +6,9 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+### Adicionado
+- **Voz por proximidade:** quem tem conta fala pelo mapa, com áudio ponto a ponto entre navegadores (o servidor só apresenta um ao outro, em memória, sem disco e sem log). O volume cai com a distância, o balão e o texto "falando" mostram quem está transmitindo, e o painel de som tem o botão **Falar**, o mudo e o volume da voz. Só com HTTPS; TURN opcional em **Personalizar > Voz por proximidade**; uma conta usa a voz em uma aba ou aparelho por vez.
+
 ## 2.5.1 · 2026-11-29 · Guias para todas as fontes
 
 Release [`v2.5.1`](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v2.5.1). Commits: [`v2.5.0...v2.5.1`](https://github.com/HelbertMoura/escritorio-agentes/compare/v2.5.0...v2.5.1).
