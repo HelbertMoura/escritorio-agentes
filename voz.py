@@ -7,7 +7,7 @@ O áudio nunca passa por aqui: o servidor só guarda, em memória, as mensagens 
 
 - Por andar: um contador seq só da voz e uma fila por pessoa (FILA_MAX mensagens), cada uma vive VIDA segundos.
 - O destino precisa estar no andar agora (presentes(andar), função injetada): o andar é a fronteira de segurança.
-- Balde de limites por pessoa: LIMITES (pedidos por segundo, rajada).
+- Balde de limites por pessoa e por operação: LIMITES (pedidos por segundo, rajada); enviar e receber não dividem o mesmo balde.
 - sair(usuario): a conta saiu ou foi removida; as filas dela somem na hora.
 """
 import collections
@@ -35,15 +35,15 @@ class Voz:
         self.presentes, self.relogio = presentes, relogio
         self.trava = threading.Lock()
         self.andares = {}   # id do andar -> {"seq": int, "filas": {usuario: deque[(instante, msg)]}}
-        self.baldes = {}    # usuario -> [fichas, instante]
+        self.baldes = {}    # chave -> [fichas, instante]: a pessoa no envio, ("leitura", pessoa) na leitura
 
-    def _gastar(self, usuario, agora):
+    def _gastar(self, chave, agora):
         taxa, rajada = LIMITES
-        fichas, antes = self.baldes.get(usuario, (rajada, agora))
+        fichas, antes = self.baldes.get(chave, (rajada, agora))
         fichas = min(rajada, fichas + (agora - antes) * taxa)
         if fichas < 1:
             raise Limite("Devagar: pedidos demais em pouco tempo.")
-        self.baldes[usuario] = [fichas - 1, agora]
+        self.baldes[chave] = [fichas - 1, agora]
 
     def _andar(self, andar, agora):
         a = self.andares.setdefault(andar, {"seq": 0, "filas": {}})
@@ -87,7 +87,7 @@ class Voz:
             desde = 0
         agora = self.relogio()
         with self.trava:
-            self._gastar(para, agora)
+            self._gastar(("leitura", para), agora)   # a leitura não gasta o balde de quem envia
             a = self._andar(andar, agora)
             return {"seq": a["seq"], "sinais": [m for _, m in a["filas"].get(para, ()) if m["seq"] > desde]}
 

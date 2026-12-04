@@ -67,6 +67,14 @@ class Unidade(unittest.TestCase):
         self.r.t += 1
         self.v.enviar("principal", "ana", "bia", "candidato", {"candidato": "c"})   # repõe 4 por segundo
 
+    def test_leitura_nao_gasta_o_balde_do_envio(self):
+        """A leitura (um GET a cada 400 ms) e o envio não dividem o mesmo balde: 8 pares não travam a negociação."""
+        for _ in range(voz.LIMITES[1]):
+            self.v.receber("principal", "ana", 0)   # a rajada inteira da leitura, no mesmo instante
+        self.v.enviar("principal", "ana", "bia", "oferta", {"sdp": "v=0"})   # o envio segue com a rajada dele
+        with self.assertRaises(Limite):
+            self.v.receber("principal", "ana", 0)   # só a leitura estoura
+
     def test_sair_limpa_a_fila(self):
         self.v.enviar("principal", "ana", "bia", "oferta", {"sdp": "v=0"})
         self.v.sair("bia")

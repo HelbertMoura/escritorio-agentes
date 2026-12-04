@@ -58,9 +58,12 @@ const Voz = (() => {
     return ganho(d) * (Number.isFinite(c.vozVolume) ? Math.max(0, Math.min(1, c.vozVolume)) : 0.8);
   }
 
-  function enviar(para, tipo, dados) {
+  // o balde do servidor (4 pedidos por segundo, rajada de 8) recusa com 429: o sinal volta daqui a pouco, em vez de se perder
+  function enviar(para, tipo, dados, tentativa = 0) {
     return window.fetch(url("api/voz/sinal"), { method: "POST", credentials: "same-origin", keepalive: true,
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ para, tipo, dados }) }).catch(() => {});
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ para, tipo, dados }) })
+      .then(r => { if (r.status === 429 && tentativa < 20) window.setTimeout(() => enviar(para, tipo, dados, tentativa + 1), 300); })
+      .catch(() => {});
   }
 
   function sorvidores() {
@@ -142,8 +145,8 @@ const Voz = (() => {
     for (const t of mic.getAudioTracks()) pc.addTrack(t, mic);
     if (euAbro) {
       pc.createOffer().then(o => pc.setLocalDescription(o))
-        .then(() => { if (par.pc === pc && pc.localDescription) enviar(u, "oferta", { sdp: pc.localDescription.sdp }); })
-        .catch(() => { if (par.pc === pc) falhou(u); });
+        .then(() => { if (pares.get(u) === par && pc.localDescription) enviar(u, "oferta", { sdp: pc.localDescription.sdp }); })
+        .catch(() => { if (pares.get(u) === par) falhou(u); });
     }
     return par;
   }
@@ -155,6 +158,9 @@ const Voz = (() => {
     let par = pares.get(s.de);
     if (!par) {
       if (s.tipo !== "oferta" || estado === "desligado" || !mic) return;
+      const p = pessoaDe(s.de), euP = lista().find(q => q.eu);
+      if (!p || !p.voz || !euP || Math.hypot(p.x - euP.x, p.y - euP.y) > RAIO + HISTERESE) return;   // a oferta só vale de quem está na malha
+      if (pares.size >= MAX_PARES) return;   // o teto das 8 mais próximas vale para quem recebe a oferta também
       par = abrirPar(s.de, false);
       if (!par) return;
     }
@@ -163,11 +169,11 @@ const Voz = (() => {
       if (typeof s.dados.sdp !== "string" || pc.signalingState !== "stable") return;
       pc.setRemoteDescription({ type: "offer", sdp: s.dados.sdp }).then(() => { despejar(par); return pc.createAnswer(); })
         .then(a => pc.setLocalDescription(a))
-        .then(() => { if (par.pc === pc && pc.localDescription) enviar(s.de, "resposta", { sdp: pc.localDescription.sdp }); })
-        .catch(() => { if (par.pc === pc) falhou(s.de); });
+        .then(() => { if (pares.get(s.de) === par && pc.localDescription) enviar(s.de, "resposta", { sdp: pc.localDescription.sdp }); })
+        .catch(() => { if (pares.get(s.de) === par) falhou(s.de); });
     } else if (s.tipo === "resposta") {
       if (typeof s.dados.sdp !== "string" || pc.signalingState !== "have-local-offer") return;
-      pc.setRemoteDescription({ type: "answer", sdp: s.dados.sdp }).then(() => despejar(par)).catch(() => { if (par.pc === pc) falhou(s.de); });
+      pc.setRemoteDescription({ type: "answer", sdp: s.dados.sdp }).then(() => despejar(par)).catch(() => { if (pares.get(s.de) === par) falhou(s.de); });
     } else if (s.tipo === "candidato" && typeof s.dados.candidato === "string") {
       let c = null;
       try { c = JSON.parse(s.dados.candidato); } catch (e) { c = null; }
@@ -283,7 +289,7 @@ const Voz = (() => {
     catch (e) { fluxo = null; }
     if (estado !== "conectando") { if (fluxo) for (const t of fluxo.getTracks()) t.stop(); return false; }   // desligou enquanto o navegador perguntava
     if (!fluxo) { estado = "desligado"; aviso = "Não liberou o microfone."; mudou(); return false; }
-    mic = fluxo; aba = novaAba(); silencio = false; seq = 0; intervalo = LEITURA; pares.clear(); espera.clear();
+    mic = fluxo; aba = novaAba(); silencio = false; seq = 0; intervalo = LEITURA; lendo = false; pares.clear(); espera.clear();
     estado = "falando";
     ultimaConfirmacao = agora();
     if (window.Vida && typeof window.Vida.voz === "function") window.Vida.voz(true, aba);   // a presença avisa o andar; 409: outra aba

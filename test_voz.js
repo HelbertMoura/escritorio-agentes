@@ -308,7 +308,7 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     a.relogio += 100; a.Voz.passo();
     a.relogio += 100; a.Voz.passo();
     assert.equal(a.Voz.falando("bia"), true, "300 ms de silêncio ainda não");
-    a.relogio += 100; a.Voz.passo();     // cada quadro conta no máximo 250 ms
+    a.relogio += 101; a.Voz.passo();     // 401 ms: um ms além da fronteira, longe da soma em ponto flutuante
     assert.equal(a.Voz.falando("bia"), false);
   }
 
@@ -327,6 +327,28 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     a.resposta = { status: 200, json: { seq: 0, sinais: [] } };
     a.avancar(); await a.assentar();
     assert.equal(a.timers[0].ms, 400);
+  }
+
+  // ---- o 429 do balde no POST: o sinal volta daqui a pouco, em vez de se perder
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), em(150, 100)];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    await a.assentar();
+    assert.equal(posts(a, "oferta").length, 1);
+    a.resposta = { status: 429, json: {} };          // o balde do servidor recusou o POST
+    a.pcs[0].onicecandidate({ candidate: { candidate: "c1" } });
+    await a.assentar();
+    assert.equal(posts(a, "candidato").length, 1, "o candidato foi tentado");
+    const reenvio = a.timers.find(t => t.ms === 300);
+    assert.ok(reenvio, "o 429 agenda um reenvio");
+    a.resposta = { status: 200, json: { seq: 0, sinais: [] } };
+    reenvio.fn();
+    await a.assentar();
+    assert.equal(posts(a, "candidato").length, 2, "o candidato volta a ser enviado");
   }
 
   // ---- os gatilhos de encerrar: 409 de outra aba, "minha-sala" nula (andar, "Aparecer", TV), pagehide e config sem voz
@@ -390,7 +412,7 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     const sair = a.Voz.aoMudar(() => n++);
     a.Voz.configurar(LIGADA);
     await a.Voz.ligar();
-    assert.ok(n >= 3, "config, conectando e falando");
+    assert.equal(n, 3, "config, conectando e falando");
     const antes = n;
     sair();
     a.Voz.desligar();
