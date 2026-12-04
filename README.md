@@ -301,6 +301,8 @@ Audio goes straight from one browser to another and **never passes through the s
 
 It needs **HTTPS** (or `localhost`): over plain `http://` on a local network the button does not show up and the panel explains why. Without TURN, voice uses only the public STUN and may not cross some networks; whoever runs the building configures a TURN under **Personalizar > Voz por proximidade** (addresses, username and password; stored in `dados/voz.json`). Since the browser needs the credential to talk to the TURN, everyone with an account can see it.
 
+With the tab in the background, the browser throttles the page's timers: voice that is already connected keeps going, but opening new peer connections gets slow and may not finish.
+
 ### With self-hosted agentes.chat
 
 If your team runs the [self-hosted agentes.chat](https://github.com/agentes-chat/agentes-chat/blob/main/SELF_HOSTING.md), the office reads from it instead of the cloud. Only one variable changes: **`AGENTES_URL`**, the address you open in the browser (the install's `PUBLIC_URL`).

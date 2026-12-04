@@ -89,19 +89,19 @@ class Unidade(unittest.TestCase):
 
     def test_leitura_nao_gasta_o_balde_do_envio(self):
         """A leitura (um GET a cada 400 ms) e o envio não dividem o mesmo balde: 8 pares não travam a negociação."""
-        for _ in range(voz.LIMITES[1]):
+        for _ in range(voz.LIMITES_LEITURA[1]):
             self.v.receber("principal", "ana", 0)   # a rajada inteira da leitura, no mesmo instante
         self.v.enviar("principal", "ana", "bia", "oferta", {"sdp": "v=0"})   # o envio segue com a rajada dele
         with self.assertRaises(Limite):
             self.v.receber("principal", "ana", 0)   # só a leitura estoura
 
     def test_leitura_barrada_pelo_balde(self):
-        for _ in range(voz.LIMITES[1]):   # a rajada inteira da leitura, no mesmo instante
+        for _ in range(voz.LIMITES_LEITURA[1]):   # a rajada inteira da leitura, no mesmo instante
             self.v.receber("principal", "bia", 0)
         with self.assertRaises(Limite):
             self.v.receber("principal", "bia", 0)
         self.r.t += 1
-        self.v.receber("principal", "bia", 0)   # repõe 12 por segundo
+        self.v.receber("principal", "bia", 0)   # repõe 4 por segundo
 
     def test_malha_de_8_pares_cabe_na_fila_e_passa_no_balde(self):
         """A malha inteira de uma vez (8 remetentes × 1 oferta e 27 candidatos) passa no balde e cabe na fila de quem recebe."""
@@ -128,8 +128,10 @@ class Unidade(unittest.TestCase):
             return int(achado.group(1))
 
         passo, jitter, prazo, pares = numero("PASSO_ENVIO"), numero("JITTER"), numero("PRAZO_REENVIO"), numero("MAX_PARES")
+        leitura = numero("LEITURA")
         malha = pares * (1 + CANDIDATOS_ICE)
         self.assertLessEqual(1000 / passo, voz.LIMITES[0], "o pico do cliente passa da taxa do balde")
+        self.assertLessEqual(1000 / leitura, voz.LIMITES_LEITURA[0], "a leitura do cliente passa da taxa do balde de leitura")
         self.assertLessEqual(malha, voz.FILA_MAX, "a malha não cabe na fila de quem recebe")
         self.assertLessEqual(malha, prazo * 1000 / (passo + jitter / 2), "a malha não sai dentro do prazo")
 

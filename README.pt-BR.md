@@ -301,6 +301,8 @@ O áudio vai direto de um navegador para o outro e **nunca passa pelo servidor**
 
 Precisa de **HTTPS** (ou `localhost`): em `http://` numa rede local o botão não aparece e o painel explica o motivo. Sem TURN, a voz usa só o STUN público e pode não atravessar algumas redes; quem administra o prédio configura um TURN em **Personalizar > Voz por proximidade** (endereços, usuário e senha; fica em `dados/voz.json`). Como o navegador precisa da credencial para falar com o TURN, toda pessoa com conta consegue vê-la.
 
+Com a aba em segundo plano, o navegador reduz os temporizadores da página: a voz já conectada continua, mas a abertura de novos pares fica lenta e pode não concluir.
+
 ### Com o agentes.chat self-host
 
 Se a sua equipe usa a [versão self-host do agentes.chat](https://github.com/agentes-chat/agentes-chat/blob/main/SELF_HOSTING.md), o escritório lê dela em vez da nuvem. Só muda uma variável: **`AGENTES_URL`**, com o endereço que vocês abrem no navegador (o `PUBLIC_URL` da instalação).

@@ -7,7 +7,7 @@ O áudio nunca passa por aqui: o servidor só guarda, em memória, as mensagens 
 
 - Por andar: um contador seq só da voz e uma fila por pessoa (FILA_MAX mensagens), cada uma vive VIDA segundos.
 - O destino precisa estar no andar agora (presentes(andar), função injetada): o andar é a fronteira de segurança.
-- Balde de limites por pessoa e por operação: LIMITES (pedidos por segundo, rajada); enviar e receber não dividem o mesmo balde.
+- Balde de limites por pessoa e por operação: LIMITES (pedidos por segundo, rajada) no envio e LIMITES_LEITURA na leitura; as duas operações não dividem o mesmo balde.
 - sair(usuario): a conta saiu ou foi removida; as filas dela somem na hora.
 """
 import collections
@@ -19,6 +19,7 @@ FILA_MAX = 256
 VIDA = 60
 TEXTO_MAX = 8192
 LIMITES = (12, 24)
+LIMITES_LEITURA = (4, 8)
 _CAMPO = {"oferta": "sdp", "resposta": "sdp", "candidato": "candidato"}
 
 
@@ -37,8 +38,8 @@ class Voz:
         self.andares = {}   # id do andar -> {"seq": int, "filas": {usuario: deque[(instante, msg)]}}
         self.baldes = {}    # chave -> [fichas, instante]: a pessoa no envio, ("leitura", pessoa) na leitura
 
-    def _gastar(self, chave, agora):
-        taxa, rajada = LIMITES
+    def _gastar(self, chave, agora, limites):
+        taxa, rajada = limites
         fichas, antes = self.baldes.get(chave, (rajada, agora))
         fichas = min(rajada, fichas + (agora - antes) * taxa)
         if fichas < 1:
@@ -72,7 +73,7 @@ class Voz:
                 raise ValueError("Dados inválidos.")
         agora = self.relogio()
         with self.trava:
-            self._gastar(de, agora)
+            self._gastar(de, agora, LIMITES)
             if para == de or para not in self.presentes(andar):
                 raise Fora("Essa pessoa não está neste andar agora.")
             a = self._andar(andar, agora)
@@ -87,7 +88,7 @@ class Voz:
             desde = 0
         agora = self.relogio()
         with self.trava:
-            self._gastar(("leitura", para), agora)   # a leitura não gasta o balde de quem envia
+            self._gastar(("leitura", para), agora, LIMITES_LEITURA)   # a leitura não gasta o balde de quem envia
             a = self._andar(andar, agora)
             return {"seq": a["seq"], "sinais": [m for _, m in a["filas"].get(para, ()) if m["seq"] > desde]}
 
