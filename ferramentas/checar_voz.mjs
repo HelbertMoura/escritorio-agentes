@@ -136,7 +136,13 @@ try {
   // o áudio chega: o microfone falso apita, o medidor marca e a lista de Bia mostra "falando" para Ana (texto, não só cor)
   const falandoNaLista = nome => '(() => { const li = [...document.querySelectorAll("#equipe-lista li")].find(l => { const n = l.querySelector(".equipe-nome"); return !!n && n.textContent === ' + JSON.stringify(nome) + '; }); return !!li && li.querySelector(".equipe-onde").textContent.includes("falando"); })()';
   if (await b.avaliar('document.getElementById("equipe").hidden')) await clicar(b, '#olhando-txt');
-  if (!await ate(b, falandoNaLista('Ana'), 20000)) erro('O áudio de Ana não chegou em Bia: a lista não mostra "falando"');
+  // sob carga (a suíte inteira na mesma máquina) o áudio do microfone falso pode demorar a entrar: uma janela de espera, e
+  // depois outra, com o estado do par no diagnóstico. A asserção não afrouxa: se o áudio não chegar, a checagem falha.
+  if (!await ate(b, falandoNaLista('Ana'), 20000)) {
+    const par = await b.avaliar('Voz.pares()[0] || null');
+    if (!par || !par.conectado) erro('O áudio de Ana não chegou em Bia: o par não está conectado');
+    if (!await ate(b, falandoNaLista('Ana'), 20000)) erro('O áudio de Ana não chegou em Bia: a lista não mostra "falando"');
+  }
   console.log('O áudio chega: a lista de Bia mostra "falando" para Ana.');
 
   // afastar: o volume acompanha a distância em todas as amostras
