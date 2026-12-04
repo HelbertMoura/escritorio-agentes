@@ -8,17 +8,20 @@
 const Voz = (() => {
   const RAIO = 320, CHEIO = 96, HISTERESE = 64, TEMPO_HISTERESE = 5, MAX_PARES = 8;
   const LEITURA = 400, LEITURA_MAX = 4000;            // ms entre leituras de /api/voz/sinais enquanto há negociação; dobra no 429
-  const NEGOCIACAO = 20, ESPERA_FALHA = 30;           // s: uma negociação que não fecha desiste; depois, espera antes de tentar de novo
+  const NEGOCIACAO = 45, ESPERA_FALHA = 30;           // s: uma negociação que não fecha desiste; depois, espera antes de tentar de novo
+  const PASSO_ENVIO = 250, JITTER = 100, PRAZO_REENVIO = 45;   // ms entre dois sinais que saem desta aba; ms de jitter; s que um sinal espera na fila
   const CONFIRMAR = 20;                               // s: de quanto em quanto a aba confirma ao servidor que a voz segue ligada
   const FALAR_ACIMA = 150, FALAR_ABAIXO = 400, LIMIAR = 0.02;   // ms acima do limiar para marcar falando; ms abaixo para desmarcar
 
   let cfg = null;                                     // { disponivel, stun, turn } do /api/config (app.js chama Voz.configurar)
   let estado = "desligado", aviso = "", aba = null, eu = null, mic = null, silencio = false;
   let seq = 0, timer = 0, intervalo = LEITURA, lendo = false, alcance = 0, ultimoPasso = 0, ctx = null, batidaTimer = 0;
+  let envioTimer = 0, ultimoEnvio = -1e9;               // a fila de saída: o timer do próximo sinal e o instante (s) em que o último saiu
   let painelAtual = null;   // { falar, mudo, texto }: os elementos do painel de som (app.js) enquanto está aberto
   let ultimaConfirmacao = 0;                          // s: o último instante em que esta aba confirmou a posse da voz ao servidor
   const pares = new Map();     // usuario -> { pc, audio, fonte, analisador, dados, candidatos, negociando, desde, foraDesde, falando, acima, abaixo, volume }
   const espera = new Map();    // usuario -> instante (s) até quando não se tenta de novo
+  const fila = [];             // os sinais desta aba a sair: { para, tipo, dados, desde }
   const ouvintes = new Set();
 
   const agora = () => window.performance.now() / 1000;
@@ -60,12 +63,34 @@ const Voz = (() => {
     return ganho(d) * (Number.isFinite(c.vozVolume) ? Math.max(0, Math.min(1, c.vozVolume)) : 0.8);
   }
 
-  // o balde do servidor (4 pedidos por segundo, rajada de 8) recusa com 429: o sinal volta daqui a pouco, em vez de se perder
-  function enviar(para, tipo, dados, tentativa = 0) {
+  // o POST de sinalização, sem fila nem reenvio: resolve true quando o balde do servidor (4 pedidos por segundo, rajada
+  // de 8) recusa com 429. É o que desligar() manda aos pares (uma vez só) e o que a fila de saída bombeia
+  function postar(para, tipo, dados) {
     return window.fetch(url("api/voz/sinal"), { method: "POST", credentials: "same-origin", keepalive: true,
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ para, tipo, dados }) })
-      .then(r => { if (r.status === 429 && tentativa < 20) window.setTimeout(() => enviar(para, tipo, dados, tentativa + 1), 300); })
-      .catch(() => {});
+      .then(r => r.status === 429)
+      .catch(() => false);
+  }
+
+  // a fila de saída única: os sinais desta aba saem um a cada PASSO_ENVIO ms (mais um jitter de 0 a JITTER ms); o que recebe
+  // 429 volta para o fim da fila e o que venceu o prazo de PRAZO_REENVIO s sai em silêncio, em vez de se perder
+  function enviar(para, tipo, dados) {
+    fila.push({ para, tipo, dados, desde: agora() });
+    bombear();
+  }
+
+  function bombear() {
+    if (envioTimer) return;
+    if (estado === "desligado") { fila.length = 0; return; }   // a voz desligou: nada mais sai desta aba
+    const t = agora();
+    while (fila.length && (t - fila[0].desde >= PRAZO_REENVIO || !pares.has(fila[0].para))) fila.shift();   // venceu o prazo, ou o par já não existe
+    if (!fila.length) return;
+    const falta = (ultimoEnvio + (PASSO_ENVIO + Math.random() * JITTER) / 1000 - t) * 1000;
+    if (falta > 0) { envioTimer = window.setTimeout(() => { envioTimer = 0; bombear(); }, falta); return; }
+    const s = fila.shift();
+    ultimoEnvio = t;
+    postar(s.para, s.tipo, s.dados).then(recusado => { if (recusado && estado !== "desligado") { fila.push(s); bombear(); } });
+    bombear();
   }
 
   function sorvidores() {
@@ -300,17 +325,19 @@ const Voz = (() => {
     return true;
   }
 
-  function desligar(por) {
+  function desligar(por, aoFechar) {
     if (estado === "desligado") return;
     estado = "desligado";
     if (timer) { window.clearTimeout(timer); timer = 0; }
     if (batidaTimer) { window.clearInterval(batidaTimer); batidaTimer = 0; }
-    for (const u of [...pares.keys()]) { enviar(u, "desligar", {}); fecharPar(u); }
+    if (envioTimer) { window.clearTimeout(envioTimer); envioTimer = 0; }
+    fila.length = 0;                                                                   // o que estava na fila não sai mais
+    for (const u of [...pares.keys()]) { postar(u, "desligar", {}); fecharPar(u); }   // avisa cada par uma vez só, sem reenvio
     pares.clear(); espera.clear();
     if (mic) { for (const t of mic.getTracks()) { try { t.stop(); } catch (e) { /* já parada */ } } mic = null; }
     const dona = aba;
     aba = null; silencio = false; alcance = 0;
-    if (window.Vida && typeof window.Vida.voz === "function") window.Vida.voz(false, dona);   // só a aba que ligou desliga
+    if (window.Vida && typeof window.Vida.voz === "function") window.Vida.voz(false, dona, aoFechar);   // só a aba que ligou desliga
     aviso = typeof por === "string" ? por : "";
     mudou();
   }
@@ -373,7 +400,7 @@ const Voz = (() => {
   window.addEventListener("aovivo", ev => { const d = ev && ev.detail; if (d && typeof d.eu === "string" && d.eu) eu = d.eu; });
   window.addEventListener("minha-sala", ev => { if (ev && ev.detail && ev.detail.sala === null) desligar(); });   // andar, "Aparecer", TV
   window.addEventListener("voz-mudou", ev => { if (ev && ev.detail && ev.detail.ligada === false) desligar("A voz está ligada em outra aba ou aparelho."); });
-  window.addEventListener("pagehide", () => desligar());
+  window.addEventListener("pagehide", () => desligar(undefined, true));   // a aba fecha: a presença precisa sair com keepalive
 
   return { configurar, ligar, desligar, mudo, estado: () => estado, aviso: () => aviso, disponivel, motivo, noAlcance, falando,
     aoMudar, passo, pares: listaPares, painel, fecharPainel, ganho, RAIO, CHEIO, HISTERESE, TEMPO_HISTERESE, MAX_PARES };

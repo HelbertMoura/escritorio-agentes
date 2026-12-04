@@ -48,11 +48,11 @@ function ambiente(opcoes = {}) {
       return Promise.resolve({ getTracks: () => [t], getAudioTracks: () => [t] });
     } } },
     fetch: (u, op) => {
-      pedidos.push({ url: u, metodo: (op && op.method) || "GET", corpo: op && op.body ? JSON.parse(op.body) : null });
+      pedidos.push({ url: u, metodo: (op && op.method) || "GET", corpo: op && op.body ? JSON.parse(op.body) : null, em: relogio });
       const r = resposta;
       return Promise.resolve({ ok: r.status >= 200 && r.status < 300, status: r.status, json: () => Promise.resolve(r.json) });
     },
-    Vida: { pessoas: () => pessoas, voz: (ligada, aba) => presenca.push({ ligada, aba }) },
+    Vida: { pessoas: () => pessoas, voz: (ligada, aba, aoFechar) => presenca.push({ ligada, aba, aoFechar }) },
     Som: { config: { voz: true, vozVolume: 0.8 } },
     Andar: { com: u => u },
   };
@@ -73,6 +73,15 @@ const em = (x, y, usuario = "bia", voz = true, nome = "Bia") => ({ usuario, nome
 const LIGADA = { disponivel: true, stun: "stun:stun.l.google.com:19302", turn: null };
 const nomes = a => JSON.parse(JSON.stringify(a.Voz.pares().map(p => p.usuario)));   // vem de outro realm (vm)
 const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.tipo === tipo);
+const todosPosts = a => a.pedidos.filter(p => p.metodo === "POST");
+// avança o relógio em passos de 50 ms e roda os timers pendentes: a fila de saída só solta um sinal quando o espaçamento venceu
+const passar = async (a, ms) => {
+  for (let t = 0; t < ms; t += 50) {
+    a.relogio += 50;
+    for (const tm of [...a.timers]) { const i = a.timers.indexOf(tm); if (i >= 0) { a.timers.splice(i, 1); tm.fn(); } }
+    await a.assentar();
+  }
+};
 
 (async () => {
   // ---- ganho por distância: 1 até 96 px, 0 a partir de 320 px
@@ -113,7 +122,7 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     assert.equal(await p, true);
     assert.equal(a.Voz.estado(), "falando");
     assert.match(a.presenca[0].aba, /^[0-9a-f]{16}$/);
-    assert.deepEqual(a.presenca[0], { ligada: true, aba: a.presenca[0].aba });
+    assert.deepEqual(a.presenca[0], { ligada: true, aba: a.presenca[0].aba, aoFechar: undefined });
     a.Voz.mudo(true);
     assert.equal(a.Voz.estado(), "mudo");
     assert.equal(a.trilhas[0].enabled, false);
@@ -123,7 +132,7 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     a.Voz.desligar();
     assert.equal(a.Voz.estado(), "desligado");
     assert.equal(a.trilhas[0].stopped, true, "o microfone é solto");
-    assert.deepEqual(a.presenca[1], { ligada: false, aba: a.presenca[0].aba }, "a dona desliga com a mesma aba");
+    assert.deepEqual(a.presenca[1], { ligada: false, aba: a.presenca[0].aba, aoFechar: undefined }, "a dona desliga com a mesma aba");
   }
 
   // ---- microfone negado: volta a desligado com um aviso curto
@@ -246,10 +255,10 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     assert.equal(a.presenca.length, antes, "5 s depois ainda não confirma");
     a.relogio += 16000; a.intervalos[0].fn();
     assert.equal(a.presenca.length, antes + 1, "21 s depois confirma a posse");
-    assert.deepEqual(a.presenca.at(-1), { ligada: true, aba: a.presenca[0].aba });
+    assert.deepEqual(a.presenca.at(-1), { ligada: true, aba: a.presenca[0].aba, aoFechar: undefined });
   }
 
-  // ---- quem desliga a voz sai na hora; uma negociação que não fecha em 20 s desiste e avisa; 30 s depois, tenta de novo
+  // ---- quem desliga a voz sai na hora; uma negociação que não fecha em 45 s desiste e avisa; 30 s depois, tenta de novo
   {
     const a = ambiente();
     a.Voz.configurar(LIGADA);
@@ -264,7 +273,7 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     bia.voz = true;
     a.Voz.passo();
     assert.deepEqual(nomes(a), ["bia"], "ligou de novo: nova tentativa");
-    a.relogio += 21000; a.Voz.passo();
+    a.relogio += 46000; a.Voz.passo();
     assert.deepEqual(nomes(a), []);
     assert.match(a.Voz.aviso(), /Não deu para conectar com Bia/);
     a.relogio += 31000; a.Voz.passo();
@@ -329,7 +338,7 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     assert.equal(a.timers[0].ms, 400);
   }
 
-  // ---- o 429 do balde no POST: o sinal volta daqui a pouco, em vez de se perder
+  // ---- o 429 do balde no POST: o sinal volta para o fim da fila e sai de novo depois do espaçamento
   {
     const a = ambiente();
     a.Voz.configurar(LIGADA);
@@ -341,14 +350,65 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     assert.equal(posts(a, "oferta").length, 1);
     a.resposta = { status: 429, json: {} };          // o balde do servidor recusou o POST
     a.pcs[0].onicecandidate({ candidate: { candidate: "c1" } });
-    await a.assentar();
-    assert.equal(posts(a, "candidato").length, 1, "o candidato foi tentado");
-    const reenvio = a.timers.find(t => t.ms === 300);
-    assert.ok(reenvio, "o 429 agenda um reenvio");
+    await passar(a, 400);
+    assert.equal(posts(a, "candidato").length, 1, "o candidato foi tentado depois do espaçamento");
     a.resposta = { status: 200, json: { seq: 0, sinais: [] } };
-    reenvio.fn();
+    await passar(a, 400);
+    assert.equal(posts(a, "candidato").length, 2, "o 429 devolveu o sinal para a fila e ele saiu de novo");
+  }
+
+  // ---- a fila de saída única: com os 8 pares da malha, dois POSTs seguidos nunca saem com menos de PASSO_ENVIO ms
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), ...Array.from({ length: 8 }, (_, i) => em(120 + i * 20, 100, "p" + i, true, "P" + i))];
+    await a.Voz.ligar();
+    a.Voz.passo();
     await a.assentar();
-    assert.equal(posts(a, "candidato").length, 2, "o candidato volta a ser enviado");
+    await passar(a, 4000);
+    const tempos = todosPosts(a).map(p => p.em);
+    assert.equal(tempos.length, 8, "as 8 ofertas saíram");
+    for (let i = 1; i < tempos.length; i++)
+      assert.ok(tempos[i] - tempos[i - 1] >= 250, `o POST ${i} saiu ${tempos[i] - tempos[i - 1]} ms depois do anterior`);
+  }
+
+  // ---- o orçamento se esgota: com o servidor sempre respondendo 429, depois de PRAZO_REENVIO s nenhum POST novo sai
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), em(150, 100)];
+    a.resposta = { status: 429, json: {} };
+    await a.Voz.ligar();
+    a.Voz.passo();
+    await a.assentar();
+    await passar(a, 46000);
+    const total = posts(a, "oferta").length;
+    assert.ok(total > 1, "enquanto o prazo não vencia, o sinal é reenviado");
+    await passar(a, 2000);
+    assert.equal(posts(a, "oferta").length, total, "vencido o prazo, nenhum POST novo sai");
+    assert.ok(total < 45 * 1000 / 250 + 2, `${total} POSTs em 45 s`);
+  }
+
+  // ---- depois de desligar(), nenhum POST de sinalização sai; o aviso ao par sai uma vez só, sem reenvio
+  {
+    const a = ambiente();
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), em(150, 100)];
+    a.resposta = { status: 429, json: {} };
+    await a.Voz.ligar();
+    a.Voz.passo();
+    await a.assentar();
+    a.pcs[0].onicecandidate({ candidate: { candidate: "c1" } });   // um candidato na fila, recusado pelo balde
+    await passar(a, 1000);
+    assert.ok(todosPosts(a).length >= 2, "o candidato estava sendo reenviado");
+    a.Voz.desligar();
+    const depois = todosPosts(a).length;
+    await passar(a, 5000);
+    assert.equal(todosPosts(a).length, depois, "nenhum POST sai depois de desligar");
+    assert.equal(posts(a, "desligar").length, 1, "o aviso ao par saiu uma vez só, mesmo com 429");
   }
 
   // ---- os gatilhos de encerrar: 409 de outra aba, "minha-sala" nula (andar, "Aparecer", TV), pagehide e config sem voz
@@ -363,7 +423,7 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     assert.equal(a.Voz.estado(), "desligado");
     assert.match(a.Voz.aviso(), /outra aba/);
     assert.equal(a.trilhas[0].stopped, true);
-    assert.deepEqual(a.presenca[1], { ligada: false, aba: a.presenca[0].aba }, "a perdedora sai com a aba dela, sem apagar a voz da dona");
+    assert.deepEqual(a.presenca[1], { ligada: false, aba: a.presenca[0].aba, aoFechar: undefined }, "a perdedora sai com a aba dela, sem apagar a voz da dona");
     assert.equal(posts(a, "desligar")[0].corpo.para, "bia", "avisa o par que saiu");
     assert.equal(a.pcs[0].fechada, true);
   }
@@ -378,6 +438,7 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     await b.Voz.ligar();
     b.evento("pagehide", {});
     assert.equal(b.Voz.estado(), "desligado");
+    assert.equal(b.presenca.at(-1).aoFechar, true, "no pagehide a presença sai com keepalive");
     const c = ambiente();
     c.Voz.configurar(LIGADA);
     await c.Voz.ligar();

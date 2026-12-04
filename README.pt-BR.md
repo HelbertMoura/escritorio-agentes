@@ -297,7 +297,7 @@ Sem nenhuma conta, o chat continua só na memória, como antes. Os detalhes est�
 
 Quem tem conta no escritório fala pelo mapa: o botão **Falar** fica no painel de som (o microfone só é pedido depois do clique). Quem está perto se ouve, quem se afasta vai baixando o volume até sumir; o balão no boneco e o texto "falando" na lista do andar mostram quem está transmitindo. O volume da voz tem ajuste próprio no painel de som, separado do mudo do microfone.
 
-O áudio vai direto de um navegador para o outro e **nunca passa pelo servidor**: o escritório só apresenta os navegadores uns aos outros, em memória, e essa sinalização some em até 60 segundos. Não há gravação, histórico nem transcrição, e nada disso gasta token. Uma conta usa a voz em uma aba ou aparelho por vez.
+O áudio vai direto de um navegador para o outro e **nunca passa pelo servidor**: o escritório só apresenta os navegadores uns aos outros, em memória, e essa sinalização some em até 60 segundos (o que venceu sai da memória no próximo pedido de sinalização daquele andar). Não há gravação, histórico nem transcrição, e nada disso gasta token. Uma conta usa a voz em uma aba ou aparelho por vez.
 
 Precisa de **HTTPS** (ou `localhost`): em `http://` numa rede local o botão não aparece e o painel explica o motivo. Sem TURN, a voz usa só o STUN público e pode não atravessar algumas redes; quem administra o prédio configura um TURN em **Personalizar > Voz por proximidade** (endereços, usuário e senha; fica em `dados/voz.json`). Como o navegador precisa da credencial para falar com o TURN, toda pessoa com conta consegue vê-la.
 

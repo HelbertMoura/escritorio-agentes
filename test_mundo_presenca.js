@@ -262,5 +262,30 @@ const ANA = { usuario: "ana", nome: "Ana", aparencia: { color: "#e11d48", eyes: 
     await t.responder("api/ao-vivo", 200, AO_VIVO(4, [{ ...ANA, usuario: "carla", nome: "Carla" }, ANA]));
     assert.equal(t.Vida.pessoas().filter(p => !p.eu).map(p => p.nome).join(), "Ana");
   }
+  // a voz por proximidade (voz.js) liga e desliga pela presença: o POST normal sai sem keepalive e espera um envio já
+  // marcado; com a aba fechando (aoFechar), sai na hora e com keepalive, senão o navegador cancela o pedido
+  {
+    const t = carregar({ hash: `#andar=${ID}` });
+    t.Vida.aoVivo({ invisivel: () => false });
+    await t.responder("api/perfil", 200, { usuario: "eu", nome: "Eu", avatar: null });
+    const m = t.Vida.criarMundo(predio());
+    t.Vida.passo(m, 0.05);
+    const posts = () => t.pedidos.filter(p => p.url.startsWith("api/presenca"));
+    assert.equal(posts().length, 1);
+    assert.equal(posts()[0].opcoes.keepalive, undefined, "o POST normal não leva keepalive");
+    await t.responder("api/presenca", 200, { seq: 1 });
+    t.Vida.voz(true, "aba1");                                 // a voz ligou: a presença sai na hora
+    assert.equal(posts().length, 2);
+    assert.equal(JSON.parse(posts()[1].opcoes.body).voz, true);
+    assert.equal(posts()[1].opcoes.keepalive, undefined);
+    assert.equal(t.Vida.irAte(m, { x: 160, y: 260 }), true);   // um clique: o envio fica marcado para daqui a ENVIO_MIN
+    assert.equal(posts().length, 2, "o clique não manda outro POST agora");
+    t.Vida.voz(false, "aba1");                                // sem aoFechar, espera o envio marcado
+    assert.equal(posts().length, 2);
+    t.Vida.voz(false, "aba1", true);                          // a aba fecha: sai na hora
+    assert.equal(posts().length, 3);
+    assert.equal(posts()[2].opcoes.keepalive, true, "com a aba fechando, o POST de presença leva keepalive");
+    assert.equal(JSON.parse(posts()[2].opcoes.body).voz, false);
+  }
   console.log("test_mundo_presenca: ok");
 })().catch(e => { console.error(e); process.exit(1); });

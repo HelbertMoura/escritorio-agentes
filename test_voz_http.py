@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 
@@ -18,6 +19,7 @@ with open(os.environ["ESCRITORIO_TIMES"], "w", encoding="utf-8") as _f:
     json.dump({"conversas": "ler"}, _f)
 os.environ["AGENTES_ORG"] = "00000000-0000-4000-8000-000000000000"
 import escritorio as e  # noqa: E402
+import voz  # noqa: E402
 
 
 class Acesso:
@@ -105,6 +107,15 @@ class Rotas(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual([(s["de"], s["tipo"], s["dados"]["sdp"]) for s in corpo["sinais"]], [("ana", "oferta", "v=0")])
 
+    def test_429_do_balde_da_voz(self):
+        self.assertEqual(self.marcar("ana")[0], 200)
+        self.assertEqual(self.marcar("bia")[0], 200)
+        sinal = {"para": "bia", "tipo": "candidato", "dados": {"candidato": "c"}}
+        for _ in range(voz.LIMITES[1]):   # a rajada inteira, no mesmo instante
+            self.assertEqual(self.pedir("/api/voz/sinal", sinal)[0], 200)
+        self.assertEqual(self.pedir("/api/voz/sinal", sinal)[0], 429)
+        self.assertEqual(self.pedir("/api/voz/sinais?desde=0", token="bia")[0], 200)   # a leitura tem balde próprio
+
     def test_409_quando_outra_aba_da_mesma_conta_tem_a_voz(self):
         self.assertEqual(self.marcar("ana", voz=True, aba="a1b2c3d4")[0], 200)
         self.assertEqual(self.marcar("ana", voz=True, aba="ffffffff")[0], 409)
@@ -138,6 +149,14 @@ class Rotas(unittest.TestCase):
                                     token="caio")[0], 400)
         self.assertEqual(self.pedir("/api/voz/config", {"turn": None}, token="caio")[0], 200)
         self.assertEqual(e.carregar_voz(), {"turn": None})
+
+    def test_turn_com_disco_cheio(self):
+        turno = {"urls": ["turn:host:3478"], "usuario": "u", "senha": "s"}
+        with unittest.mock.patch.object(e, "gravar", side_effect=OSError("disco cheio")):
+            status, corpo = self.pedir("/api/voz/config", {"turn": turno}, token="caio")
+        self.assertEqual(status, 500)
+        self.assertIn("erro", corpo)
+        self.assertEqual(self.pedir("/api/voz/config", {"turn": turno}, token="caio")[0], 200)
 
 
 if __name__ == "__main__":

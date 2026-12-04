@@ -47,6 +47,23 @@ class Unidade(unittest.TestCase):
             self.v.enviar("principal", "ana", "bia", "desligar", {"sdp": "v=0"})
         self.assertEqual(self.v.receber("principal", "bia", 0)["sinais"], [])   # nada entrou na fila
 
+    def test_dados_que_nao_sao_objeto_e_texto_vazio(self):
+        for dados in (None, "v=0", ["v=0"], 7, {"sdp": ""}, {"sdp": None}):
+            with self.assertRaises(ValueError):
+                self.v.enviar("principal", "ana", "bia", "oferta", dados)
+        self.assertEqual(self.v.receber("principal", "bia", 0)["sinais"], [])   # nada entrou na fila
+
+    def test_desligar_nao_leva_dados(self):
+        self.assertEqual(self.v.enviar("principal", "ana", "bia", "desligar", {}), 1)
+        self.assertEqual(self.v.receber("principal", "bia", 0)["sinais"],
+                         [{"seq": 1, "de": "ana", "tipo": "desligar", "dados": {}}])
+
+    def test_desde_invalido_le_desde_o_comeco(self):
+        self.v.enviar("principal", "ana", "bia", "oferta", {"sdp": "v=0"})
+        for desde in (True, False, "0", -1, 1.5, None):   # o que não é um contador inteiro vale 0
+            self.assertEqual(self.v.receber("principal", "bia", desde)["sinais"],
+                             [{"seq": 1, "de": "ana", "tipo": "oferta", "dados": {"sdp": "v=0"}}])
+
     def test_fila_tem_teto_e_mensagem_vence(self):
         for i in range(voz.FILA_MAX + 5):
             self.r.t += 1
@@ -74,6 +91,23 @@ class Unidade(unittest.TestCase):
         self.v.enviar("principal", "ana", "bia", "oferta", {"sdp": "v=0"})   # o envio segue com a rajada dele
         with self.assertRaises(Limite):
             self.v.receber("principal", "ana", 0)   # só a leitura estoura
+
+    def test_leitura_barrada_pelo_balde(self):
+        for _ in range(voz.LIMITES[1]):   # a rajada inteira da leitura, no mesmo instante
+            self.v.receber("principal", "bia", 0)
+        with self.assertRaises(Limite):
+            self.v.receber("principal", "bia", 0)
+        self.r.t += 1
+        self.v.receber("principal", "bia", 0)   # repõe 4 por segundo
+
+    def test_poda_dos_baldes_acima_de_2048(self):
+        for i in range(2049):   # um balde por pessoa, mesmo de quem não consegue enviar
+            with self.assertRaises(Fora):
+                self.v.enviar("principal", f"velho{i}", "caio", "oferta", {"sdp": "v=0"})
+        self.assertGreater(len(self.v.baldes), 2048)
+        self.r.t += 61
+        self.v.receber("principal", "bia", 0)   # o próximo pedido do andar poda os baldes parados há 60 s ou mais
+        self.assertEqual(set(self.v.baldes), {("leitura", "bia")})
 
     def test_sair_limpa_a_fila(self):
         self.v.enviar("principal", "ana", "bia", "oferta", {"sdp": "v=0"})

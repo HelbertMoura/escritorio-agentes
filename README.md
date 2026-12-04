@@ -297,7 +297,7 @@ With no accounts, the chat stays in memory only, as before. Details in [where ea
 
 Anyone with an account can talk on the map: the **Falar** (talk) button lives in the sound panel (the microphone is only requested after the click). People close to each other hear each other, and the volume fades with distance until it is gone; the bubble on the character and the "falando" (speaking) text in the floor list show who is transmitting. The voice has its own volume in the sound panel, separate from the microphone mute.
 
-Audio goes straight from one browser to another and **never passes through the server**: the office only introduces the browsers to each other, in memory, and that signaling is gone within 60 seconds. There is no recording, history or transcription, and none of it spends tokens. One account uses voice in one tab or device at a time.
+Audio goes straight from one browser to another and **never passes through the server**: the office only introduces the browsers to each other, in memory, and that signaling is gone within 60 seconds (what has expired leaves memory on the next signaling request for that floor). There is no recording, history or transcription, and none of it spends tokens. One account uses voice in one tab or device at a time.
 
 It needs **HTTPS** (or `localhost`): over plain `http://` on a local network the button does not show up and the panel explains why. Without TURN, voice uses only the public STUN and may not cross some networks; whoever runs the building configures a TURN under **Personalizar > Voz por proximidade** (addresses, username and password; stored in `dados/voz.json`). Since the browser needs the credential to talk to the TURN, everyone with an account can see it.
 

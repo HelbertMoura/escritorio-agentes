@@ -1803,26 +1803,29 @@ const Vida = (() => {
     window.dispatchEvent(new CustomEvent("minha-sala", { detail: { sala, nome: sala === null ? null : nome, andar: vivo.andar, seq } }));
   }
 
-  // a voz por proximidade (voz.js): a minha aba liga ou desliga; a presença sai na hora, sem esperar o próximo envio
-  function voz(ligada, aba) {
+  // a voz por proximidade (voz.js): a minha aba liga ou desliga; a presença sai na hora, sem esperar o próximo envio.
+  // aoFechar (a aba fechando): o POST sai na hora e com keepalive, senão o navegador cancela o pedido e a conta fica com a voz ligada
+  function voz(ligada, aba, aoFechar) {
     vivo.voz = !!ligada; vivo.aba = aba || vivo.aba;
-    vivo.enviado = -1e9; enviarPresenca();
+    vivo.enviado = -1e9; enviarPresenca(aoFechar);
   }
 
   // POST /api/presenca com a posição e o destino do meu boneco: no máximo 1 a cada ENVIO_MIN ms (o que chega no meio
-  // espera e sai com o estado mais novo). Falhou (429, queda): tenta de novo em 2 s
-  function enviarPresenca() {
-    if (!vivo.eu || vivo.envio) return;
+  // espera e sai com o estado mais novo). Falhou (429, queda): tenta de novo em 2 s. aoFechar: a aba está fechando, o
+  // POST sai na hora (sem esperar o ENVIO_MIN nem um envio já marcado) e com keepalive
+  function enviarPresenca(aoFechar) {
+    if (!vivo.eu || (vivo.envio && !aoFechar)) return;
     const falta = vivo.enviado + ENVIO_MIN - performance.now();
-    if (falta > 0) { vivo.envio = setTimeout(() => { vivo.envio = 0; enviarPresenca(); }, falta); return; }
+    if (falta > 0 && !aoFechar) { vivo.envio = setTimeout(() => { vivo.envio = 0; enviarPresenca(); }, falta); return; }
     const eu = vivo.eu, fim = eu.rota.length ? eu.rota[eu.rota.length - 1] : null;
     vivo.enviado = performance.now();
     const corpo = { x: coord(eu.x), y: coord(eu.y), destino: fim && [coord(fim[0]), coord(fim[1])], sala: eu.sala, olha: eu.olha, voz: !!vivo.voz, aba: vivo.aba || null };
     const ger = vivo.ger, nome = eu.salaNome, falhou = () => {
       if (ger === vivo.ger && vivo.eu && !vivo.envio) vivo.envio = setTimeout(() => { vivo.envio = 0; enviarPresenca(); }, 2000);
     };
-    fetch(Andar.com("api/presenca", vivo.andar), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(corpo) }).then(async r => {
+    const opcoes = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) };
+    if (aoFechar) opcoes.keepalive = true;   // a aba fecha: o navegador precisa levar o pedido até o fim
+    fetch(Andar.com("api/presenca", vivo.andar), opcoes).then(async r => {
       if (r.status === 409) {   // outra aba ou aparelho da mesma conta está com a voz ligada: esta aba desliga (voz.js)
         vivo.voz = false;
         window.dispatchEvent(new CustomEvent("voz-mudou", { detail: { ligada: false, motivo: "outra-aba" } }));

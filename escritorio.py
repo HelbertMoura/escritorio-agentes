@@ -5225,7 +5225,11 @@ class Pagina(BaseHTTPRequestHandler):
                 turno = validar_turn(dados["turn"])
             except ValueError as x:
                 return self._json(*erro(400, "pedido", str(x)[:120]))
-            gravar(ARQ_VOZ, json.dumps({"turn": turno}).encode("utf-8"))
+            try:
+                gravar(ARQ_VOZ, json.dumps({"turn": turno}).encode("utf-8"))
+            except OSError as x:
+                log(evento="voz", resultado="nao_gravou", detalhe=type(x).__name__)
+                return self._json(*erro(500, "gravar", "Não deu para salvar o TURN agora."))
             return self._json(200, {"ok": True})
         tamanho = self.headers.get("Content-Length") or "0"
         if not re.fullmatch(r"[0-9]{1,7}", tamanho) or int(tamanho) > 16384:   # isdigit() aceita "²", que o int() não lê
