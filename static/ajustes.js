@@ -894,6 +894,43 @@ const Ajustes = (() => {
     }
   });
 
+  // ---------- voz por proximidade: o TURN (POST /api/voz/config, só o admin do prédio) --------------
+  // Sem TURN a voz usa só o STUN público; com TURN, um retransmissor para atravessar redes fechadas. A credencial vai no
+  // /api/config para quem tem sessão, porque o navegador precisa dela para falar com o TURN.
+  function mostrarVoz() {
+    const t = cfg && cfg.voz && cfg.voz.turn && typeof cfg.voz.turn === "object" ? cfg.voz.turn : null;
+    $("voz-turn-urls").value = t && Array.isArray(t.urls) ? t.urls.join("\n") : "";
+    $("voz-turn-usuario").value = t && typeof t.usuario === "string" ? t.usuario : "";
+    $("voz-turn-senha").value = t && typeof t.senha === "string" ? t.senha : "";
+    aviso("voz-aviso", "");
+  }
+  async function salvarVoz(turn) {
+    const botoes = [...document.querySelectorAll("#a-voz button")];
+    botoes.forEach(b => { b.disabled = true; });
+    aviso("voz-aviso", "Salvando…");
+    try {
+      await pedir("api/voz/config", { turn }, true);
+      if (cfg) cfg.voz = { ...(cfg.voz || {}), turn };
+      mostrarVoz();
+      if (window.Voz && cfg) Voz.configurar(cfg.voz);   // esta aba já passa a usar o que vale
+      aviso("voz-aviso", turn ? "Pronto: a voz passa a usar este TURN." : "Pronto: a voz voltou a usar só o STUN público.", "ok");
+    } catch (e) { aviso("voz-aviso", `Não salvou: ${e.message}`, "ruim"); }
+    finally { botoes.forEach(b => { b.disabled = false; }); }
+  }
+  function ligarVoz() {
+    $("form-voz").addEventListener("submit", ev => {
+      ev.preventDefault();
+      const urls = $("voz-turn-urls").value.split("\n").map(u => u.trim()).filter(Boolean);
+      const usuario = $("voz-turn-usuario").value.trim(), senha = $("voz-turn-senha").value;
+      if (urls.length > 4) { aviso("voz-aviso", "No máximo 4 endereços.", "ruim"); $("voz-turn-urls").focus(); return; }
+      if (!urls.length) { salvarVoz(null); return; }
+      if (!usuario || !senha) { aviso("voz-aviso", "Com endereço, o TURN precisa de usuário e senha.", "ruim"); (!usuario ? $("voz-turn-usuario") : $("voz-turn-senha")).focus(); return; }
+      salvarVoz({ urls, usuario, senha });
+    });
+    $("voz-tirar").addEventListener("click", () => salvarVoz(null));
+  }
+  ligarVoz();
+
   // ---------- abrir (a cada ida ao Personalizar) -------------------------------------------
   function abrir(c) {
     if (!c) return;
@@ -908,10 +945,12 @@ const Ajustes = (() => {
     // extra, onde quem administra o andar escolhe a cidade dele; no saguão não há times nem conexão
     const p = Andar.perfil(c);
     $("a-datas").hidden = !p.predio;
+    $("a-voz").hidden = !p.predio;   // o TURN da voz é do prédio
     $("a-clima").hidden = modoAndar ? !p.admin : !p.predio;
     $("a-equipe").hidden = p.noSaguao;
     if (p.admin) { if (p.predio) lerAndares(); else $("a-andares").hidden = true; lerMembros(); }   // membro e pessoa não têm estas abas (o servidor também barra)
     mostrarConexaoAndar();
+    mostrarVoz();
     if (primeira) {   // as datas em edição ficam enquanto a página estiver aberta, mesmo saindo e voltando
       const f = c.festas && typeof c.festas === "object" ? c.festas : {};
       const rev = aj.rev && Number.isInteger(aj.rev.festas) ? aj.rev.festas : 0;
