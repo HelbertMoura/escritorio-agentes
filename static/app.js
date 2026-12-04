@@ -42,6 +42,7 @@ async function iniciar() {
   if (!Brincar.demo && Andar.seguir(config)) marcarAndarNaUrl();
   Expediente.definir(config.expediente);   // sem a chave (demonstração, servidor antigo): 07:00 às 20:00
   if (window.Radio) Radio.configurar(config.radio);   // a rádio da internet do andar (Personalizar), ou nenhuma
+  if (window.Voz) Voz.configurar(config.voz);   // a voz por proximidade: sem a chave (servidor antigo, demonstração, prévia), indisponível
   const pasta = `tema/`;
   const mapaJson = await json(pasta + "atlas.json");
   const img = await imagem(`${pasta}atlas.png?v=${encodeURIComponent(mapaJson.versao || "")}`);
@@ -3141,7 +3142,7 @@ $("tentar").addEventListener("click", () => { $("faixa-erro-txt").textContent = 
 
 // ---------- som --------------------------------------------------------------------
 // painel de som: liga/desliga geral, volume e cada tipo de som
-const CATEGORIAS = [["teclado", "Teclado de quem digita"], ["conversa", "Conversas (simlês)"], ["jogos", "Jogos"], ["avisos", "Avisos de aprovação"], ["clima", "Chuva e trovão"], ["ambiente", "Portas e ambiente"]];
+const CATEGORIAS = [["teclado", "Teclado de quem digita"], ["conversa", "Conversas (simlês)"], ["jogos", "Jogos"], ["avisos", "Avisos de aprovação"], ["clima", "Chuva e trovão"], ["ambiente", "Portas e ambiente"], ["voz", "Voz das pessoas"]];
 function montarPainelSom() {
   const p = $("painel-som"), c = Som.config;
   p.replaceChildren();
@@ -3152,13 +3153,17 @@ function montarPainelSom() {
   vol.addEventListener("input", () => Som.ajustar({ volume: +vol.value }));
   const lv = elem("label", "linha-som volume"); lv.append(elem("span", null, "Volume"), vol); p.append(lv);
   for (const [k, rot] of CATEGORIAS) { const i = elem("input"); i.type = "checkbox"; i.checked = c[k]; i.addEventListener("change", () => Som.ajustar({ [k]: i.checked })); p.append(linha(rot, i)); }
+  const volVoz = elem("input"); volVoz.type = "range"; volVoz.min = "0"; volVoz.max = "1"; volVoz.step = "0.05"; volVoz.value = c.vozVolume ?? 0.8; volVoz.setAttribute("aria-label", "Volume da voz");
+  volVoz.addEventListener("input", () => Som.ajustar({ vozVolume: +volVoz.value }));
+  const lvVoz = elem("label", "linha-som volume"); lvVoz.append(elem("span", null, "Volume da voz"), volVoz); lvVoz.hidden = !(window.Voz && Voz.disponivel()); p.append(lvVoz);
+  if (window.Voz) Voz.painel(p, document);
 }
 function atualizarBotaoSom() {
   const on = Som.ligado;
   $("som").setAttribute("aria-pressed", String(on));
   $("som").setAttribute("aria-label", on ? "Sons ligados: abrir ajustes" : "Sons desligados: abrir ajustes");
 }
-function fecharPainelSom(devolverFoco) { const p = $("painel-som"); if (p.hidden) return; p.hidden = true; $("som").setAttribute("aria-expanded", "false"); if (devolverFoco) $("som").focus(); }
+function fecharPainelSom(devolverFoco) { const p = $("painel-som"); if (p.hidden) return; p.hidden = true; if (window.Voz) Voz.fecharPainel(); $("som").setAttribute("aria-expanded", "false"); if (devolverFoco) $("som").focus(); }
 if (window.Simular) { $("simular").hidden = false; $("simular").addEventListener("click", () => Simular.abrir()); }   // simular.js: data, hora e clima (só visual)
 $("som").addEventListener("click", ev => {
   ev.stopPropagation();
@@ -3772,7 +3777,7 @@ async function trocarAndar(id, aviso) {
     reiniciarAndar();
     enquadradoInicial = false; cam.mexeu = false;   // o novo andar enquadra de novo, mesmo se a câmera foi mexida no anterior
     Andar.seguir(c);   // pediu o principal sem ter acesso: o servidor respondeu pelo primeiro andar da conta
-    config = c; Expediente.definir(c.expediente); if (window.Radio) Radio.configurar(c.radio); aplicarConfig();
+    config = c; Expediente.definir(c.expediente); if (window.Radio) Radio.configurar(c.radio); if (window.Voz) Voz.configurar(c.voz); aplicarConfig();
     await trocarLogo(config.logo);   // o logo do mapa é o do andar novo (o do topo já trocou no aplicarMarca)
     marcarAndarNaUrl();
     if (!$("v-personalizar").hidden) Ajustes.abrir(config);

@@ -419,5 +419,87 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     assert.equal(n, antes, "depois de sair, não avisa mais");
   }
 
+  // ---- o painel de som: o rótulo e o aria-pressed do Falar e do mudo, o estado por texto e o contador
+  {
+    const a = ambiente();
+    const doc = { createElement: tag => ({ tag, type: "", className: "", textContent: "", hidden: false, attrs: {}, filhos: [], fn: {},
+      setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(ev, f) { this.fn[ev] = f; }, append(...f) { this.filhos.push(...f); } }) };
+    const el = doc.createElement("div");
+    a.Voz.painel(el, doc);   // ainda sem config (servidor antigo, demonstração, prévia): o botão não aparece e o painel diz por quê
+    const [falar, mudo, txt] = el.filhos;
+    assert.equal(falar.hidden, true);
+    assert.match(txt.textContent, /não está disponível/);
+    a.Voz.configurar(LIGADA);   // mudou() pinta o painel: o botão aparece
+    assert.equal(falar.hidden, false);
+    assert.equal(falar.textContent, "Falar");
+    assert.equal(falar.attrs["aria-pressed"], "false");
+    assert.equal(mudo.hidden, true, "sem a voz ligada, não há mudo");
+    assert.equal(txt.attrs.role, "status");
+    assert.match(txt.textContent, /desligada/);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), em(150, 100), em(200, 100, "caio")];
+    falar.fn.click();
+    await a.assentar();
+    assert.equal(a.Voz.estado(), "falando");
+    assert.equal(falar.textContent, "Desligar a voz");
+    assert.equal(falar.attrs["aria-pressed"], "true");
+    assert.equal(mudo.hidden, false);
+    a.Voz.passo();
+    assert.equal(txt.textContent, "2 pessoas por perto.");
+    mudo.fn.click();
+    assert.equal(a.Voz.estado(), "mudo");
+    assert.equal(mudo.textContent, "Tirar o mudo");
+    assert.equal(mudo.attrs["aria-pressed"], "true");
+    assert.equal(falar.textContent, "Desligar a voz");
+    mudo.fn.click();
+    assert.equal(a.Voz.estado(), "falando");
+    assert.equal(mudo.textContent, "Mudo");
+    falar.fn.click();
+    assert.equal(a.Voz.estado(), "desligado");
+    assert.equal(falar.textContent, "Falar");
+    assert.equal(falar.attrs["aria-pressed"], "false");
+    assert.equal(txt.textContent, "A voz está desligada.");
+    a.window.isSecureContext = false;   // sem HTTPS: o botão some e o painel explica
+    a.Voz.configurar(LIGADA);
+    assert.equal(falar.hidden, true);
+    assert.match(txt.textContent, /HTTPS/);
+    a.window.isSecureContext = true;
+    delete a.window.RTCPeerConnection;   // navegador sem áudio ponto a ponto: idem
+    a.Voz.configurar(LIGADA);
+    assert.equal(falar.hidden, true);
+    assert.match(txt.textContent, /ponto a ponto/);
+    a.Voz.fecharPainel();
+    a.Voz.configurar(LIGADA);   // mudou() sem painel: nada quebra
+  }
+
+  // ---- a voz no som.js: a categoria e o volume próprios, lembrados neste navegador; quem já tinha ajuste salvo ganha o padrão
+  {
+    const carregarSom = guardado => {
+      const localStorage = { getItem: k => (k in guardado ? guardado[k] : null), setItem: (k, v) => { guardado[k] = String(v); } };
+      const contexto = { localStorage, addEventListener() {}, window: {} };
+      vm.runInNewContext(fs.readFileSync("static/som.js", "utf8"), contexto);
+      return contexto.window.Som;
+    };
+    const guarda = {};
+    const Som = carregarSom(guarda);
+    assert.equal(Som.config.voz, true);
+    assert.equal(Som.config.vozVolume, 0.8);
+    Som.ajustar({ voz: false, vozVolume: 0.3 });
+    assert.equal(Som.config.voz, false);
+    assert.equal(Som.config.vozVolume, 0.3);
+    const salvo = JSON.parse(guarda["escritorio.som2"]);
+    assert.equal(salvo.voz, false);
+    assert.equal(salvo.vozVolume, 0.3, "o ajuste da voz fica lembrado neste navegador");
+    const antigo = carregarSom({ "escritorio.som2": '{"ligado":true,"volume":0.4}' });
+    assert.equal(antigo.config.voz, true);
+    assert.equal(antigo.config.vozVolume, 0.8);
+    assert.equal(antigo.config.volume, 0.4, "o que já estava salvo continua");
+  }
+  // ---- os encaixes da voz no app.js: a categoria do painel de som, o painel da voz e a configuração (asserções de fonte)
+  {
+    const app = fs.readFileSync("static/app.js", "utf8");
+    for (const trecho of ['["voz", "Voz das pessoas"]', "Voz.painel(p, document)", "Voz.fecharPainel()", "Voz.configurar(config.voz)", "Voz.configurar(c.voz)"]) assert.ok(app.includes(trecho), trecho);
+  }
+
   console.log("voz.js: todos os testes passaram.");
 })().catch(e => { console.error(e); process.exit(1); });

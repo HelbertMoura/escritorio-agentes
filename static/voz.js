@@ -15,6 +15,7 @@ const Voz = (() => {
   let cfg = null;                                     // { disponivel, stun, turn } do /api/config (app.js chama Voz.configurar)
   let estado = "desligado", aviso = "", aba = null, eu = null, mic = null, silencio = false;
   let seq = 0, timer = 0, intervalo = LEITURA, lendo = false, alcance = 0, ultimoPasso = 0, ctx = null, batidaTimer = 0;
+  let painelAtual = null;   // { falar, mudo, texto }: os elementos do painel de som (app.js) enquanto está aberto
   let ultimaConfirmacao = 0;                          // s: o último instante em que esta aba confirmou a posse da voz ao servidor
   const pares = new Map();     // usuario -> { pc, audio, fonte, analisador, dados, candidatos, negociando, desde, foraDesde, falando, acima, abaixo, volume }
   const espera = new Map();    // usuario -> instante (s) até quando não se tenta de novo
@@ -48,6 +49,7 @@ const Voz = (() => {
   const disponivel = () => motivo() === "";
 
   function mudou() {
+    pintarPainel();
     for (const fn of [...ouvintes]) { try { fn(); } catch (e) { /* um ouvinte quebrado não derruba a voz */ } }
   }
 
@@ -338,13 +340,43 @@ const Voz = (() => {
     negociando: par.negociando, volume: par.volume, falando: par.falando }));
   const falando = u => { const par = pares.get(u); return !!(par && par.falando); };
 
+  // ---------- o painel de som (app.js chama Voz.painel): o botão Falar, o mudo e o estado por texto ----------
+  function textoPainel() {
+    if (aviso) return aviso;
+    if (estado === "conectando") return "Conectando…";
+    if (estado === "desligado") return disponivel() ? "A voz está desligada." : motivo();
+    return alcance === 1 ? "1 pessoa por perto." : alcance ? alcance + " pessoas por perto." : "Ninguém por perto com a voz ligada.";
+  }
+  function pintarPainel() {
+    if (!painelAtual) return;
+    const ligado = estado !== "desligado", noMudo = estado === "mudo";
+    painelAtual.falar.hidden = !disponivel();   // sem HTTPS, sem servidor novo ou sem WebRTC: sem botão, e o texto diz por quê
+    painelAtual.falar.textContent = ligado ? "Desligar a voz" : "Falar";
+    painelAtual.falar.setAttribute("aria-pressed", ligado ? "true" : "false");
+    painelAtual.mudo.textContent = noMudo ? "Tirar o mudo" : "Mudo";
+    painelAtual.mudo.setAttribute("aria-pressed", noMudo ? "true" : "false");
+    painelAtual.mudo.hidden = !(estado === "falando" || noMudo);
+    painelAtual.texto.textContent = textoPainel();
+  }
+  function painel(el, doc) {
+    const botao = (classe, rotulo) => { const b = doc.createElement("button"); b.type = "button"; b.className = classe; b.textContent = rotulo; return b; };
+    const btnFalar = botao("botao voz-falar", "Falar"), btnMudo = botao("botao secundario voz-mudo", "Mudo");
+    const txt = doc.createElement("p"); txt.className = "voz-estado"; txt.setAttribute("role", "status");
+    btnFalar.addEventListener("click", () => { if (estado === "desligado") ligar(); else desligar(); });
+    btnMudo.addEventListener("click", () => mudo(estado !== "mudo"));
+    el.append(btnFalar, btnMudo, txt);
+    painelAtual = { falar: btnFalar, mudo: btnMudo, texto: txt };
+    pintarPainel();
+  }
+  function fecharPainel() { painelAtual = null; }
+
   window.addEventListener("aovivo", ev => { const d = ev && ev.detail; if (d && typeof d.eu === "string" && d.eu) eu = d.eu; });
   window.addEventListener("minha-sala", ev => { if (ev && ev.detail && ev.detail.sala === null) desligar(); });   // andar, "Aparecer", TV
   window.addEventListener("voz-mudou", ev => { if (ev && ev.detail && ev.detail.ligada === false) desligar("A voz está ligada em outra aba ou aparelho."); });
   window.addEventListener("pagehide", () => desligar());
 
   return { configurar, ligar, desligar, mudo, estado: () => estado, aviso: () => aviso, disponivel, motivo, noAlcance, falando,
-    aoMudar, passo, pares: listaPares, ganho, RAIO, CHEIO, HISTERESE, TEMPO_HISTERESE, MAX_PARES };
+    aoMudar, passo, pares: listaPares, painel, fecharPainel, ganho, RAIO, CHEIO, HISTERESE, TEMPO_HISTERESE, MAX_PARES };
 })();
 
 window.Voz = Voz;
