@@ -6,6 +6,9 @@ All notable changes to this project are listed here, newest first. The format fo
 
 ## Unreleased
 
+### Added
+- **Proximity voice:** anyone with an account can talk on the map, with peer-to-peer audio between browsers (the server only introduces one to the other, in memory, with no disk and no log). Volume fades with distance, the bubble and the "falando" (speaking) text show who is transmitting, and the sound panel has the **Falar** (talk) button, mute and the voice volume. HTTPS only; optional TURN under **Personalizar > Voz por proximidade**; one account uses voice in one tab or device at a time.
+
 ## 2.5.1 · 2026-11-29 · Guides for every source
 
 Release [`v2.5.1`](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v2.5.1). Commits: [`v2.5.0...v2.5.1`](https://github.com/HelbertMoura/escritorio-agentes/compare/v2.5.0...v2.5.1).

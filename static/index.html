@@ -555,6 +555,21 @@
             <ul id="reunioes-links" class="reunioes-links"></ul>
             <p id="reunioes-links-aviso" class="aviso-form" role="status"></p>
           </section>
+          <section id="a-voz" class="cartao ajuste so-admin" aria-labelledby="t-voz" hidden>
+            <h2 id="t-voz">Voz por proximidade</h2>
+            <p class="ajuda">A equipe fala pelo mapa: quem está perto se ouve, quem se afasta some. O áudio vai direto de um navegador para o outro e não passa pelo servidor. Sem TURN, a voz usa só o STUN público e pode não atravessar algumas redes; com TURN, ela passa por um retransmissor.</p>
+            <form id="form-voz" class="form-andar" novalidate aria-labelledby="t-voz">
+              <label for="voz-turn-urls">Endereços do TURN (um por linha)</label>
+              <textarea id="voz-turn-urls" rows="3" maxlength="900" spellcheck="false" autocomplete="off" placeholder="turn:turn.exemplo.com:3478" aria-describedby="voz-turn-ajuda"></textarea>
+              <label for="voz-turn-usuario">Usuário do TURN</label>
+              <input id="voz-turn-usuario" type="text" maxlength="128" autocomplete="off">
+              <label for="voz-turn-senha">Senha do TURN</label>
+              <input id="voz-turn-senha" type="password" maxlength="128" autocomplete="off" aria-describedby="voz-turn-ajuda">
+              <p id="voz-turn-ajuda" class="ajuda">Até 4 endereços, com esquema stun, stuns, turn ou turns. Quem tem conta no escritório vê a credencial, porque o navegador precisa dela para falar com o TURN.</p>
+              <p id="voz-aviso" class="aviso-form" role="status"></p>
+              <div class="acoes"><button id="voz-salvar" class="botao" type="submit">Salvar TURN</button><button id="voz-tirar" class="botao secundario" type="button">Tirar o TURN</button></div>
+            </form>
+          </section>
           <section id="a-conexao" class="cartao ajuste so-admin" aria-labelledby="t-conexao" hidden>
             <h2 id="t-conexao">Conexão deste andar</h2>
             <p class="ajuda">Este andar mostra os agentes do workspace dele no agentes.chat. Conecte com uma conta desse workspace; ao desconectar, o escritório esquece a autorização e os agentes saem do mapa.</p>
@@ -1007,6 +1022,7 @@
   <script src="reunioes.js?v=157"></script>
   <script src="times_auto.js?v=157"></script>
   <script src="recepcao.js?v=157"></script>
+  <script src="voz.js?v=157"></script>
   <script src="app.js?v=157"></script>
   <script src="personalizar.js?v=157"></script>
   <script src="ajustes.js?v=157"></script>
