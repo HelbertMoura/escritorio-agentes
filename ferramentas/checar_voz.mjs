@@ -29,7 +29,7 @@ const pastaTom = tomFalso();
 // no navegador: o escritório carregado, o meu boneco parado e o outro no andar
 const PRONTO = '!!document.getElementById("som") && !!window.Voz && Voz.disponivel() && !!window.Vida && Vida.pessoas().some(p => p.eu) && Vida.pessoas().some(p => !p.eu)';
 const PARADO = '(() => { const eu = Vida.pessoas().find(p => p.eu); return !!eu && eu.rota.length === 0; })()';
-const ESTADO = '(() => { const l = Vida.pessoas(), eu = l.find(p => p.eu), o = l.find(p => !p.eu), par = Voz.pares()[0] || null; return {d: o ? Math.hypot(o.x - eu.x, o.y - eu.y) : -1, pares: Voz.pares().length, volume: par ? par.volume : -1, estado: Voz.estado()}; })()';
+const ESTADO = '(() => { const l = Vida.pessoas(), eu = l.find(p => p.eu), o = l.find(p => !p.eu), par = Voz.pares()[0] || null, au = (window.__audios || [])[0]; return {d: o ? Math.hypot(o.x - eu.x, o.y - eu.y) : -1, pares: Voz.pares().length, volume: par ? par.volume : -1, audio: au ? au.volume : -1, estado: Voz.estado()}; })()';
 const MEIO = [[208, 0], [-208, 0], [0, 208], [0, -208], [150, 150], [-150, 150], [150, -150], [-150, -150]];
 const LONGE = [[420, 0], [-420, 0], [0, 420], [0, -420], [300, 300], [-300, 300], [300, -300], [-300, -300], [440, 120], [-440, 120], [440, -120], [-440, -120], [120, 440], [-120, 440], [120, -440], [-120, -440]];
 
@@ -63,7 +63,8 @@ async function novaAba(porta, caminho, pronta) {
     'window.__csp = []; window.__mic = null;',
     'addEventListener("securitypolicyviolation", ev => window.__csp.push(ev.violatedDirective + " " + ev.blockedURI));',
     'if (navigator.mediaDevices) { const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);',
-    '  navigator.mediaDevices.getUserMedia = async c => { window.__mic = await g(c); return window.__mic; }; }'].join('\n')});
+    '  navigator.mediaDevices.getUserMedia = async c => { window.__mic = await g(c); return window.__mic; }; }',
+    'if (window.Audio) { const A = window.Audio; window.Audio = function () { const a = new A(); (window.__audios = window.__audios || []).push(a); return a; }; }'].join('\n')});
   await cdp('Page.navigate', {url: base + caminho});
   for (let i = 0; i < 150; i++) { await aguarde(100); try { if (await avaliar(pronta)) return {avaliar, cdp}; } catch {} }
   erro('A página não ficou pronta: ' + caminho);
@@ -83,11 +84,13 @@ async function salvar(aba, arquivo) { const {data} = await aba.cdp('Page.capture
 async function andar(aba, dx, dy) {
   if (!await aba.avaliar('(() => { const o = Vida.pessoas().find(p => !p.eu); return Vida.irAte(mundo, {x: o.x + ' + dx + ', y: o.y + ' + dy + '}); })()')) return null;
   const amostras = [];
+  let fechou = 0;   // quando o par fechou, se fechou durante a caminhada (ms desde a época)
   for (let i = 0; i < 900; i++) {
     await aguarde(100);
     const e = await aba.avaliar(ESTADO);
-    if (e.pares) amostras.push([e.d, e.volume]);
-    if (await aba.avaliar(PARADO)) return {d: e.d, amostras};
+    if (e.pares) amostras.push([e.d, e.volume, e.audio, Date.now()]);
+    else if (!fechou) fechou = Date.now();
+    if (await aba.avaliar(PARADO)) return {d: e.d, amostras, fechou};
   }
   return null;
 }
@@ -141,19 +144,30 @@ try {
   let meio = null;
   for (const [dx, dy] of MEIO) { meio = await andar(b, dx, dy); if (meio && meio.d >= 130 && meio.d <= 300) break; meio = null; }
   if (!meio) erro('Não achei um ponto a meia distância');
-  for (const [d, v] of meio.amostras) {
+  for (const [d, v, au] of meio.amostras) {
     const esperado = Math.max(0, Math.min(1, (320 - d) / (320 - 96))) * vozVolume;
     if (Math.abs(v - esperado) > 0.02) erro('Volume fora do esperado a ' + Math.round(d) + ' px: ' + v + ' (esperado ' + esperado + ')');
+    if (Math.abs(au - esperado) > 0.02) erro('Volume aplicado fora do esperado a ' + Math.round(d) + ' px: ' + au + ' (esperado ' + esperado + ')');
   }
   if (!meio.amostras.some(([, v]) => v > 0 && v < vozVolume)) erro('O volume não caiu ao afastar');
-  console.log('Ao afastar, o volume caiu com a distância (' + meio.amostras.length + ' amostras; a ' + Math.round(meio.d) + ' px, ' + meio.amostras.at(-1)[1].toFixed(2) + ').');
+  if (!meio.amostras.some(([, , au]) => au > 0 && au < vozVolume)) erro('O volume aplicado não caiu ao afastar');
+  console.log('Ao afastar, o volume caiu com a distância (' + meio.amostras.length + ' amostras; a ' + Math.round(meio.d) + ' px, ' + meio.amostras.at(-1)[2].toFixed(2) + ').');
 
   // além do raio: 5 s depois o par fecha, e a voz segue ligada
   let longe = null;
   for (const [dx, dy] of LONGE) { longe = await andar(b, dx, dy); if (longe && longe.d >= 385) break; longe = null; }
   if (!longe) erro('Não achei um ponto além do raio');
+  const faixa = longe.amostras.filter(([d]) => d > 300 && d < 384), cruzou = longe.amostras.find(([d]) => d > 384);
+  if (!faixa.length) erro('O par fechou antes da faixa de histerese (entre 300 e 384 px)');
+  if (!cruzou) erro('O par fechou antes de a distância passar de 384 px');
+  if (!longe.fechou) {   // a Bia parou antes de o par fechar: espera o fechamento nesta aba, que é quem mede a histerese
+    if (!await ate(b, 'Voz.pares().length === 0', 15000)) erro('O par não fechou além do raio: ' + JSON.stringify(await b.avaliar(ESTADO)));
+    longe.fechou = Date.now();
+  }
+  const espera = longe.fechou - cruzou[3];
+  if (espera < 4500 || espera > 7000) erro('O par não fechou cerca de 5 s depois de sair do raio: ' + (espera / 1000).toFixed(1) + ' s');
   for (const aba of [a, b]) if (!await ate(aba, 'Voz.pares().length === 0 && Voz.estado() === "falando"', 15000)) erro('O par não fechou além do raio: ' + JSON.stringify(await aba.avaliar(ESTADO)));
-  console.log('Além do raio, o par fechou depois de 5 s e a voz segue ligada.');
+  console.log('Além do raio, o par fechou depois de ' + (espera / 1000).toFixed(1) + ' s e a voz segue ligada.');
 
   // Desligar a voz: solta o microfone
   for (const aba of [a, b]) {
