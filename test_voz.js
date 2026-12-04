@@ -9,6 +9,7 @@ const vm = require("node:vm");
 function ambiente(opcoes = {}) {
   const ouvintes = {}, timers = [], intervalos = [], pedidos = [], pcs = [], audios = [], trilhas = [], presenca = [];
   let relogio = 1000, idTimer = 0, resposta = { status: 200, json: { seq: 0, sinais: [] } }, pessoas = [], nivel = 0;
+  let fichas = opcoes.balde ? opcoes.balde[1] : 0, antes = relogio / 1000;   // o balde do servidor, quando opcoes.balde = [taxa, rajada]
   class PC {
     constructor(cfg) { this.cfg = cfg; this.trilhas = []; this.candidatos = []; this.localDescription = null; this.remoteDescription = null;
       this.signalingState = "stable"; this.connectionState = "new"; this.fechada = false; pcs.push(this); }
@@ -48,8 +49,16 @@ function ambiente(opcoes = {}) {
       return Promise.resolve({ getTracks: () => [t], getAudioTracks: () => [t] });
     } } },
     fetch: (u, op) => {
-      pedidos.push({ url: u, metodo: (op && op.method) || "GET", corpo: op && op.body ? JSON.parse(op.body) : null, em: relogio });
-      const r = resposta;
+      const metodo = (op && op.method) || "GET";
+      let r = resposta;
+      if (opcoes.balde && metodo === "POST") {   // o único POST é o de sinalização: gasta uma ficha do balde
+        const t = relogio / 1000;
+        fichas = Math.min(opcoes.balde[1], fichas + (t - antes) * opcoes.balde[0]);
+        antes = t;
+        if (fichas < 1) r = { status: 429, json: {} };
+        else fichas -= 1;
+      }
+      pedidos.push({ url: u, metodo, corpo: op && op.body ? JSON.parse(op.body) : null, em: relogio, status: r.status });
       return Promise.resolve({ ok: r.status >= 200 && r.status < 300, status: r.status, json: () => Promise.resolve(r.json) });
     },
     Vida: { pessoas: () => pessoas, voz: (ligada, aba, aoFechar) => presenca.push({ ligada, aba, aoFechar }) },
@@ -351,10 +360,11 @@ const passar = async (a, ms) => {
     a.resposta = { status: 429, json: {} };          // o balde do servidor recusou o POST
     a.pcs[0].onicecandidate({ candidate: { candidate: "c1" } });
     await passar(a, 400);
-    assert.equal(posts(a, "candidato").length, 1, "o candidato foi tentado depois do espaçamento");
+    const tentados = posts(a, "candidato").length;   // com o passo de 90 ms, 400 ms cabem mais de uma tentativa
+    assert.ok(tentados >= 1, "o candidato foi tentado depois do espaçamento");
     a.resposta = { status: 200, json: { seq: 0, sinais: [] } };
     await passar(a, 400);
-    assert.equal(posts(a, "candidato").length, 2, "o 429 devolveu o sinal para a fila e ele saiu de novo");
+    assert.ok(posts(a, "candidato").length > tentados, "o 429 devolveu o sinal para a fila e ele saiu de novo");
   }
 
   // ---- a fila de saída única: com os 8 pares da malha, dois POSTs seguidos nunca saem com menos de PASSO_ENVIO ms
@@ -370,7 +380,26 @@ const passar = async (a, ms) => {
     const tempos = todosPosts(a).map(p => p.em);
     assert.equal(tempos.length, 8, "as 8 ofertas saíram");
     for (let i = 1; i < tempos.length; i++)
-      assert.ok(tempos[i] - tempos[i - 1] >= 250, `o POST ${i} saiu ${tempos[i] - tempos[i - 1]} ms depois do anterior`);
+      assert.ok(tempos[i] - tempos[i - 1] >= 90, `o POST ${i} saiu ${tempos[i] - tempos[i - 1]} ms depois do anterior`);
+  }
+
+  // ---- a malha de 8 pares com 27 candidatos cada sai inteira, sem 429, dentro do prazo de 45 s
+  {
+    const a = ambiente({ balde: [12, 24] });
+    a.Voz.configurar(LIGADA);
+    a.evento("aovivo", { eu: "ana" });
+    a.pessoas = [eu(100, 100), ...Array.from({ length: 8 }, (_, i) => em(120 + i * 20, 100, "p" + i, true, "P" + i))];
+    await a.Voz.ligar();
+    a.Voz.passo();
+    await a.assentar();
+    const t0 = a.relogio;
+    for (let i = 0; i < 8; i++)
+      for (let j = 0; j < 27; j++) a.pcs[i].onicecandidate({ candidate: { candidate: "c" + i + "_" + j } });
+    await passar(a, 50000);
+    const aceitos = todosPosts(a).filter(p => p.status === 200);
+    assert.equal(aceitos.length, 224, `saíram ${aceitos.length} de 224: as 8 ofertas e os 216 candidatos`);
+    assert.equal(todosPosts(a).filter(p => p.status === 429).length, 0, "nenhum sinal levou 429 do balde");
+    assert.ok(aceitos.at(-1).em - t0 < 45000, `o último sinal saiu ${aceitos.at(-1).em - t0} ms depois do começo`);
   }
 
   // ---- o orçamento se esgota: com o servidor sempre respondendo 429, depois de PRAZO_REENVIO s nenhum POST novo sai
@@ -388,7 +417,7 @@ const passar = async (a, ms) => {
     assert.ok(total > 1, "enquanto o prazo não vencia, o sinal é reenviado");
     await passar(a, 2000);
     assert.equal(posts(a, "oferta").length, total, "vencido o prazo, nenhum POST novo sai");
-    assert.ok(total < 45 * 1000 / 250 + 2, `${total} POSTs em 45 s`);
+    assert.ok(total < 45 * 1000 / 90 + 2, `${total} POSTs em 45 s`);
   }
 
   // ---- depois de desligar(), nenhum POST de sinalização sai; o aviso ao par sai uma vez só, sem reenvio

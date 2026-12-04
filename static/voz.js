@@ -9,7 +9,7 @@ const Voz = (() => {
   const RAIO = 320, CHEIO = 96, HISTERESE = 64, TEMPO_HISTERESE = 5, MAX_PARES = 8;
   const LEITURA = 400, LEITURA_MAX = 4000;            // ms entre leituras de /api/voz/sinais enquanto há negociação; dobra no 429
   const NEGOCIACAO = 45, ESPERA_FALHA = 30;           // s: uma negociação que não fecha desiste; depois, espera antes de tentar de novo
-  const PASSO_ENVIO = 250, JITTER = 100, PRAZO_REENVIO = 45;   // ms entre dois sinais que saem desta aba; ms de jitter; s que um sinal espera na fila
+  const PASSO_ENVIO = 90, JITTER = 100, PRAZO_REENVIO = 45;   // ms entre dois sinais que saem desta aba; ms de jitter; s que um sinal espera na fila
   const CONFIRMAR = 20;                               // s: de quanto em quanto a aba confirma ao servidor que a voz segue ligada
   const FALAR_ACIMA = 150, FALAR_ABAIXO = 400, LIMIAR = 0.02;   // ms acima do limiar para marcar falando; ms abaixo para desmarcar
 
@@ -63,8 +63,8 @@ const Voz = (() => {
     return ganho(d) * (Number.isFinite(c.vozVolume) ? Math.max(0, Math.min(1, c.vozVolume)) : 0.8);
   }
 
-  // o POST de sinalização, sem fila nem reenvio: resolve true quando o balde do servidor (4 pedidos por segundo, rajada
-  // de 8) recusa com 429. É o que desligar() manda aos pares (uma vez só) e o que a fila de saída bombeia
+  // o POST de sinalização, sem fila nem reenvio: resolve true quando o balde do servidor (12 pedidos por segundo, rajada
+  // de 24) recusa com 429. É o que desligar() manda aos pares (uma vez só) e o que a fila de saída bombeia
   function postar(para, tipo, dados) {
     return window.fetch(url("api/voz/sinal"), { method: "POST", credentials: "same-origin", keepalive: true,
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ para, tipo, dados }) })

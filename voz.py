@@ -15,10 +15,10 @@ import threading
 import time
 
 TIPOS = ("oferta", "resposta", "candidato", "desligar")
-FILA_MAX = 32
+FILA_MAX = 256
 VIDA = 60
 TEXTO_MAX = 8192
-LIMITES = (4, 8)
+LIMITES = (12, 24)
 _CAMPO = {"oferta": "sdp", "resposta": "sdp", "candidato": "candidato"}
 
 
