@@ -500,6 +500,14 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     const app = fs.readFileSync("static/app.js", "utf8");
     for (const trecho of ['["voz", "Voz das pessoas"]', "Voz.painel(p, document)", "Voz.fecharPainel()", "Voz.configurar(config.voz)", "Voz.configurar(c.voz)"]) assert.ok(app.includes(trecho), trecho);
   }
+  // ---- a tela (app.js): o balão de quem fala, o texto "falando" na lista e o passo da voz no laço (asserções de fonte:
+  // o app.js não roda solto num vm; a prova de ponta a ponta é a ferramentas/checar_voz.py)
+  {
+    const app = fs.readFileSync("static/app.js", "utf8");
+    for (const trecho of ["function balaoVoz(p, t) {", "balaoVoz(p, t);", "menosMovimento.matches ? 0 : Math.floor(t / 170) % 3",
+      "falandoDe(p) && \"falando\"", "lista.map(falandoDe)", "if (window.Voz) Voz.passo();",
+      "Voz.aoMudar(() => { equipeAssinatura = \"\"; desenharEquipe(); })"]) assert.ok(app.includes(trecho), trecho);
+  }
 
   console.log("voz.js: todos os testes passaram.");
 })().catch(e => { console.error(e); process.exit(1); });

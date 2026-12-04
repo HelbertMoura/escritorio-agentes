@@ -554,6 +554,7 @@ for (const ev of ["pointerdown", "pointermove", "wheel", "keydown"]) addEventLis
 const climaMexendo = () => !!window.Clima && (Clima.chove() || Clima.tipo() === "neve") && !menosMovimento.matches;
 function quadro(t) {
   requestAnimationFrame(quadro);   // no topo: um erro neste quadro não para o laço
+  if (window.Voz) Voz.passo();   // a voz por proximidade: volume, quem fala e a malha, a toda taxa (não depende do modo econômico)
   if (predio && mundo) {
     const mexendo = Vida.mexendo(mundo) || !!cam.alvo || !!arrasto || !!pinca || t - mexeuEm < 9000;
     const animando = climaMexendo() || (!!festa && !menosMovimento.matches);
@@ -853,7 +854,19 @@ function desenharGente(p, t) {
   const acao = p.pose === "andando" ? "andar" : p.pose === "acenando" ? "acenar" : "parar";
   if (escala !== 1) { ctx.save(); ctx.scale(escala, escala); }
   Sprites.gente(ctx, Math.round(p.x - 6), Math.round(p.y), Math.floor(p.passos / 3) % 4, p.lado < 0, p.semente, acao, menosMovimento.matches ? 0 : t, Avatar.visualGente(p.ap));
+  balaoVoz(p, t);
   if (escala !== 1) ctx.restore();
+}
+
+// a voz por proximidade (voz.js): o balão de quem está transmitindo, do lado de trás do boneco; com "reduzir movimento", parado
+function balaoVoz(p, t) {
+  if (!window.Voz) return;
+  if (p.eu ? Voz.estado() !== "falando" : !Voz.falando(p.usuario)) return;
+  const x = Math.round(p.x) + (p.lado < 0 ? 6 : -19), y = Math.round(p.y) - 22, q = menosMovimento.matches ? 0 : Math.floor(t / 170) % 3;
+  ctx.fillStyle = "#1b1b22"; ctx.fillRect(x - 1, y - 1, 13, 11); ctx.fillRect(x + 3, y + 10, 2, 2);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, 11, 9);
+  ctx.fillStyle = "#1b1b22";
+  [3, 5, 4].forEach((h, i) => { const a = q === i ? 2 : 0; ctx.fillRect(x + 2 + i * 3, y + 7 - h - a, 2, h + a); });
 }
 
 // o entregador da greve atendida é um figurante (não está no mundo.bonecos): o mesmo avatar, com o item nas mãos enquanto traz
@@ -3424,11 +3437,19 @@ function abrirEquipe(abre, foco) {
   const alvo = foco && $("equipe-lista").querySelector(`li[data-chave="${CSS.escape(foco)}"] button`);
   if (alvo) { alvo.focus(); alvo.closest("li").scrollIntoView({ block: "nearest" }); }
 }
+// a voz por proximidade (voz.js): quem está transmitindo, pelo texto "falando" na lista (nunca só a cor do balão)
+function falandoDe(p) {
+  if (!window.Voz) return false;
+  if (p.eu) return Voz.estado() === "falando";
+  const q = Vida.pessoas().find(x => x.ref === p.chave);
+  return !!q && Voz.falando(q.usuario);
+}
+if (window.Voz) Voz.aoMudar(() => { equipeAssinatura = ""; desenharEquipe(); });
 function desenharEquipe() {
   if (!equipeAberta || !mundo || !config) return;
   const eq = config.equipe, lista = Vida.equipe(mundo), noSaguao = Andar.perfil(config).noSaguao, total = Vida.noPredio();
   const dm = { equipe: eq, noSaguao }, comPainel = !!(window.ChatSala && ChatSala.abrirDM);   // o painel carrega depois do app.js
-  const assinatura = JSON.stringify([lista, !!eq, total, minhaSala, comPainel]);
+  const assinatura = JSON.stringify([lista, !!eq, total, minhaSala, comPainel, lista.map(falandoDe)]);
   if (assinatura === equipeAssinatura) return;
   equipeAssinatura = assinatura;
   const comTotal = noSaguao && total !== null;   // só no saguão: o total do prédio, sem nome (D12 a)
@@ -3444,7 +3465,7 @@ function desenharEquipe() {
     const ico = elem("span", "status-ico"); ico.dataset.status = p.status || "nenhum"; ico.setAttribute("aria-hidden", "true");
     const quem = elem("span", "equipe-quem");
     quem.append(elem("span", "equipe-nome", p.eu ? `${p.nome} (você)` : p.nome),
-      elem("span", "equipe-onde", [p.sala, p.status && NOME_STATUS[p.status], p.texto].filter(Boolean).join(" · ")));
+      elem("span", "equipe-onde", [p.sala, p.status && NOME_STATUS[p.status], p.texto, falandoDe(p) && "falando"].filter(Boolean).join(" · ")));
     li.append(ico, quem);
     if (!p.eu) {
       const acoes = elem("span", "equipe-acoes");
