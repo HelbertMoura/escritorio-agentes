@@ -948,13 +948,19 @@ class Http(unittest.TestCase):
         self.assertEqual(self.req("/api/estado", cab)[0], 401)
 
     def test_previa_sem_voz(self):
-        cab = self.entrar()
-        self.assertIs(json.loads(self.req("/api/config", cab)[1])["voz"]["disponivel"], True)
-        self.srv.previa_sem_login = True
-        try:
-            self.assertIs(json.loads(self.req("/api/config")[1])["voz"]["disponivel"], False)
-        finally:
-            del self.srv.previa_sem_login
+        turno = {"urls": ["turn:host:3478"], "usuario": "u", "senha": "s"}
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(e, "ARQ_VOZ", os.path.join(pasta, "voz.json")):
+            e.gravar(e.ARQ_VOZ, json.dumps({"turn": turno}).encode("utf-8"))
+            self.srv.previa_sem_login = True
+            try:
+                previa = json.loads(self.req("/api/config")[1])["voz"]
+            finally:
+                del self.srv.previa_sem_login
+            sessao = json.loads(self.req("/api/config", self.entrar())[1])["voz"]
+        self.assertIs(previa["disponivel"], False)
+        self.assertIsNone(previa["turn"])   # a prévia nunca recebe a credencial do TURN
+        self.assertIs(sessao["disponivel"], True)
+        self.assertEqual(sessao["turn"], turno)   # a sessão de verdade recebe a credencial
 
 
 class Estaticos(unittest.TestCase):

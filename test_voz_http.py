@@ -46,19 +46,22 @@ class PaginaTeste(e.Pagina):
 
 
 class Rotas(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.servidor = e.Servidor(("127.0.0.1", 0), PaginaTeste)
-        cls.servidor.acesso = Acesso()
-        cls.base = e.BASE = "http://127.0.0.1:" + str(cls.servidor.server_port)
-        cls.thread = threading.Thread(target=cls.servidor.serve_forever, daemon=True)
-        cls.thread.start()
+    def setUp(self):   # um servidor por teste: o balde da presença (2 por segundo, rajada 4) e a fila da voz não vazam de um teste para o outro
+        self.base_anterior = e.BASE
+        self.servidor = e.Servidor(("127.0.0.1", 0), PaginaTeste)
+        self.servidor.acesso = Acesso()
+        self.base = e.BASE = "http://127.0.0.1:" + str(self.servidor.server_port)
+        self.thread = threading.Thread(target=self.servidor.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.servidor.shutdown()
+        self.servidor.server_close()
+        self.thread.join()
+        e.BASE = self.base_anterior
 
     @classmethod
     def tearDownClass(cls):
-        cls.servidor.shutdown()
-        cls.servidor.server_close()
-        cls.thread.join()
         shutil.rmtree(PASTA, ignore_errors=True)
 
     def pedir(self, rota, corpo=None, token="ana", andar="principal"):
@@ -81,28 +84,29 @@ class Rotas(unittest.TestCase):
         self.assertEqual(self.pedir("/api/voz/sinal", {"para": "bia", "tipo": "oferta", "dados": {"sdp": "v=0"}}, andar="outro")[0], 404)
 
     def test_pedido_invalido_e_corpo_grande(self):
+        self.assertEqual(self.marcar("ana")[0], 200)
         self.assertEqual(self.pedir("/api/voz/sinal", {"para": "bia", "tipo": "grito", "dados": {}})[0], 400)
         self.assertEqual(self.pedir("/api/voz/sinal", {"para": "bia", "tipo": "oferta", "dados": {"sdp": "x" * 9000}})[0], 400)
         self.assertEqual(self.pedir("/api/voz/sinal", {"para": "bia", "tipo": "oferta", "dados": {"sdp": "x" * 20000}})[0], 413)
 
     def test_destino_fora_do_andar(self):
-        self.marcar("ana")   # quem envia precisa estar no andar para o destino ser conferido
+        self.assertEqual(self.marcar("ana")[0], 200)   # quem envia precisa estar no andar para o destino ser conferido
         self.assertEqual(self.pedir("/api/voz/sinal", {"para": "caio", "tipo": "oferta", "dados": {"sdp": "v=0"}})[0], 404)
 
     def test_remetente_precisa_estar_no_andar(self):
-        self.marcar("bia")
+        self.assertEqual(self.marcar("bia")[0], 200)
         self.assertEqual(self.pedir("/api/voz/sinal", {"para": "bia", "tipo": "oferta", "dados": {"sdp": "v=0"}}, token="caio")[0], 403)   # caio tem acesso ao andar, mas não está nele
 
     def test_caminho_feliz(self):
-        self.marcar("ana")
-        self.marcar("bia")
+        self.assertEqual(self.marcar("ana")[0], 200)
+        self.assertEqual(self.marcar("bia")[0], 200)
         self.assertEqual(self.pedir("/api/voz/sinal", {"para": "bia", "tipo": "oferta", "dados": {"sdp": "v=0"}})[0], 200)
         status, corpo = self.pedir("/api/voz/sinais?desde=0", token="bia")
         self.assertEqual(status, 200)
         self.assertEqual([(s["de"], s["tipo"], s["dados"]["sdp"]) for s in corpo["sinais"]], [("ana", "oferta", "v=0")])
 
     def test_409_quando_outra_aba_da_mesma_conta_tem_a_voz(self):
-        self.marcar("ana", voz=True, aba="a1b2c3d4")
+        self.assertEqual(self.marcar("ana", voz=True, aba="a1b2c3d4")[0], 200)
         self.assertEqual(self.marcar("ana", voz=True, aba="ffffffff")[0], 409)
 
     def test_saguao_traduz_o_id_opaco_nos_dois_sentidos(self):
@@ -110,9 +114,10 @@ class Rotas(unittest.TestCase):
             saguao = True
         self.servidor.registro_andares = Registro()
         try:
-            self.marcar("ana")
-            self.marcar("bia")
+            self.assertEqual(self.marcar("ana")[0], 200)
+            self.assertEqual(self.marcar("bia")[0], 200)
             _, antes = self.pedir("/api/voz/sinais?desde=0", token="bia")
+            self.assertEqual(self.pedir("/api/voz/sinal", {"para": ["bia"], "tipo": "oferta", "dados": {"sdp": "v=0"}})[0], 400)   # destino que não é texto: 400, e não a conexão derrubada
             self.assertEqual(self.pedir("/api/voz/sinal", {"para": "bia", "tipo": "oferta", "dados": {"sdp": "v=0"}})[0], 404)
             self.assertEqual(self.pedir("/api/voz/sinal", {"para": self.servidor.id_pessoa("bia"), "tipo": "oferta",
                                                            "dados": {"sdp": "v=0"}})[0], 200)

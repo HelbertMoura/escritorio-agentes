@@ -4275,8 +4275,8 @@ class Pagina(BaseHTTPRequestHandler):
             cfg["andar"], cfg["andares"] = andar.id, andares_publicos(self.server, self._pode_andar)
             cfg["equipe"] = self._config_equipe(andar, usuario, cfg.get("empresa") or andar.nome)
             cfg["voz"] = voz_publica(carregar_voz())
-            if self._previa() or andar.id == ANDAR_DEMO:   # a prévia e a demonstração não têm voz
-                cfg["voz"] = {**cfg["voz"], "disponivel": False}
+            if self._previa() or andar.id == ANDAR_DEMO:   # a prévia e a demonstração não têm voz nem a credencial do TURN
+                cfg["voz"] = {**cfg["voz"], "disponivel": False, "turn": None}
             if andar.id == ANDAR_DEMO:   # a tela vê o principal de um prédio de um andar só, o fictício
                 cfg.update(demo=True, andar=ANDAR_PRINCIPAL, terreo="classico", andares=[
                     {"id": ANDAR_PRINCIPAL, "nome": andar.nome, "conexao": "conectado", "cidade": CIDADE_DEMO["cidade"]}])
@@ -5227,7 +5227,7 @@ class Pagina(BaseHTTPRequestHandler):
             gravar(ARQ_VOZ, json.dumps({"turn": turno}).encode("utf-8"))
             return self._json(200, {"ok": True})
         tamanho = self.headers.get("Content-Length") or "0"
-        if not tamanho.isdigit() or int(tamanho) > 16384:
+        if not re.fullmatch(r"[0-9]{1,7}", tamanho) or int(tamanho) > 16384:   # isdigit() aceita "²", que o int() não lê
             return self._json(*erro(413, "corpo", "Pedido grande demais."))
         dados = self._json_pedido(16384)
         if dados is False:
@@ -5235,6 +5235,8 @@ class Pagina(BaseHTTPRequestHandler):
         if dados is None or set(dados) != {"para", "tipo", "dados"}:
             return self._json(*erro(400, "pedido", "Pedido inválido."))
         para = dados["para"]
+        if not isinstance(para, str):   # lista ou objeto não serve de chave: o inverso do saguão levantaria TypeError fora do try
+            return self._json(*erro(400, "pedido", "Pedido inválido."))
         if andar.saguao:   # o inverso do id opaco sai de quem está no andar agora
             inverso = {self.server.id_pessoa(u): u for u in self.server.presenca.quem_esta(andar.id)}
             para = inverso.get(para, "")

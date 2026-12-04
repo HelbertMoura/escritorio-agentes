@@ -318,11 +318,16 @@ class Demo(unittest.TestCase):
         self.assertNotIn("previa", cfg)
 
     def test_voz_so_na_sessao_de_verdade(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            demo = json.loads(self.get("/api/config", self.demo)[1])
-            dono = json.loads(self.get("/api/config", self.dono)[1])
-        self.assertIs(demo["voz"]["disponivel"], False)   # a demonstração não tem voz
-        self.assertIs(dono["voz"]["disponivel"], True)
+        turno = {"urls": ["turn:host:3478"], "usuario": "u", "senha": "s"}
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(e, "ARQ_VOZ", os.path.join(pasta, "voz.json")):
+            e.gravar(e.ARQ_VOZ, json.dumps({"turn": turno}).encode("utf-8"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                demo = json.loads(self.get("/api/config", self.demo)[1])["voz"]
+                dono = json.loads(self.get("/api/config", self.dono)[1])["voz"]
+        self.assertIs(demo["disponivel"], False)   # a demonstração não tem voz
+        self.assertIsNone(demo["turn"])   # nem a credencial do TURN do prédio
+        self.assertIs(dono["disponivel"], True)
+        self.assertEqual(dono["turn"], turno)   # a sessão de verdade recebe a credencial
 
     def test_conversa_so_a_ficticia(self):
         estado = json.loads(self.get("/api/estado", self.demo)[1])
