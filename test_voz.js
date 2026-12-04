@@ -500,13 +500,30 @@ const posts = (a, tipo) => a.pedidos.filter(p => p.metodo === "POST" && p.corpo.
     const app = fs.readFileSync("static/app.js", "utf8");
     for (const trecho of ['["voz", "Voz das pessoas"]', "Voz.painel(p, document)", "Voz.fecharPainel()", "Voz.configurar(config.voz)", "Voz.configurar(c.voz)"]) assert.ok(app.includes(trecho), trecho);
   }
-  // ---- a tela (app.js): o balão de quem fala, o texto "falando" na lista e o passo da voz no laço (asserções de fonte:
-  // o app.js não roda solto num vm; a prova de ponta a ponta é a ferramentas/checar_voz.py)
+  // ---- a tela (app.js): o balão de quem fala, o texto "falando" na lista e o passo da voz no laço. O app.js não roda solto
+  // num vm; estas asserções prendem cada chamada ao corpo da sua função (um literal solto ou comentado não passa). A prova
+  // de ponta a ponta é a ferramentas/checar_voz.py (Task 8).
   {
     const app = fs.readFileSync("static/app.js", "utf8");
-    for (const trecho of ["function balaoVoz(p, t) {", "balaoVoz(p, t);", "menosMovimento.matches ? 0 : Math.floor(t / 170) % 3",
-      "falandoDe(p) && \"falando\"", "lista.map(falandoDe)", "if (window.Voz) Voz.passo();",
-      "Voz.aoMudar(() => { equipeAssinatura = \"\"; desenharEquipe(); })"]) assert.ok(app.includes(trecho), trecho);
+    const semComentario = s => s.replace(/\/\/[^\n]*/g, "");
+    const corpo = nome => {   // da declaração até a chave que fecha a função de topo
+      const i = app.indexOf("function " + nome + "("), fim = app.indexOf("\n}\n", i);
+      assert.ok(i >= 0 && fim > i, "corpo de " + nome);
+      return semComentario(app.slice(i, fim + 2));
+    };
+    const gente = corpo("desenharGente"), balao = corpo("balaoVoz"), quemFala = corpo("falandoDe"), equipe = corpo("desenharEquipe"), laco = corpo("quadro");
+    assert.ok(gente.includes("balaoVoz(p, t);"), "o balão é desenhado dentro de desenharGente");
+    assert.ok(balao.includes("p.eu ? Voz.estado() !== \"falando\" : !Voz.falando(p.usuario)"), "o balão só aparece para quem está transmitindo");
+    assert.ok(balao.includes("menosMovimento.matches ? 0 : Math.floor(t / 170) % 3"), "com reduzir movimento o balão fica parado");
+    assert.ok(quemFala.includes("x.ref === p.chave") && quemFala.includes("Voz.estado() === \"falando\"") && quemFala.includes("Voz.falando(q.usuario)"),
+      "falandoDe cruza a lista do andar com quem está transmitindo");
+    assert.ok(equipe.includes("lista.map(falandoDe)"), "quem fala entra na assinatura da lista");
+    assert.ok(equipe.includes("falandoDe(p) && \"falando\""), "o texto falando entra no item da lista");
+    const entre = semComentario(app.slice(app.indexOf("function falandoDe("), app.indexOf("function desenharEquipe(")));
+    assert.ok(entre.includes("Voz.aoMudar(() => { equipeAssinatura = \"\"; desenharEquipe(); })"), "a lista se redesenha quando alguém começa ou para de falar");
+    const passo = laco.indexOf("if (window.Voz) Voz.passo();"), poupado = laco.indexOf("return");
+    assert.ok(passo >= 0, "o passo da voz roda em todo quadro");
+    assert.ok(poupado < 0 || passo < poupado, "o passo da voz roda antes de o quadro ser poupado pelo modo econômico");
   }
 
   console.log("voz.js: todos os testes passaram.");
