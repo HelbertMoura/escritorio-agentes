@@ -7,6 +7,7 @@
 !requirements-webauthn.txt
 !andares.py
 !presenca.py
+!voz.py
 !social.py
 !planta.py
 !ajustes.py

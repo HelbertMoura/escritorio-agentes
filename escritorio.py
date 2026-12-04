@@ -71,6 +71,7 @@ from visitas_sala import Salas, LimiteRequisicoes  # noqa: E402
 from presenca import Limite as LimitePresenca, Presenca, VozEmUso  # noqa: E402
 import ponte_espelho  # noqa: E402
 import tucano_respostas as tucano  # noqa: E402
+from voz import Fora as ForaVoz, Limite as LimiteVoz, Voz  # noqa: E402
 
 VERSAO = "2.5.1"
 AGENTES_PADRAO = "https://app.agentes.chat"
@@ -2432,6 +2433,38 @@ ARQ_VAPID = os.path.join(DADOS, "vapid.json")   # a chave privada VAPID (vapid.p
 ARQ_PONTE_CHAVE = os.path.join(DADOS, "ponte-espelho.chave")   # a chave do espelho da ponte gerada pela tela, 0600
 ARQ_SEGREDO_PESSOA = os.path.join(DADOS, "pessoa.chave")   # o segredo do id opaco do saguão (IdPessoa), 0600; nunca sai
 ARQ_JORNAL = os.path.join(DADOS, "jornal.json")   # jornal da semana (jornal.py); só a leitura grava, no máximo 1 vez por minuto
+ARQ_VOZ = os.path.join(DADOS, "voz.json")
+STUN_PADRAO = "stun:stun.l.google.com:19302"
+TURN_URL = re.compile(r"(stun|stuns|turn|turns):[^\s]{1,200}")
+
+
+def validar_turn(turn):
+    """O TURN opcional: None, ou {"urls": [...], "usuario": str, "senha": str}, com esquema stun/stuns/turn/turns."""
+    if turn is None:
+        return None
+    if not isinstance(turn, dict) or set(turn) != {"urls", "usuario", "senha"}:
+        raise ValueError("TURN inválido.")
+    urls = turn["urls"]
+    if not isinstance(urls, list) or not 1 <= len(urls) <= 4 or not all(isinstance(u, str) and TURN_URL.fullmatch(u) for u in urls):
+        raise ValueError("TURN inválido.")
+    usuario, senha = turn["usuario"], turn["senha"]
+    if not isinstance(usuario, str) or not isinstance(senha, str) or len(usuario) > 128 or len(senha) > 128:
+        raise ValueError("TURN inválido.")
+    return {"urls": list(urls), "usuario": usuario, "senha": senha}
+
+
+def carregar_voz():
+    """A configuração da voz (dados/voz.json): sem arquivo ou com arquivo inválido, sem TURN."""
+    try:
+        with open(ARQ_VOZ, encoding="utf-8") as f:
+            return {"turn": validar_turn(json.load(f).get("turn"))}
+    except (OSError, ValueError, AttributeError):
+        return {"turn": None}
+
+
+def voz_publica(cfg):
+    """O campo voz do /api/config: se está disponível, o STUN padrão e o TURN gravado (ou None)."""
+    return {"disponivel": True, "stun": STUN_PADRAO, "turn": (cfg or {}).get("turn")}
 
 
 def _numero(x, minimo):
@@ -3021,11 +3054,11 @@ REUNIAO_ADMIN_POST = frozenset({"/api/reunioes/link", "/api/reunioes/convocar"})
 EQUIPE_GET, EQUIPE_POST = EQUIPE_GET | REUNIAO_GET, EQUIPE_POST | REUNIAO_POST
 MEMBRO_GET = frozenset({"/", "", "/api/estado", "/api/config", "/api/social", "/api/social/placar", "/api/jornal",
                         "/api/linha", "/api/fora", "/api/novidades", "/api/avisos", "/api/push/chave", "/api/perfil", "/api/ao-vivo",
-                        "/api/ponte"}) | EQUIPE_GET
+                        "/api/ponte", "/api/voz/sinais"}) | EQUIPE_GET
 # o /api/ponte/decidir passa pela guarda para quem é do andar: a rota confere se a pessoa decide (admin do prédio ou
 # ESCRITORIO_PONTE_DECISORES); membro comum só vê
 MEMBRO_POST = frozenset({"/sair", "/api/sair-todos", "/api/conta/excluir", "/api/push/assinar", "/api/push/sair", "/api/perfil",
-                         "/api/presenca", "/api/sala/enviar", "/api/ponte/decidir"}) | EQUIPE_POST
+                         "/api/presenca", "/api/sala/enviar", "/api/ponte/decidir", "/api/voz/sinal"}) | EQUIPE_POST
 # 1.6: a guarda decide pelo papel NO ANDAR do pedido (?andar=). Do prédio, para toda conta com pelo menos 1 andar: a
 # própria conta, o push e as novidades. O admin da empresa, só no andar dele: o do membro, mais marca, logo, times,
 # planta, membros e convites, a conexão OAuth, as conversas e o modo resposta. A pessoa do prédio (modo saguão), só no
@@ -3040,10 +3073,10 @@ ADMIN_EMPRESA_POST = MEMBRO_POST | {"/api/membros", "/api/planta", "/api/equipe"
                                     "/oauth/desconectar", "/api/canal/retencao", "/api/clima/andar"} | REUNIAO_ADMIN_POST
 # no saguão: o geral do prédio, o mural, o status e o aceno; sem DM, anexo, pessoas nem auditoria (os GET dão 404)
 SAGUAO_GET = PREDIO_GET | {"/api/estado", "/api/config", "/api/ao-vivo", "/api/canal/historico", "/api/canal/busca",
-                           "/api/mural"}
+                           "/api/mural", "/api/voz/sinais"}
 SAGUAO_POST = PREDIO_POST | {"/api/presenca", "/api/sala/enviar", "/api/canal/enviar", "/api/canal/apagar",
                              "/api/canal/lida", "/api/canal/reagir", "/api/mural/fixar", "/api/mural/tirar",
-                             "/api/status", "/api/aceno"}
+                             "/api/status", "/api/aceno", "/api/voz/sinal"}
 SAGUAO_NAO_TEM = frozenset({"/api/social", "/api/social/placar", "/api/jornal", "/api/linha", "/api/fora",
                             "/api/conversa", "/oauth/conectar",
                             "/api/dm", "/api/pessoas", "/api/anexo", "/api/ponte"}) | AUDITORIA_GET | REUNIAO_GET   # 404
@@ -4189,7 +4222,7 @@ class Pagina(BaseHTTPRequestHandler):
         if rota == "/api/ponte":
             return self._get_ponte()
         por_andar =("/api/estado", "/api/config", "/api/social", "/api/social/placar", "/api/jornal", "/api/conversa",
-                     "/oauth/conectar", "/api/ao-vivo", "/api/membros", "/api/linha", "/api/fora")
+                     "/oauth/conectar", "/api/ao-vivo", "/api/membros", "/api/linha", "/api/fora", "/api/voz/sinais")
         andar = self._andar() if rota in por_andar else None
         if rota in por_andar and andar is None:
             return self._sem_andar()
@@ -4241,6 +4274,9 @@ class Pagina(BaseHTTPRequestHandler):
                 cfg["planta"] = planta.publica()
             cfg["andar"], cfg["andares"] = andar.id, andares_publicos(self.server, self._pode_andar)
             cfg["equipe"] = self._config_equipe(andar, usuario, cfg.get("empresa") or andar.nome)
+            cfg["voz"] = voz_publica(carregar_voz())
+            if self._previa() or andar.id == ANDAR_DEMO:   # a prévia e a demonstração não têm voz
+                cfg["voz"] = {**cfg["voz"], "disponivel": False}
             if andar.id == ANDAR_DEMO:   # a tela vê o principal de um prédio de um andar só, o fictício
                 cfg.update(demo=True, andar=ANDAR_PRINCIPAL, terreo="classico", andares=[
                     {"id": ANDAR_PRINCIPAL, "nome": andar.nome, "conexao": "conectado", "cidade": CIDADE_DEMO["cidade"]}])
@@ -4258,6 +4294,19 @@ class Pagina(BaseHTTPRequestHandler):
                 return self._json(200, self._ao_vivo_equipe(andar, usuario, vivo, q))
             except LimitePresenca as x:
                 return self._json(*erro(429, "limite", str(x)))
+        if rota == "/api/voz/sinais":   # a sinalização da voz: só o que é endereçado a quem pediu
+            if self._previa() or self._demo():
+                return self._json(200, {"seq": 0, "sinais": []})
+            q = urllib.parse.parse_qs(caminho.query)
+            desde = q.get("desde", ["0"])[0]
+            try:
+                vivo = self.server.voz.receber(andar.id, usuario, int(desde) if desde.isdigit() else 0)
+            except LimiteVoz as x:
+                return self._json(*erro(429, "limite", str(x)))
+            if andar.saguao:   # no saguão o login não sai: quem mandou vira o id opaco
+                mascara = self.server.id_pessoa
+                vivo["sinais"] = [{**s, "de": mascara(s["de"])} for s in vivo["sinais"]]
+            return self._json(200, vivo)
         if rota == "/api/perfil":   # o próprio perfil (nome e boneco), qualquer papel; "aparencia": o boneco que os outros veem
             if self._previa():
                 return self._json(*erro(404, "previa", "Na prévia não há conta."))
@@ -5148,6 +5197,58 @@ class Pagina(BaseHTTPRequestHandler):
         except (ValueError, TypeError) as x:
             return self._json(*erro(400, "pedido", str(x)[:120]))
 
+    def _post_voz(self, rota):
+        """A sinalização da voz por proximidade e a configuração do TURN. Origin igual à BASE, sessão e JSON de até 16 KB
+        (sinal) ou 1 KB (config). No saguão o destino vem como id opaco e é traduzido para o login. O áudio nunca passa
+        por aqui."""
+        if self.headers.get("Origin") != BASE:
+            log(evento="http", rota=rota[:40], resultado="origem_recusada")
+            return self._json(*erro(403, "origem", "Origem não permitida."))
+        if self._previa():
+            return self._json(*erro(403, "previa", "Na prévia não há voz."))
+        usuario = self._usuario()
+        if not usuario:
+            return self._json(401, {"erro": "entre de novo"})
+        andar = self._andar()
+        if andar is None:
+            return self._sem_andar()
+        if rota == "/api/voz/config":
+            if not self._admin_do_predio():
+                return self._proibido(rota)
+            dados = self._json_pedido(1024)
+            if dados is False:
+                return self._json(*erro(415, "formato", "Envie JSON (application/json)."))
+            if dados is None or set(dados) != {"turn"}:
+                return self._json(*erro(400, "pedido", "Pedido inválido."))
+            try:
+                turno = validar_turn(dados["turn"])
+            except ValueError as x:
+                return self._json(*erro(400, "pedido", str(x)[:120]))
+            gravar(ARQ_VOZ, json.dumps({"turn": turno}).encode("utf-8"))
+            return self._json(200, {"ok": True})
+        tamanho = self.headers.get("Content-Length") or "0"
+        if not tamanho.isdigit() or int(tamanho) > 16384:
+            return self._json(*erro(413, "corpo", "Pedido grande demais."))
+        dados = self._json_pedido(16384)
+        if dados is False:
+            return self._json(*erro(415, "formato", "Envie JSON (application/json)."))
+        if dados is None or set(dados) != {"para", "tipo", "dados"}:
+            return self._json(*erro(400, "pedido", "Pedido inválido."))
+        para = dados["para"]
+        if andar.saguao:   # o inverso do id opaco sai de quem está no andar agora
+            inverso = {self.server.id_pessoa(u): u for u in self.server.presenca.quem_esta(andar.id)}
+            para = inverso.get(para, "")
+        if usuario not in self.server.presenca.quem_esta(andar.id):   # quem envia precisa estar no andar
+            return self._json(*erro(403, "presenca", "Você não está neste andar."))
+        try:
+            return self._json(200, {"seq": self.server.voz.enviar(andar.id, usuario, para, dados["tipo"], dados["dados"])})
+        except ForaVoz as x:
+            return self._json(*erro(404, "destino", str(x)))
+        except LimiteVoz as x:
+            return self._json(*erro(429, "limite", str(x)))
+        except (ValueError, TypeError) as x:
+            return self._json(*erro(400, "pedido", str(x)[:120]))
+
     def _perfil_publico(self, usuario):
         """GET e POST /api/perfil: o perfil, o boneco efetivo e o "Não perturbe" do aviso no celular."""
         perfil = self.server.acesso.perfil(usuario)
@@ -5333,6 +5434,7 @@ class Pagina(BaseHTTPRequestHandler):
                 self._esquecer_na_equipe(tirada, [id_andar])
                 if not acesso.andares_da_conta(tirada):   # sem andar nenhum: some do mapa dos outros na hora
                     self.server.presenca.sair(tirada)
+                    self.server.voz.sair(tirada)
         except UltimoAdmin:
             return self._json(*erro(409, "ultimo_admin", "O andar precisa de pelo menos uma pessoa que administra."))
         except ConvitesDemais as x:
@@ -6133,6 +6235,7 @@ class Pagina(BaseHTTPRequestHandler):
         avisos = getattr(self.server, "avisos", None)
         for passo, limpar in (
                 ("presenca", lambda: self.server.presenca.sair(removida)),
+                ("voz", lambda: self.server.voz.sair(removida)),
                 ("equipe", lambda: self._esquecer_na_equipe(removida, [ANDAR_PRINCIPAL, *getattr(self.server, "andares", {})])),
                 ("avisos", lambda: avisos and avisos.esquecer(removida))):
             try:
@@ -6197,6 +6300,8 @@ class Pagina(BaseHTTPRequestHandler):
             return self._post_perfil(rota)
         if rota in ("/api/presenca", "/api/sala/enviar"):
             return self._post_presenca(rota)
+        if rota in ("/api/voz/sinal", "/api/voz/config"):
+            return self._post_voz(rota)
         if rota in EQUIPE_POST or rota in REUNIAO_ADMIN_POST or rota == "/api/canal/retencao":
             return self._post_equipe(rota)
         if rota == "/api/membros":
@@ -6254,6 +6359,7 @@ class Pagina(BaseHTTPRequestHandler):
             usuario = self._usuario()
             if usuario and not self._previa():   # sai do mapa dos outros na hora, sem esperar o TTL
                 self.server.presenca.sair(usuario)
+                self.server.voz.sair(usuario)
             try:
                 acesso.sair(self._token())
             except NaoGravou:
@@ -6311,6 +6417,7 @@ class Servidor(ThreadingHTTPServer):
         self.tucano_respostas = tucano.Fila(DADOS)
         self._proxima_limpeza_tucano = 0
         self.presenca = Presenca()   # as pessoas da equipe no mapa e o chat das salas (só na memória)
+        self.voz = Voz(lambda andar: self.presenca.quem_esta(andar))   # a sinalização da voz por proximidade (só na memória)
         self.id_pessoa = IdPessoa(ARQ_SEGREDO_PESSOA)   # o id opaco das pessoas no saguão (M2)
         self.andares, self.registro_andares = {}, None   # o main() põe os andares extras (andares.py)
         # as conversas da equipe (conversas_equipe.py): um store por andar, aberto no primeiro pedido que precisa dele

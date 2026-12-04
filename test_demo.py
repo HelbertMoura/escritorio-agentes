@@ -46,6 +46,7 @@ NEGADAS = frozenset({
     "/api/social/briga", "/api/social/greve/atender", "/api/status", "/api/visitas/anfitrioes", "/api/visitas/criar",
     "/api/visitas/entrar", "/api/visitas/enviar", "/api/visitas/mapa", "/api/visitas/receber",
     "/api/visitas/recepcao", "/api/visitas/recepcionista", "/api/visitas/revogar", "/api/visitas/sair", "/convite",
+    "/api/voz/sinal", "/api/voz/sinais", "/api/voz/config",
     "/convite/aceitar", "/convite/ver", "/oauth/conectar", "/oauth/desconectar", "/oauth/retorno", "/primeiro-acesso",
     "/api/acesso/preferencia", "/api/acesso/revogar", "/api/acesso/credencial/opcoes",
     "/api/acesso/credencial/confirmar", "/api/acesso/desbloquear/opcoes", "/api/acesso/desbloquear/confirmar",
@@ -315,6 +316,13 @@ class Demo(unittest.TestCase):
                          (True, "principal", False, False, None))
         self.assertEqual([a["id"] for a in cfg["andares"]], ["principal"])
         self.assertNotIn("previa", cfg)
+
+    def test_voz_so_na_sessao_de_verdade(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            demo = json.loads(self.get("/api/config", self.demo)[1])
+            dono = json.loads(self.get("/api/config", self.dono)[1])
+        self.assertIs(demo["voz"]["disponivel"], False)   # a demonstração não tem voz
+        self.assertIs(dono["voz"]["disponivel"], True)
 
     def test_conversa_so_a_ficticia(self):
         estado = json.loads(self.get("/api/estado", self.demo)[1])

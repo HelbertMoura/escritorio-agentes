@@ -491,6 +491,28 @@ class AcessoUnidade(unittest.TestCase):
         with self.assertRaisesRegex(PermissionError, "incorretos"):
             self.a.entrar("velho", "senha-antiga-ok")
 
+    def test_rotas_da_voz_nas_listas_de_acesso(self):
+        self.assertIn("/api/voz/sinais", e.MEMBRO_GET)
+        self.assertIn("/api/voz/sinal", e.MEMBRO_POST)
+        self.assertIn("/api/voz/sinais", e.SAGUAO_GET)
+        self.assertIn("/api/voz/sinal", e.SAGUAO_POST)
+        for lista in (e.MEMBRO_POST, e.ADMIN_EMPRESA_POST, e.PREDIO_POST, e.SAGUAO_POST, e.POST_PUBLICOS):
+            self.assertNotIn("/api/voz/config", lista)   # só o admin do prédio, que passa por cima da guarda
+        self.assertNotIn("/api/voz/sinal", e.POST_PUBLICOS)
+
+    def test_validar_turn(self):
+        self.assertIsNone(e.validar_turn(None))
+        self.assertEqual(e.validar_turn({"urls": ["turn:host:3478"], "usuario": "u", "senha": "s"}),
+                         {"urls": ["turn:host:3478"], "usuario": "u", "senha": "s"})
+        for ruim in ({"urls": [], "usuario": "u", "senha": "s"}, {"urls": ["http://host"], "usuario": "u", "senha": "s"},
+                     {"urls": ["turn:host"] * 5, "usuario": "u", "senha": "s"}, {"urls": ["turn:host"], "usuario": "u"},
+                     {"urls": ["turn:host"], "usuario": "u" * 129, "senha": "s"}):
+            with self.assertRaises(ValueError):
+                e.validar_turn(ruim)
+
+    def test_voz_publica(self):
+        self.assertEqual(e.voz_publica({"turn": None}), {"disponivel": True, "stun": e.STUN_PADRAO, "turn": None})
+
 
 class Http(unittest.TestCase):
     @classmethod
@@ -924,6 +946,15 @@ class Http(unittest.TestCase):
         cab = self.entrar()
         self.assertEqual(self.req("/sair", {**cab, "Origin": self.base}, b"", "POST")[0], 303)
         self.assertEqual(self.req("/api/estado", cab)[0], 401)
+
+    def test_previa_sem_voz(self):
+        cab = self.entrar()
+        self.assertIs(json.loads(self.req("/api/config", cab)[1])["voz"]["disponivel"], True)
+        self.srv.previa_sem_login = True
+        try:
+            self.assertIs(json.loads(self.req("/api/config")[1])["voz"]["disponivel"], False)
+        finally:
+            del self.srv.previa_sem_login
 
 
 class Estaticos(unittest.TestCase):
@@ -3127,7 +3158,8 @@ class Docker(unittest.TestCase):
         esperados = {n + ".py" for n in locais}
         self.assertEqual(esperados, {"escritorio.py", "acesso.py", "acesso_webauthn.py", "andares.py", "presenca.py", "social.py", "planta.py", "ajustes.py", "jornal.py",
                                  "avisos.py", "vapid.py", "novidades.py", "visitas_sala.py", "conversas_equipe.py",
-                                 "migracao_saguao.py", "anexos.py", "linha.py", "ponte_espelho.py", "tucano_respostas.py"})
+                                 "migracao_saguao.py", "anexos.py", "linha.py", "ponte_espelho.py", "tucano_respostas.py",
+                                 "voz.py"})
         self.assertLessEqual(esperados, copiados)
         self.assertLessEqual(esperados | {"requirements-webauthn.txt"}, liberados)
         with open(os.path.join(raiz, "instalar.sh"), encoding="utf-8") as f:
