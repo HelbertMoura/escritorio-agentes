@@ -1,9 +1,11 @@
 # Copyright (C) 2026 Dev Maniac's
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Tema visual do escritório: qual atlas de arte a instalação usa.
+"""Tema visual do escritório: qual atlas de arte cada andar usa.
 
-Um tema é uma pasta com atlas.json e atlas.png, na mesma forma de static/tema. O tema ativo fica em
-dados/tema.json ({"tema": "<nome>"}); sem arquivo, ou com nome que não passa na validação, vale o tema padrão.
+Um tema é uma pasta com atlas.json e atlas.png, na mesma forma de static/tema, e a instalação inteira escolhe da mesma
+pasta (dados/temas). A escolha fica em dados/tema.json ({"tema": "<nome>"}), a do prédio, e em
+dados/andares/<id>/tema.json, a de cada andar extra: sem escolha própria, ou com uma que não passa na validação, o andar
+segue a do prédio; sem a do prédio, vale o tema padrão.
 
 - O nome do tema é dado, não caminho: só [a-z0-9-]{1,32}, resolvido dentro de dados/temas.
 - O atlas é dado, não código: o JSON e o PNG são validados antes de servir; tema inválido cai no padrão.
@@ -36,8 +38,10 @@ def _inteiro(valor):
 
 
 class Temas:
-    def __init__(self, dados, estatico, registrar=None):
+    def __init__(self, dados, estatico, registrar=None, escolha=None, herdar=None):
         self.dados, self.estatico, self.registrar = dados, estatico, registrar
+        self.escolha = escolha or os.path.join(dados, "tema.json")   # o arquivo de escolha desta instância
+        self.herdar = herdar   # os temas do prédio: valem quando não há escolha própria (o andar segue o prédio)
         self.trava = threading.Lock()
         self._chave = self._png = None
         self._tema = None
@@ -64,16 +68,24 @@ class Temas:
         return [PADRAO, *achados]
 
     def escolher(self, nome):
-        """Grava a escolha em dados/tema.json e devolve o nome aplicado; tema que o servidor não consegue servir é
-        recusado, para a instalação nunca ficar com uma escolha que não vale."""
+        """Grava a escolha e devolve o nome que passou a valer; tema que o servidor não consegue servir é recusado, para
+        ninguém ficar com uma escolha que não vale. None tira a escolha de quem herda: o andar volta a seguir o prédio."""
+        if nome is None and self.herdar is not None:
+            try:
+                os.unlink(self.escolha)
+            except FileNotFoundError:
+                pass
+            with self.trava:
+                self._chave = None
+            return self.ativo()["nome"]
         if not (isinstance(nome, str) and NOME.fullmatch(nome) and nome in self.nomes()):
             raise TemaInvalido("tema desconhecido")
         self._ler(nome)
-        os.makedirs(self.dados, exist_ok=True)
-        temporario = os.path.join(self.dados, "tema.json.tmp")
+        os.makedirs(os.path.dirname(self.escolha), exist_ok=True)
+        temporario = self.escolha + ".tmp"
         with open(temporario, "w", encoding="utf-8") as arquivo:
             json.dump({"tema": nome}, arquivo)
-        os.replace(temporario, os.path.join(self.dados, "tema.json"))
+        os.replace(temporario, self.escolha)
         with self.trava:
             self._chave = None
         return nome
@@ -129,7 +141,7 @@ class Temas:
         return PADRAO, True, True
 
     def _carregar(self):
-        escolha = os.path.join(self.dados, "tema.json")
+        escolha = self.escolha
         pedido, havia, invalido = self._escolha(escolha)
         pastas = [self._pasta(pedido)] if pedido != PADRAO else []
         pastas.append(self._pasta(PADRAO))
@@ -138,18 +150,26 @@ class Temas:
             for arquivo in ("atlas.json", "atlas.png"):
                 caminho = os.path.join(pasta, arquivo)
                 chave.append((caminho, self._mtime(caminho)))
+        base = png_base = None
+        if self.herdar is not None:   # o que o prédio escolheu também muda o que vale aqui
+            with self.herdar.trava:
+                base, png_base = dict(self.herdar._carregar()), self.herdar._png
+                chave.extend(self.herdar._chave)
         chave = tuple(chave)
         if chave == self._chave and self._tema is not None:
             return self._tema
         estado, tema, png = "padrao", None, b""
         if invalido:
             estado = "invalido"
-        else:
+        elif havia or base is None:   # sem herança, a falta de escolha vale o padrão
             try:
                 tema, png = self._ler(pedido)
                 estado = "aplicado" if pedido != PADRAO else "padrao"
             except TemaInvalido:
                 estado = "invalido"
+        if tema is None and base is not None:   # sem escolha própria, ou uma que não vale: segue o prédio
+            tema, png = {k: base[k] for k in ("nome", "versao", "sprites", "quadros", "licenca", "padrao")}, png_base
+            estado = "invalido" if havia else "herdado"
         if tema is None:
             try:
                 tema, png = self._ler(PADRAO)

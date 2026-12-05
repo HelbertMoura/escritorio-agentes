@@ -551,9 +551,12 @@
           </section>
           <section id="a-temas" class="cartao ajuste so-admin" aria-labelledby="t-temas" hidden>
             <h2 id="t-temas">Tema do escritório</h2>
-            <p class="ajuda">A arte do mapa, do Modo construção e da tela de visita: móveis, pisos, paredes e enfeites. Vale para o prédio inteiro. Para ter um tema próprio, quem administra o servidor gera o atlas com a ferramenta e coloca em <code>dados/temas/&lt;nome&gt;/</code>; a lista abaixo mostra os que estão lá, com a licença de cada um.</p>
+            <p id="temas-ajuda-predio" class="ajuda">A arte do mapa, do Modo construção e da tela de visita: móveis, pisos, paredes e enfeites. Vale para o prédio inteiro e para os andares que não escolheram um tema próprio. Para ter um tema próprio, quem administra o servidor gera o atlas com a ferramenta e coloca em <code>dados/temas/&lt;nome&gt;/</code>; a lista abaixo mostra os que estão lá, com a licença de cada um.</p>
+            <p id="temas-ajuda-andar" class="ajuda" hidden>A arte deste andar no mapa e no Modo construção: móveis, pisos, paredes e enfeites. Sem escolha própria, o andar segue o tema do prédio. A lista de temas é a mesma do prédio.</p>
+            <p id="temas-origem" class="ajuda" hidden></p>
             <ul id="temas-lista" class="temas-lista"></ul>
             <p id="temas-vazio" class="ajuda" hidden>Nenhum tema disponível.</p>
+            <div class="acoes"><button id="temas-seguir" class="botao secundario" type="button" hidden>Seguir o prédio</button></div>
             <p id="temas-aviso" class="aviso-form" role="status"></p>
           </section>
           <section id="a-reunioes" class="cartao ajuste so-admin" aria-labelledby="t-reunioes" hidden>

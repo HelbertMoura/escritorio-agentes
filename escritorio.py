@@ -12,8 +12,8 @@ Rotas: /entrar /primeiro-acesso /sair /logo  /  /<estático>  /api/estado /api/c
        /api/logo /api/conversa/modo /api/conversa/modo/fechar /api/conversa/responder /api/social /api/social/briga
        /api/social/greve/atender /api/social/placar /api/planta /api/clima /api/clima/andar /api/clima/busca /api/festas
        /api/equipe /api/sair-todos /api/jornal /api/novidades /api/push/chave /api/push/assinar /api/push/sair /api/avisos
-       /api/conta/excluir /oauth/conectar /oauth/retorno /api/temas /api/tema
-       /tema/atlas.json /tema/atlas.png (públicas: o atlas do tema ativo da instalação)
+       /api/conta/excluir /oauth/conectar /oauth/retorno /api/temas /api/tema (o tema do andar: ?andar=)
+       /tema/atlas.json /tema/atlas.png (públicas sem ?andar=: o atlas do tema do prédio; com ?andar=, o do andar, com sessão)
        /privacidade /excluir-conta /.well-known/assetlinks.json (públicas: a política, a exclusão e o app Android)
        (as quatro primeiras e os estáticos do login sem sessão)
 Uso: python3 -I escritorio.py           serviço (variáveis no /etc/escritorio.env)
@@ -3059,17 +3059,19 @@ MEMBRO_GET = frozenset({"/", "", "/api/estado", "/api/config", "/api/social", "/
 MEMBRO_POST = frozenset({"/sair", "/api/sair-todos", "/api/conta/excluir", "/api/push/assinar", "/api/push/sair", "/api/perfil",
                          "/api/presenca", "/api/sala/enviar", "/api/ponte/decidir", "/api/voz/sinal"}) | EQUIPE_POST
 # 1.6: a guarda decide pelo papel NO ANDAR do pedido (?andar=). Do prédio, para toda conta com pelo menos 1 andar: a
-# própria conta, o push e as novidades. O admin da empresa, só no andar dele: o do membro, mais marca, logo, times,
-# planta, membros e convites, a conexão OAuth, as conversas e o modo resposta. A pessoa do prédio (modo saguão), só no
+# própria conta, o push e as novidades. O admin da empresa, só no andar dele: o do membro, mais marca, logo, tema,
+# times, planta, membros e convites, a conexão OAuth, as conversas e o modo resposta. A pessoa do prédio (modo saguão), só no
 # saguão. Nada do prédio (andares, clima, datas, visitas) passa para quem não administra o prédio.
 PREDIO_GET = frozenset({"/", "", "/api/novidades", "/api/avisos", "/api/push/chave", "/api/perfil"})
 PREDIO_POST = frozenset({"/sair", "/api/sair-todos", "/api/conta/excluir", "/api/push/assinar", "/api/push/sair",
                          "/api/perfil"})
-ADMIN_EMPRESA_GET = MEMBRO_GET | {"/api/membros", "/api/conversa", "/oauth/conectar", "/api/clima/busca"} | AUDITORIA_GET
+ADMIN_EMPRESA_GET = MEMBRO_GET | {"/api/membros", "/api/conversa", "/oauth/conectar", "/api/clima/busca",
+                                  "/api/temas"} | AUDITORIA_GET
 ADMIN_EMPRESA_POST = MEMBRO_POST | {"/api/membros", "/api/planta", "/api/equipe", "/api/marca", "/api/logo",
                                     "/api/logo/remover", "/api/social/briga", "/api/social/greve/atender",
                                     "/api/conversa/modo", "/api/conversa/modo/fechar", "/api/conversa/responder",
-                                    "/oauth/desconectar", "/api/canal/retencao", "/api/clima/andar"} | REUNIAO_ADMIN_POST
+                                    "/oauth/desconectar", "/api/canal/retencao", "/api/clima/andar",
+                                    "/api/tema"} | REUNIAO_ADMIN_POST
 # no saguão: o geral do prédio, o mural, o status e o aceno; sem DM, anexo, pessoas nem auditoria (os GET dão 404)
 SAGUAO_GET = PREDIO_GET | {"/api/estado", "/api/config", "/api/ao-vivo", "/api/canal/historico", "/api/canal/busca",
                            "/api/mural", "/api/voz/sinais"}
@@ -4489,10 +4491,16 @@ class Pagina(BaseHTTPRequestHandler):
         return self._envia(200, corpo, ARQUIVOS[nome], extra=extra, cache=cache, moldura=nome == "mundo.html", midia=midia)
 
     def _tema(self, nome):
-        """O atlas do tema ativo em /tema/atlas.json e /tema/atlas.png: os mesmos caminhos, tipos e validadores do
-        estático, para o mapa, o modo construção e a visita não mudarem de URL. Sem tema que sirva (nem o padrão), o
-        arquivo de static/tema, como sempre."""
-        temas = self.server.temas
+        """O atlas do tema que vale no andar pedido em /tema/atlas.json e /tema/atlas.png: os mesmos caminhos, tipos e
+        validadores do estático, para o mapa, o modo construção e a visita não mudarem de URL. Sem ?andar= (a tela de
+        visita, pública), o do prédio; com ?andar= de uma empresa, só com sessão e acesso ao andar, como o logo. Sem
+        tema que sirva (nem o padrão), o arquivo de static/tema, como sempre."""
+        temas, do_predio = self.server.temas, True
+        if urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("andar", [ANDAR_PRINCIPAL])[0] != ANDAR_PRINCIPAL:
+            andar = self._andar() if self._usuario() else None
+            if andar is None:
+                return self._sem_andar()
+            temas, do_predio = self.server.temas_do_andar(andar), False
         png = nome.endswith(".png")
         if png:
             corpo = temas.bytes_png()
@@ -4506,17 +4514,21 @@ class Pagina(BaseHTTPRequestHandler):
         validadores = {"ETag": f'"{hashlib.sha256(corpo).hexdigest()[:16]}-{len(corpo):x}"'}
         if mtime is not None:
             validadores["Last-Modified"] = email.utils.formatdate(mtime, usegmt=True)
-        cache = "public, max-age=3600" if png else "no-cache"
+        cache = ("public, max-age=3600" if do_predio else "private, max-age=3600") if png else "no-cache"
         if nao_mudou(self.headers.get("If-None-Match"), self.headers.get("If-Modified-Since"), validadores["ETag"], mtime):
             return self._nao_mudou(validadores, cache, ())
         return self._envia(200, corpo, ARQUIVOS[nome], extra=validadores, cache=cache)
 
     def _get_temas(self):
-        """GET /api/temas: os temas da instalação, com licença, quantidade de peças e qual está ativo. O tema é do
-        prédio inteiro, não do andar: só quem administra o prédio escolhe."""
-        if not self._admin_do_predio():
+        """GET /api/temas: os temas da instalação, com licença, quantidade de peças e qual está ativo, e de onde vem o
+        que vale (estado). O tema é do andar do pedido (?andar=; sem ele, o do prédio): quem administra o andar escolhe."""
+        andar = self._andar()
+        if andar is None:
+            return self._sem_andar()
+        if not self._admin_do_andar(andar.id):
             return self._proibido("/api/temas")
-        return self._json(200, {"temas": self.server.temas.listar()})
+        temas = self.server.temas_do_andar(andar)
+        return self._json(200, {"temas": temas.listar(), "estado": temas.ativo()["estado"]})
 
     def _nao_mudou(self, validadores, cache, midia):
         """304 do estático: sem corpo e sem Content-Length (o cache guarda o tamanho da resposta inteira). Os cabeçalhos
@@ -5350,18 +5362,20 @@ class Pagina(BaseHTTPRequestHandler):
             os.unlink(andar.arq_logo)
         return self._json(200, config_publica(andar))
 
-    def _post_tema(self, rota):
-        """POST /api/tema (só o admin do prédio, mesma origem): {"tema": "<nome>"}. 400 para nome desconhecido, fora do
-        formato ou com atlas que não passa na validação; responde a lista dos temas, já com o novo ativo."""
+    def _post_tema(self, rota, andar):
+        """POST /api/tema (quem administra o andar, mesma origem): {"tema": "<nome>"} escolhe o tema do andar do pedido
+        (?andar=; sem ele, o do prédio) e {"tema": null} faz o andar voltar a seguir o prédio. 400 para nome desconhecido,
+        fora do formato, com atlas que não passa na validação ou null no prédio; responde a lista, já com o novo ativo."""
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
             return self._json(*erro(415, "formato", "Envie JSON (application/json)."))
+        temas = self.server.temas_do_andar(andar)
         try:
             nome = ajustes.json_estrito(self._corpo(1024))["tema"]
-            self.server.temas.escolher(nome)
+            temas.escolher(nome)
         except (ValueError, KeyError, TypeError, TemaInvalido):   # tamanho, JSON, corpo que não é objeto, tema
             return self._json(*erro(400, "tema", "Tema desconhecido ou inválido."))
-        log(evento="tema", resultado="escolhido", usuario=self._usuario(), nome=nome)
-        return self._json(200, {"temas": self.server.temas.listar()})
+        log(evento="tema", resultado="escolhido", usuario=self._usuario(), andar=andar.id, nome=nome)
+        return self._json(200, {"temas": temas.listar(), "estado": temas.ativo()["estado"]})
 
     def _post_membros(self, rota):
         """Convidar, revogar, papel, andares e remover (a guarda já deixou só admin). Origin igual à BASE e JSON exato de
@@ -6420,10 +6434,13 @@ class Pagina(BaseHTTPRequestHandler):
             return self._envia(303, b"", extra={"Location": "/entrar", "Set-Cookie": [self._cookie("", 0), self._cookie_modo("")]})
         if not self._usuario():
             return self._json(401, {"erro": "entre de novo"})
-        if rota == "/api/tema":   # o tema do prédio inteiro: só quem administra o prédio
-            if not self._admin_do_predio():
+        if rota == "/api/tema":   # o tema do andar (?andar=; sem ele, o do prédio): quem administra o andar escolhe
+            andar = self._andar()
+            if andar is None:
+                return self._sem_andar()
+            if not self._admin_do_andar(andar.id):
                 return self._proibido(rota)
-            return self._post_tema(rota)
+            return self._post_tema(rota, andar)
         if rota in ("/api/marca", "/api/logo", "/api/logo/remover"):   # a marca do andar (?andar=; sem ele, a do prédio)
             andar = self._andar()
             if andar is None:
@@ -6479,6 +6496,7 @@ class Servidor(ThreadingHTTPServer):
         # as conversas da equipe (conversas_equipe.py): um store por andar, aberto no primeiro pedido que precisa dele
         self.dados, self.equipes, self.trava_equipes = DADOS, {}, threading.Lock()
         self.temas = Temas(self.dados, ESTATICO, registrar=lambda evento, resultado: log(evento=evento, resultado=resultado))
+        self.temas_andares, self.trava_temas = {}, threading.Lock()   # os temas de cada andar extra (temas_do_andar)
         self.acenos, self.trava_acenos = {}, threading.Lock()   # (andar, login) -> [(instante, seq, de, nome, tipo)]
         self.convocacoes = {}   # andar -> (instante, sala, de, nome, seq): a última reunião geral (sob a trava_acenos)
         self._proxima_reuniao = time.monotonic() + 15
@@ -6496,6 +6514,21 @@ class Servidor(ThreadingHTTPServer):
             if eq is None:
                 eq = self.equipes[andar.id] = Equipe(andar.pasta, saguao=andar.saguao)
             return eq
+
+    def temas_do_andar(self, andar):
+        """Os temas que valem no andar: o principal (e a demonstração) usa os do prédio; um andar extra tem a sua escolha
+        em dados/andares/<id>/tema.json e, sem ela, herda a do prédio. A instância é criada uma vez por andar."""
+        if andar is None or andar.id not in self.andares:
+            return self.temas
+        with self.trava_temas:
+            temas = self.temas_andares.get(andar.id)
+            if temas is None:
+                id_andar = andar.id
+                temas = Temas(self.temas.dados, ESTATICO, escolha=os.path.join(self.andares[id_andar].pasta, "tema.json"),
+                              herdar=self.temas,
+                              registrar=lambda evento, resultado: log(evento=evento, resultado=resultado, andar=id_andar))
+                self.temas_andares[id_andar] = temas
+            return temas
 
     def service_actions(self):
         agora = time.monotonic()

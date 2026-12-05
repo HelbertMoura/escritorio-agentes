@@ -931,10 +931,15 @@ const Ajustes = (() => {
   }
   ligarVoz();
 
-  // ---------- tema do escritório (GET /api/temas e POST /api/tema; só o admin do prédio) --------------
-  // O tema é a arte do mapa (o atlas), do prédio inteiro. A lista vem do servidor; "Aplicar" manda só o nome e a
-  // página recarrega depois da confirmação, porque o atlas é lido na abertura. Texto do servidor só por textContent.
-  let temas = [], botoesTema = [];
+  // ---------- tema do andar (GET /api/temas e POST /api/tema; quem administra o andar) ----------------
+  // O tema é a arte do mapa (o atlas): a do prédio, ou a do andar, quando ele escolheu uma. A lista vem do servidor;
+  // "Aplicar" manda só o nome e "Seguir o prédio" manda null; a página recarrega depois da confirmação, porque o
+  // atlas é lido na abertura. Texto do servidor só por textContent.
+  let temas = [], botoesTema = [], estadoTema = "";
+  const ORIGEM_TEMA = { herdado: "Este andar segue o tema do prédio.", aplicado: "Tema escolhido para este andar.",
+                        padrao: "Tema escolhido para este andar.",
+                        invalido: "A escolha deste andar não vale mais; está seguindo o prédio." };
+  $("temas-seguir").addEventListener("click", () => aplicarTema(null));
   function mostrarTemas() {
     botoesTema = [];
     $("temas-vazio").hidden = temas.length > 0;
@@ -949,12 +954,19 @@ const Ajustes = (() => {
       li.append(txt, bt);
       return li;
     }));
+    // de onde vem o tema em uso, e o caminho de volta para o do prédio (só num andar extra)
+    const seguir = $("temas-seguir");
+    $("temas-origem").textContent = modoAndar ? ORIGEM_TEMA[estadoTema] || "" : "";
+    $("temas-origem").hidden = !modoAndar;
+    seguir.hidden = !(modoAndar && estadoTema !== "" && estadoTema !== "herdado");
+    seguir.disabled = false;   // depois de uma falha, o caminho de volta continua clicável
+    botoesTema.push(seguir);
   }
-  async function aplicarTema(nome) {
+  async function aplicarTema(nome) {   // o nome do tema, ou null para o andar voltar a seguir o prédio
     botoesTema.forEach(b => { b.disabled = true; });
-    aviso("temas-aviso", "Aplicando…");
+    aviso("temas-aviso", nome ? "Aplicando…" : "Voltando ao tema do prédio…");
     try {
-      await pedir("api/tema", { tema: nome }, true);
+      await pedir("api/tema", { tema: nome });
       aviso("temas-aviso", "Pronto: recarregando para o mapa usar a arte nova…", "ok");
       location.reload();
     } catch (e) {
@@ -964,11 +976,14 @@ const Ajustes = (() => {
   }
   async function lerTemas() {   // não admin (403) ou prévia: a seção continua escondida
     if (demo()) return;
+    temas = []; estadoTema = "";   // nada do andar de antes fica na tela enquanto a lista não chega
+    $("temas-lista").replaceChildren(); $("temas-vazio").hidden = true;
     try {
-      const d = await pedir("api/temas", undefined, true);
+      const d = await pedir("api/temas");
       temas = (Array.isArray(d.temas) ? d.temas : []).filter(t => t && typeof t.nome === "string")
         .map(t => ({ nome: t.nome, licenca: typeof t.licenca === "string" ? t.licenca : "", pecas: Number.isInteger(t.pecas) ? t.pecas : 0,
                      padrao: t.padrao === true, ativo: t.ativo === true }));
+      estadoTema = typeof d.estado === "string" ? d.estado : "";
       $("a-temas").hidden = false;
       mostrarTemas();
     } catch (e) { if (e.status === 401) return; $("a-temas").hidden = true; }
@@ -989,11 +1004,14 @@ const Ajustes = (() => {
     const p = Andar.perfil(c);
     $("a-datas").hidden = !p.predio;
     $("a-voz").hidden = !p.predio;   // o TURN da voz é do prédio
-    $("a-temas").hidden = !p.predio;   // o tema é do prédio inteiro
+    $("a-temas").hidden = !p.admin;   // o tema é do andar: quem administra o andar escolhe
+    $("t-temas").textContent = modoAndar ? "Tema deste andar" : "Tema do escritório";
+    $("temas-ajuda-andar").hidden = !modoAndar;
+    $("temas-ajuda-predio").hidden = modoAndar;
     $("a-clima").hidden = modoAndar ? !p.admin : !p.predio;
     $("a-equipe").hidden = p.noSaguao;
     if (p.admin) { if (p.predio) lerAndares(); else $("a-andares").hidden = true; lerMembros(); }   // membro e pessoa não têm estas abas (o servidor também barra)
-    if (p.predio) lerTemas();   // nem o admin de um andar mexe no tema do prédio
+    if (p.admin) lerTemas();   // o membro não vê (o servidor também barra)
     mostrarConexaoAndar();
     mostrarVoz();
     if (primeira) {   // as datas em edição ficam enquanto a página estiver aberta, mesmo saindo e voltando

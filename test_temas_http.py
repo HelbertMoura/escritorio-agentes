@@ -1,7 +1,8 @@
 # Copyright (C) 2026 Dev Maniac's
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""As rotas do tema por HTTP: o atlas público sem sessão (a tela de visita), o tema ativo depois da troca, a lista e a
-escolha só para quem administra o prédio, o 400 de nome inválido, o 415 de quem não manda JSON e o 304 do cache."""
+"""As rotas do tema por HTTP: o atlas público sem sessão (a tela de visita), o atlas de um andar extra só com sessão e
+acesso, o tema ativo depois da troca, a lista e a escolha para quem administra o andar (o do prédio ou o do andar), o
+400 de nome inválido, o 415 de quem não manda JSON, o 304 do cache e o andar voltando a seguir o prédio."""
 import json
 import os
 import shutil
@@ -10,6 +11,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from types import SimpleNamespace
 
 PASTA = tempfile.mkdtemp(prefix="escritorio-temas-")
 os.environ["ESCRITORIO_DADOS"] = PASTA
@@ -21,19 +23,24 @@ import escritorio as e  # noqa: E402
 from temas import PNG, Temas  # noqa: E402
 from test_temas import png  # noqa: E402
 
+ANDAR = "a1b2c3d4"   # o andar extra de teste (8 hex, como os de andares.py)
+
 
 class Acesso:
-    """O mínimo que as rotas de tema usam: sessão por token e papel no andar (caio administra o prédio)."""
+    """O mínimo que as rotas de tema usam: sessão por token e papel por andar. Caio administra o prédio; dani administra
+    o andar de teste (e só ele); ana é membro do prédio e do andar; bia é membro só do prédio."""
     def sessao(self, token):
-        return {"ana": "ana", "bia": "bia", "caio": "caio"}.get(token)
+        return {"ana": "ana", "bia": "bia", "caio": "caio", "dani": "dani"}.get(token)
 
     def sessao_ativa(self, token, geracao=None):
         return self.sessao(token), 1
 
     def papel(self, usuario, andar):
+        if andar == ANDAR:
+            return {"dani": "admin", "ana": "membro"}.get(usuario)
         if andar != "principal":
             return None
-        return "admin" if usuario == "caio" else "membro"
+        return {"caio": "admin", "ana": "membro", "bia": "membro"}.get(usuario)
 
 
 class PaginaTeste(e.Pagina):
@@ -51,6 +58,10 @@ class Rotas(unittest.TestCase):
         self.servidor = e.Servidor(("127.0.0.1", 0), PaginaTeste)
         self.servidor.acesso = Acesso()
         self.servidor.temas = Temas(self.pasta, e.ESTATICO)
+        self.servidor.temas_andares = {}
+        self.andar = SimpleNamespace(id=ANDAR, pasta=os.path.join(self.pasta, "andares", ANDAR))
+        os.makedirs(self.andar.pasta)
+        self.servidor.andares = {ANDAR: self.andar}
         self.base = e.BASE = "http://127.0.0.1:" + str(self.servidor.server_port)
         self.thread = threading.Thread(target=self.servidor.serve_forever, daemon=True)
         self.thread.start()
@@ -152,6 +163,60 @@ class Rotas(unittest.TestCase):
         self.assertEqual(self.pedir("/api/tema", {"tema": "padrao"}, cabecalhos={"Origin": "https://outro.exemplo"})[0], 403)
         st, corpo, _ = self.pedir("/api/tema", b"tema=padrao", tipo="text/plain")
         self.assertEqual((st, json.loads(corpo)["erro"]), (415, "formato"))
+
+    def test_atlas_do_andar_exige_sessao_e_acesso(self):
+        """O atlas de um andar extra, como o logo dele: sem sessão ou sem acesso ao andar, o 404 de andar que não existe."""
+        self.tema("verde", {"planta": [0, 0, 8, 8]}, versao="111111111111")
+        self.assertEqual(self.pedir("/api/tema", {"tema": "verde"})[0], 200)   # o prédio escolheu; o andar ainda herda
+        self.assertEqual(self.pedir("/tema/atlas.json?andar=" + ANDAR, token="")[0], 404)
+        self.assertEqual(self.pedir("/tema/atlas.json?andar=" + ANDAR, token="bia")[0], 404)
+        st, corpo, _ = self.pedir("/tema/atlas.json?andar=" + ANDAR, token="ana")   # membro do andar
+        self.assertEqual((st, json.loads(corpo)["versao"]), (200, "111111111111"))
+        st, _, cab = self.pedir("/tema/atlas.png?andar=" + ANDAR, token="dani")
+        self.assertEqual((st, cab["Cache-Control"]), (200, "private, max-age=3600"))
+        st, _, cab = self.pedir("/tema/atlas.json", token="")   # sem ?andar=: o do prédio, público, como sempre
+        self.assertEqual((st, cab["Cache-Control"]), (200, "no-cache"))
+
+    def test_admin_do_andar_escolhe_o_tema_do_andar(self):
+        self.tema("verde", {"planta": [0, 0, 8, 8]}, versao="111111111111")
+        self.tema("azul", {"flor": [0, 0, 8, 8]}, versao="222222222222")
+        st, corpo, _ = self.pedir("/api/tema?andar=" + ANDAR, {"tema": "azul"}, token="dani")
+        self.assertEqual((st, json.loads(corpo)["estado"]), (200, "aplicado"))
+        self.assertTrue(os.path.isfile(os.path.join(self.andar.pasta, "tema.json")))
+        self.assertFalse(os.path.exists(os.path.join(self.pasta, "tema.json")))   # o prédio não foi mexido
+        st, corpo, _ = self.pedir("/tema/atlas.json?andar=" + ANDAR, token="dani")
+        self.assertEqual(json.loads(corpo)["versao"], "222222222222")
+        st, corpo, _ = self.pedir("/tema/atlas.json", token="")
+        self.assertEqual(json.loads(corpo)["versao"], self.padrao["versao"])   # a visita segue no tema do prédio
+        st, corpo, _ = self.pedir("/api/temas?andar=" + ANDAR, token="dani")
+        self.assertEqual([(t["nome"], t["ativo"]) for t in json.loads(corpo)["temas"]],
+                         [("padrao", False), ("azul", True), ("verde", False)])
+
+    def test_quem_nao_administra_o_andar_nao_escolhe(self):
+        self.tema("verde", {"planta": [0, 0, 8, 8]})
+        self.assertEqual(self.pedir("/api/temas?andar=" + ANDAR, token="ana")[0], 403)   # membro do andar
+        self.assertEqual(self.pedir("/api/temas?andar=" + ANDAR, token="bia")[0], 404)   # sem acesso ao andar
+        self.assertEqual(self.pedir("/api/tema?andar=" + ANDAR, {"tema": "verde"}, token="ana")[0], 403)
+        self.assertEqual(self.pedir("/api/tema?andar=" + ANDAR, {"tema": "verde"}, token="bia")[0], 404)
+        self.assertEqual(self.pedir("/api/tema?andar=" + ANDAR, {"tema": "verde"}, token="")[0], 401)
+        self.assertFalse(os.path.exists(os.path.join(self.andar.pasta, "tema.json")))
+        self.assertEqual(self.pedir("/api/tema?andar=" + ANDAR, {"tema": "verde"}, token="caio")[0], 200)   # o admin do prédio, em qualquer andar
+        self.assertEqual(self.pedir("/api/tema", {"tema": "verde"}, token="dani")[0], 200)   # sem ?andar=, o andar de dani
+        self.assertTrue(os.path.isfile(os.path.join(self.andar.pasta, "tema.json")))
+        self.assertEqual(self.pedir("/api/tema?andar=principal", {"tema": "padrao"}, token="dani")[0], 404)   # o prédio é do admin do prédio
+
+    def test_seguir_o_predio(self):
+        self.tema("verde", {"planta": [0, 0, 8, 8]}, versao="111111111111")
+        self.tema("azul", {"flor": [0, 0, 8, 8]}, versao="222222222222")
+        self.assertEqual(self.pedir("/api/tema", {"tema": "verde"})[0], 200)
+        self.assertEqual(self.pedir("/api/tema?andar=" + ANDAR, {"tema": "azul"}, token="dani")[0], 200)
+        st, corpo, _ = self.pedir("/api/tema?andar=" + ANDAR, {"tema": None}, token="dani")
+        self.assertEqual((st, json.loads(corpo)["estado"]), (200, "herdado"))
+        self.assertFalse(os.path.exists(os.path.join(self.andar.pasta, "tema.json")))
+        st, corpo, _ = self.pedir("/tema/atlas.json?andar=" + ANDAR, token="dani")
+        self.assertEqual(json.loads(corpo)["versao"], "111111111111")   # o do prédio
+        st, corpo, _ = self.pedir("/api/tema", {"tema": None})   # o prédio sempre tem escolha
+        self.assertEqual((st, json.loads(corpo)["erro"]), (400, "tema"))
 
 
 if __name__ == "__main__":
