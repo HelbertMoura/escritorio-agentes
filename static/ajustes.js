@@ -931,6 +931,49 @@ const Ajustes = (() => {
   }
   ligarVoz();
 
+  // ---------- tema do escritório (GET /api/temas e POST /api/tema; só o admin do prédio) --------------
+  // O tema é a arte do mapa (o atlas), do prédio inteiro. A lista vem do servidor; "Aplicar" manda só o nome e a
+  // página recarrega depois da confirmação, porque o atlas é lido na abertura. Texto do servidor só por textContent.
+  let temas = [], botoesTema = [];
+  function mostrarTemas() {
+    botoesTema = [];
+    $("temas-vazio").hidden = temas.length > 0;
+    $("temas-lista").replaceChildren(...temas.map(t => {
+      const nome = t.padrao ? "Tema padrão" : t.nome, li = el("li", "tema-linha"), txt = el("div", "tema-txt");
+      txt.append(el("strong", null, nome), el("span", "suave", `${t.pecas} ${t.pecas === 1 ? "peça" : "peças"}${t.licenca ? ` · ${t.licenca}` : ""}`));
+      const bt = el("button", "botao secundario", t.ativo ? "Em uso" : "Aplicar");   // o estado fica por texto, não só por cor
+      bt.type = "button"; bt.disabled = t.ativo;
+      bt.setAttribute("aria-label", t.ativo ? `${nome}: em uso` : `Aplicar o tema ${nome}`);
+      bt.addEventListener("click", () => aplicarTema(t.nome));
+      botoesTema.push(bt);
+      li.append(txt, bt);
+      return li;
+    }));
+  }
+  async function aplicarTema(nome) {
+    botoesTema.forEach(b => { b.disabled = true; });
+    aviso("temas-aviso", "Aplicando…");
+    try {
+      await pedir("api/tema", { tema: nome }, true);
+      aviso("temas-aviso", "Pronto: recarregando para o mapa usar a arte nova…", "ok");
+      location.reload();
+    } catch (e) {
+      aviso("temas-aviso", `Não aplicou: ${e.message}`, "ruim");
+      mostrarTemas();   // sem a confirmação do servidor nada muda: os botões voltam ao que eram
+    }
+  }
+  async function lerTemas() {   // não admin (403) ou prévia: a seção continua escondida
+    if (demo()) return;
+    try {
+      const d = await pedir("api/temas", undefined, true);
+      temas = (Array.isArray(d.temas) ? d.temas : []).filter(t => t && typeof t.nome === "string")
+        .map(t => ({ nome: t.nome, licenca: typeof t.licenca === "string" ? t.licenca : "", pecas: Number.isInteger(t.pecas) ? t.pecas : 0,
+                     padrao: t.padrao === true, ativo: t.ativo === true }));
+      $("a-temas").hidden = false;
+      mostrarTemas();
+    } catch (e) { if (e.status === 401) return; $("a-temas").hidden = true; }
+  }
+
   // ---------- abrir (a cada ida ao Personalizar) -------------------------------------------
   function abrir(c) {
     if (!c) return;
@@ -946,9 +989,11 @@ const Ajustes = (() => {
     const p = Andar.perfil(c);
     $("a-datas").hidden = !p.predio;
     $("a-voz").hidden = !p.predio;   // o TURN da voz é do prédio
+    $("a-temas").hidden = !p.predio;   // o tema é do prédio inteiro
     $("a-clima").hidden = modoAndar ? !p.admin : !p.predio;
     $("a-equipe").hidden = p.noSaguao;
     if (p.admin) { if (p.predio) lerAndares(); else $("a-andares").hidden = true; lerMembros(); }   // membro e pessoa não têm estas abas (o servidor também barra)
+    if (p.predio) lerTemas();   // nem o admin de um andar mexe no tema do prédio
     mostrarConexaoAndar();
     mostrarVoz();
     if (primeira) {   // as datas em edição ficam enquanto a página estiver aberta, mesmo saindo e voltando

@@ -38,6 +38,7 @@ import avisos  # noqa: E402
 import escritorio as e  # noqa: E402
 import social  # noqa: E402
 from acesso import Acesso  # noqa: E402
+from temas import Temas  # noqa: E402
 
 
 _ORIGINAIS = {}
@@ -1066,6 +1067,37 @@ class Visitantes(unittest.TestCase):
         um, outro = e.Visitantes(), e.Visitantes()
         um.ver("a", 0); outro.ver("a", 0)
         self.assertNotEqual(um.ver(None, 0), outro.ver(None, 0))   # a mesma sessão, outra subida: outro id
+
+
+class PlantaPublica(unittest.TestCase):
+    """A planta que atravessa a fronteira pública (a sala de visitas) só leva os móveis que o tema ativo tem: um nome
+    que só existe em outro tema não atravessa."""
+    def setUp(self):
+        self.pasta = tempfile.mkdtemp(prefix="planta-publica-")
+        self.addCleanup(shutil.rmtree, self.pasta, ignore_errors=True)
+        self.temas = Temas(self.pasta, e.ESTATICO)
+
+    def tema(self, nome, sprites):   # o PNG de verdade do atlas padrão, com um JSON que só declara estas peças
+        pasta = os.path.join(self.pasta, "temas", nome)
+        os.makedirs(pasta)
+        shutil.copy(os.path.join(e.ESTATICO, "tema", "atlas.png"), os.path.join(pasta, "atlas.png"))
+        with open(os.path.join(pasta, "atlas.json"), "w", encoding="utf-8") as f:
+            json.dump({"versao": "abc123def456", "sprites": sprites, "quadros": {}, "licenca": "arte de teste"}, f)
+
+    def test_so_atravessa_o_que_o_tema_ativo_tem(self):
+        self.tema("verde", {"planta": [0, 0, 8, 8]})
+        self.tema("azul", {"sofa": [0, 0, 8, 8]})
+        planta = {"moveis": {"lounge|planta|1": {"x": 1, "y": 2, "e": "baixo"}, "lounge|sofa|2": {"x": 3, "y": 4, "e": "baixo"}},
+                  "novos": [{"sala": "lounge", "nome": "planta", "x": 5, "y": 6, "e": "cima"},
+                            {"sala": "lounge", "nome": "sofa", "x": 7, "y": 8, "e": "cima"}]}
+        self.temas.escolher("verde")
+        publica = e.geometria_visita({"times": []}, {}, planta, self.temas)
+        self.assertEqual(sorted(publica["planta"]["moveis"]), ["lounge|planta|1"])
+        self.assertEqual([n["nome"] for n in publica["planta"]["novos"]], ["planta"])
+        self.temas.escolher("azul")
+        publica = e.geometria_visita({"times": []}, {}, planta, self.temas)
+        self.assertEqual(sorted(publica["planta"]["moveis"]), ["lounge|sofa|2"])
+        self.assertEqual([n["nome"] for n in publica["planta"]["novos"]], ["sofa"])
 
 
 class Envio(unittest.TestCase):
@@ -3166,7 +3198,7 @@ class Docker(unittest.TestCase):
         self.assertEqual(esperados, {"escritorio.py", "acesso.py", "acesso_webauthn.py", "andares.py", "presenca.py", "social.py", "planta.py", "ajustes.py", "jornal.py",
                                  "avisos.py", "vapid.py", "novidades.py", "visitas_sala.py", "conversas_equipe.py",
                                  "migracao_saguao.py", "anexos.py", "linha.py", "ponte_espelho.py", "tucano_respostas.py",
-                                 "voz.py"})
+                                 "voz.py", "temas.py"})
         self.assertLessEqual(esperados, copiados)
         self.assertLessEqual(esperados | {"requirements-webauthn.txt"}, liberados)
         with open(os.path.join(raiz, "instalar.sh"), encoding="utf-8") as f:

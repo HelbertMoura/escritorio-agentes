@@ -12,7 +12,8 @@ Rotas: /entrar /primeiro-acesso /sair /logo  /  /<estático>  /api/estado /api/c
        /api/logo /api/conversa/modo /api/conversa/modo/fechar /api/conversa/responder /api/social /api/social/briga
        /api/social/greve/atender /api/social/placar /api/planta /api/clima /api/clima/andar /api/clima/busca /api/festas
        /api/equipe /api/sair-todos /api/jornal /api/novidades /api/push/chave /api/push/assinar /api/push/sair /api/avisos
-       /api/conta/excluir /oauth/conectar /oauth/retorno
+       /api/conta/excluir /oauth/conectar /oauth/retorno /api/temas /api/tema
+       /tema/atlas.json /tema/atlas.png (públicas: o atlas do tema ativo da instalação)
        /privacidade /excluir-conta /.well-known/assetlinks.json (públicas: a política, a exclusão e o app Android)
        (as quatro primeiras e os estáticos do login sem sessão)
 Uso: python3 -I escritorio.py           serviço (variáveis no /etc/escritorio.env)
@@ -72,6 +73,7 @@ from presenca import Limite as LimitePresenca, Presenca, VozEmUso  # noqa: E402
 import ponte_espelho  # noqa: E402
 import tucano_respostas as tucano  # noqa: E402
 from voz import Fora as ForaVoz, Limite as LimiteVoz, Voz  # noqa: E402
+from temas import TemaInvalido, Temas  # noqa: E402
 
 VERSAO = "2.5.1"
 AGENTES_PADRAO = "https://app.agentes.chat"
@@ -2978,7 +2980,7 @@ def nome_cookie_modo():
     return "__Host-esc_resposta" if BASE.startswith("https://") else "esc_resposta"
 
 
-def geometria_visita(config, foto, planta):
+def geometria_visita(config, foto, planta, temas):
     """Projeção mínima para o mapa: sem nomes, identificadores ou estado dos agentes."""
     agentes = foto.get("agentes", [])
     conhecidos = {a.get("handle") for a in agentes if isinstance(a, dict) and isinstance(a.get("handle"), str)}
@@ -3001,13 +3003,9 @@ def geometria_visita(config, foto, planta):
         salas["time:Novos"] = "time:Outros"
     pinturas = {salas[k]: {campo: v[campo] for campo in ("parede", "piso") if campo in v}
                 for k, v in planta.get("salas", {}).items() if k in salas}
-    # Só nomes conhecidos do atlas público podem atravessar: identificadores arbitrários
+    # Só nomes conhecidos do atlas do tema ativo podem atravessar: identificadores arbitrários
     # aceitos na planta não devem se tornar um canal para texto interno.
-    try:
-        with open(os.path.join(ESTATICO, "tema", "atlas.json"), encoding="utf-8") as arquivo:
-            pecas = set(json.load(arquivo)["sprites"])
-    except (OSError, ValueError, KeyError, TypeError):
-        pecas = set()
+    pecas = temas.pecas()
     moveis = {}
     for chave, valor in planta.get("moveis", {}).items():
         partes = chave.split("|")
@@ -4004,7 +4002,7 @@ class Pagina(BaseHTTPRequestHandler):
                                if k.startswith("recepcao|")},
                     "novos": [v for v in dados_planta.get("novos", []) if v.get("sala") == "recepcao"],
                 }
-                resposta = geometria_visita({"times": []}, {}, publica)
+                resposta = geometria_visita({"times": []}, {}, publica, self.server.temas)
                 # para o céu do bairro, só o tipo de tempo e o vento arredondado de 10 em 10 km/h:
                 # sem cidade, coordenadas nem temperatura
                 clima = getattr(self.server, "clima", None)
@@ -4038,7 +4036,7 @@ class Pagina(BaseHTTPRequestHandler):
                 leitor = getattr(self.server, "leitor", None)
                 planta = getattr(self.server, "planta", None)
                 return self._json(200, geometria_visita(config_publica(), leitor.foto() if leitor else {},
-                                                        planta.publica() if planta else {}))
+                                                        planta.publica() if planta else {}, self.server.temas))
             elif rota == "/api/visitas/sair" and set(dados) == {"sessao"}:
                 return self._json(200, {"ok": salas.sair(dados["sessao"])})
             return self._json(400, {"erro": "Pedido inválido."})
@@ -4172,6 +4170,8 @@ class Pagina(BaseHTTPRequestHandler):
         if rota in ("/entrar", "/primeiro-acesso"):
             primeiro = acesso.precisa_configurar()
             return self._envia(200, pagina_login(primeiro=primeiro), "text/html; charset=utf-8")
+        if nome in ("tema/atlas.json", "tema/atlas.png") and not self._demo():   # o atlas do tema ativo da instalação
+            return self._tema(nome)
         if nome in PUBLICOS:
             return self._estatico(nome)
         if rota in ("/privacidade", "/excluir-conta"):   # públicas: a ficha da Play aponta para elas
@@ -4218,6 +4218,8 @@ class Pagina(BaseHTTPRequestHandler):
         barrado = self._barrado("GET", rota, nome)
         if barrado is not None:
             return barrado
+        if rota == "/api/temas":
+            return self._get_temas()
         if rota in EQUIPE_GET or rota in AUDITORIA_GET:   # as conversas da equipe e a auditoria de DM (Onda 2)
             return self._get_equipe(rota, caminho, usuario)
         if rota == "/api/ponte":
@@ -4485,6 +4487,36 @@ class Pagina(BaseHTTPRequestHandler):
             return self._envia(404, b"")
         extra = validadores if cache != "no-store" else None
         return self._envia(200, corpo, ARQUIVOS[nome], extra=extra, cache=cache, moldura=nome == "mundo.html", midia=midia)
+
+    def _tema(self, nome):
+        """O atlas do tema ativo em /tema/atlas.json e /tema/atlas.png: os mesmos caminhos, tipos e validadores do
+        estático, para o mapa, o modo construção e a visita não mudarem de URL. Sem tema que sirva (nem o padrão), o
+        arquivo de static/tema, como sempre."""
+        temas = self.server.temas
+        png = nome.endswith(".png")
+        if png:
+            corpo = temas.bytes_png()
+        else:
+            ativo = temas.ativo()
+            corpo = (json.dumps({k: ativo[k] for k in ("versao", "sprites", "quadros", "licenca")}, ensure_ascii=False)
+                     .encode("utf-8") if ativo["versao"] else b"")
+        if not corpo:
+            return self._estatico(nome)
+        mtime = temas.atualizado()
+        validadores = {"ETag": f'"{hashlib.sha256(corpo).hexdigest()[:16]}-{len(corpo):x}"'}
+        if mtime is not None:
+            validadores["Last-Modified"] = email.utils.formatdate(mtime, usegmt=True)
+        cache = "public, max-age=3600" if png else "no-cache"
+        if nao_mudou(self.headers.get("If-None-Match"), self.headers.get("If-Modified-Since"), validadores["ETag"], mtime):
+            return self._nao_mudou(validadores, cache, ())
+        return self._envia(200, corpo, ARQUIVOS[nome], extra=validadores, cache=cache)
+
+    def _get_temas(self):
+        """GET /api/temas: os temas da instalação, com licença, quantidade de peças e qual está ativo. O tema é do
+        prédio inteiro, não do andar: só quem administra o prédio escolhe."""
+        if not self._admin_do_predio():
+            return self._proibido("/api/temas")
+        return self._json(200, {"temas": self.server.temas.listar()})
 
     def _nao_mudou(self, validadores, cache, midia):
         """304 do estático: sem corpo e sem Content-Length (o cache guarda o tamanho da resposta inteira). Os cabeçalhos
@@ -5317,6 +5349,19 @@ class Pagina(BaseHTTPRequestHandler):
         elif os.path.exists(andar.arq_logo):
             os.unlink(andar.arq_logo)
         return self._json(200, config_publica(andar))
+
+    def _post_tema(self, rota):
+        """POST /api/tema (só o admin do prédio, mesma origem): {"tema": "<nome>"}. 400 para nome desconhecido, fora do
+        formato ou com atlas que não passa na validação; responde a lista dos temas, já com o novo ativo."""
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            return self._json(*erro(415, "formato", "Envie JSON (application/json)."))
+        try:
+            nome = ajustes.json_estrito(self._corpo(1024))["tema"]
+            self.server.temas.escolher(nome)
+        except (ValueError, KeyError, TypeError, TemaInvalido):   # tamanho, JSON, corpo que não é objeto, tema
+            return self._json(*erro(400, "tema", "Tema desconhecido ou inválido."))
+        log(evento="tema", resultado="escolhido", usuario=self._usuario(), nome=nome)
+        return self._json(200, {"temas": self.server.temas.listar()})
 
     def _post_membros(self, rota):
         """Convidar, revogar, papel, andares e remover (a guarda já deixou só admin). Origin igual à BASE e JSON exato de
@@ -6375,6 +6420,10 @@ class Pagina(BaseHTTPRequestHandler):
             return self._envia(303, b"", extra={"Location": "/entrar", "Set-Cookie": [self._cookie("", 0), self._cookie_modo("")]})
         if not self._usuario():
             return self._json(401, {"erro": "entre de novo"})
+        if rota == "/api/tema":   # o tema do prédio inteiro: só quem administra o prédio
+            if not self._admin_do_predio():
+                return self._proibido(rota)
+            return self._post_tema(rota)
         if rota in ("/api/marca", "/api/logo", "/api/logo/remover"):   # a marca do andar (?andar=; sem ele, a do prédio)
             andar = self._andar()
             if andar is None:
@@ -6429,6 +6478,7 @@ class Servidor(ThreadingHTTPServer):
         self.andares, self.registro_andares = {}, None   # o main() põe os andares extras (andares.py)
         # as conversas da equipe (conversas_equipe.py): um store por andar, aberto no primeiro pedido que precisa dele
         self.dados, self.equipes, self.trava_equipes = DADOS, {}, threading.Lock()
+        self.temas = Temas(self.dados, ESTATICO, registrar=lambda evento, resultado: log(evento=evento, resultado=resultado))
         self.acenos, self.trava_acenos = {}, threading.Lock()   # (andar, login) -> [(instante, seq, de, nome, tipo)]
         self.convocacoes = {}   # andar -> (instante, sala, de, nome, seq): a última reunião geral (sob a trava_acenos)
         self._proxima_reuniao = time.monotonic() + 15
