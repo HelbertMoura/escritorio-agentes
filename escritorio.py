@@ -4517,7 +4517,10 @@ class Pagina(BaseHTTPRequestHandler):
         validadores = {"ETag": f'"{hashlib.sha256(corpo).hexdigest()[:16]}-{len(corpo):x}"'}
         if mtime is not None:
             validadores["Last-Modified"] = email.utils.formatdate(mtime, usegmt=True)
-        cache = ("public, max-age=3600" if do_predio else "private, max-age=3600") if png else "no-cache"
+        if png:
+            cache = "public, max-age=3600" if do_predio else "private, max-age=3600"
+        else:
+            cache = "no-cache" if do_predio else "private, no-cache"   # o JSON de um andar não vai para cache compartilhado
         if nao_mudou(self.headers.get("If-None-Match"), self.headers.get("If-Modified-Since"), validadores["ETag"], mtime):
             return self._nao_mudou(validadores, cache, ())
         return self._envia(200, corpo, ARQUIVOS[nome], extra=validadores, cache=cache)

@@ -174,6 +174,8 @@ class Rotas(unittest.TestCase):
         self.assertEqual((st, json.loads(corpo)["versao"]), (200, "111111111111"))
         st, _, cab = self.pedir("/tema/atlas.png?andar=" + ANDAR, token="dani")
         self.assertEqual((st, cab["Cache-Control"]), (200, "private, max-age=3600"))
+        st, _, cab = self.pedir("/tema/atlas.json?andar=" + ANDAR, token="dani")
+        self.assertEqual((st, cab["Cache-Control"]), (200, "private, no-cache"))   # o JSON do andar também não vai para cache compartilhado
         st, _, cab = self.pedir("/tema/atlas.json", token="")   # sem ?andar=: o do prédio, público, como sempre
         self.assertEqual((st, cab["Cache-Control"]), (200, "no-cache"))
 
