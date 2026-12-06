@@ -43,9 +43,8 @@ async function iniciar() {
   Expediente.definir(config.expediente);   // sem a chave (demonstração, servidor antigo): 07:00 às 20:00
   if (window.Radio) Radio.configurar(config.radio);   // a rádio da internet do andar (Personalizar), ou nenhuma
   if (window.Voz) Voz.configurar(config.voz);   // a voz por proximidade: sem a chave (servidor antigo, demonstração, prévia), indisponível
-  const pasta = `tema/`;
-  const mapaJson = await json(pasta + "atlas.json");
-  const img = await imagem(`${pasta}atlas.png?v=${encodeURIComponent(mapaJson.versao || "")}`);
+  const mapaJson = await json(Andar.com("tema/atlas.json"));   // o atlas do andar atual (o principal não leva ?andar=)
+  const img = await imagem(Andar.com(`tema/atlas.png?v=${encodeURIComponent(mapaJson.versao || "")}`));
   atlas = { img, json: mapaJson };
   try { logoImg = await imagem(config.logo || "logo.png"); } catch (e) { logoImg = null; }
   aplicarConfig();
@@ -3795,11 +3794,14 @@ async function trocarAndar(id, aviso) {
   fecharResumoSala(false);   // o resumo da sala do andar de antes também
   try {
     const c = await json("api/config");   // com o andar novo; falhando, nada do andar de antes é mexido
+    const mapaJson = await json(Andar.com("tema/atlas.json"));   // a arte do andar novo, antes de remontar o prédio
+    const img = await imagem(Andar.com(`tema/atlas.png?v=${encodeURIComponent(mapaJson.versao || "")}`));
     reiniciarAndar();
     enquadradoInicial = false; cam.mexeu = false;   // o novo andar enquadra de novo, mesmo se a câmera foi mexida no anterior
     Andar.seguir(c);   // pediu o principal sem ter acesso: o servidor respondeu pelo primeiro andar da conta
     config = c; Expediente.definir(c.expediente); if (window.Radio) Radio.configurar(c.radio); if (window.Voz) Voz.configurar(c.voz); aplicarConfig();
     await trocarLogo(config.logo);   // o logo do mapa é o do andar novo (o do topo já trocou no aplicarMarca)
+    atlas = { img, json: mapaJson };   // a arte do andar novo; o prédio é remontado na leitura seguinte
     marcarAndarNaUrl();
     if (!$("v-personalizar").hidden) Ajustes.abrir(config);
     trocando = false;

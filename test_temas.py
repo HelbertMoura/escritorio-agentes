@@ -179,6 +179,84 @@ class Listagem(Base):
         self.assertIsNone(Temas(vazio, os.path.join(vazio, "static")).atualizado())   # nada para servir
 
 
+class Andar(Base):
+    """Um andar extra: a escolha dele em dados/andares/<id>/tema.json; sem ela, herda a do prédio."""
+    def setUp(self):
+        super().setUp()
+        self.tema(PADRAO, sprites={"mesa": [0, 0, 16, 16]})
+        self.pasta_andar = os.path.join(self.dados, "andares", "a1b2c3d4")
+        os.makedirs(self.pasta_andar)
+        self.andar = Temas(self.dados, self.estatico, escolha=os.path.join(self.pasta_andar, "tema.json"), herdar=self.temas)
+
+    def escolher_no_andar(self, nome):
+        with open(os.path.join(self.pasta_andar, "tema.json"), "w", encoding="utf-8") as arquivo:
+            json.dump({"tema": nome}, arquivo)
+
+    def test_sem_escolha_herda_o_tema_do_predio(self):
+        self.tema("verde", sprites={"planta": [0, 0, 8, 8]})
+        self.temas.escolher("verde")
+        ativo = self.andar.ativo()
+        self.assertEqual((ativo["nome"], ativo["estado"]), ("verde", "herdado"))
+        self.assertEqual(self.andar.pecas(), {"planta"})
+        self.assertEqual(self.andar.bytes_png(), self.temas.bytes_png())
+        self.assertEqual([(t["nome"], t["ativo"]) for t in self.andar.listar()], [(PADRAO, False), ("verde", True)])
+
+    def test_sem_escolha_no_predio_usa_o_padrao(self):
+        self.assertEqual((self.andar.ativo()["nome"], self.andar.ativo()["estado"]), (PADRAO, "herdado"))
+        self.assertEqual(self.andar.pecas(), {"mesa"})
+
+    def test_escolha_propria_vale_no_andar_sem_mexer_no_predio(self):
+        self.tema("verde", sprites={"planta": [0, 0, 8, 8]})
+        self.tema("azul", sprites={"flor": [0, 0, 8, 8]})
+        self.temas.escolher("verde")
+        self.assertEqual(self.andar.escolher("azul"), "azul")
+        self.assertEqual((self.andar.ativo()["nome"], self.andar.ativo()["estado"]), ("azul", "aplicado"))
+        self.assertEqual(self.andar.pecas(), {"flor"})
+        self.assertEqual(self.temas.ativo()["nome"], "verde")
+        with open(os.path.join(self.pasta_andar, "tema.json"), encoding="utf-8") as arquivo:
+            self.assertEqual(json.load(arquivo), {"tema": "azul"})
+
+    def test_escolher_o_padrao_no_andar_nao_herda(self):
+        self.tema("verde", sprites={"planta": [0, 0, 8, 8]})
+        self.temas.escolher("verde")
+        self.assertEqual(self.andar.escolher(PADRAO), PADRAO)
+        self.assertEqual((self.andar.ativo()["nome"], self.andar.ativo()["estado"]), (PADRAO, "padrao"))
+        self.assertEqual(self.andar.pecas(), {"mesa"})
+
+    def test_escolha_propria_invalida_segue_o_predio(self):
+        self.tema("verde", sprites={"planta": [0, 0, 8, 8]})
+        self.tema("quebrado", png_bytes=b"GIF89a" + b"\x00" * 40)
+        self.temas.escolher("verde")
+        for nome in ("azul", "quebrado", "../x"):
+            with self.subTest(nome=nome):
+                self.escolher_no_andar(nome)
+                self.assertEqual((self.andar.ativo()["nome"], self.andar.ativo()["estado"]), ("verde", "invalido"))
+
+    def test_escolher_none_apaga_a_escolha_e_volta_a_herdar(self):
+        self.tema("verde", sprites={"planta": [0, 0, 8, 8]})
+        self.tema("azul", sprites={"flor": [0, 0, 8, 8]})
+        self.temas.escolher("verde")
+        self.andar.escolher("azul")
+        self.assertEqual(self.andar.escolher(None), "verde")   # o nome que passou a valer
+        self.assertEqual((self.andar.ativo()["nome"], self.andar.ativo()["estado"]), ("verde", "herdado"))
+        self.assertFalse(os.path.exists(os.path.join(self.pasta_andar, "tema.json")))
+        self.assertEqual(self.andar.escolher(None), "verde")   # sem arquivo, nada a apagar
+
+    def test_escolher_none_no_predio_e_recusado(self):
+        with self.assertRaises(TemaInvalido):
+            self.temas.escolher(None)
+        self.assertFalse(os.path.exists(os.path.join(self.dados, "tema.json")))
+
+    def test_troca_do_predio_vale_na_hora_em_quem_herda(self):
+        self.tema("verde", sprites={"planta": [0, 0, 8, 8]})
+        self.tema("azul", sprites={"flor": [0, 0, 8, 8]})
+        self.temas.escolher("verde")
+        self.assertEqual(self.andar.ativo()["nome"], "verde")
+        self.temas.escolher("azul")
+        self.assertEqual((self.andar.ativo()["nome"], self.andar.ativo()["estado"]), ("azul", "herdado"))
+        self.assertEqual(self.andar.pecas(), {"flor"})
+
+
 class Validacao(Base):
     def setUp(self):
         super().setUp()
