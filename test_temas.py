@@ -317,6 +317,16 @@ class Validacao(Base):
         self.assertEqual((ativo["nome"], ativo["estado"], ativo["sprites"]), (PADRAO, "invalido", {}))
         self.assertEqual(self.temas.bytes_png(), b"")
 
+    def test_png_truncado_no_cabecalho_cai_no_padrao(self):
+        # assinatura e IHDR presentes, sem os 8 bytes de largura e altura: é um tema inválido, não uma exceção
+        for resto in (b"", b"\x00", b"\x00" * 6, b"\x00" * 7):
+            with self.subTest(resto=resto):
+                self.tema("verde", png_bytes=PNG + b"\x00\x00\x00\x0d" + b"IHDR" + resto)
+                self.assertEqual((self.temas.ativo()["nome"], self.temas.ativo()["estado"]), (PADRAO, "invalido"))
+                self.assertEqual([t["nome"] for t in self.temas.listar()], [PADRAO])
+                with self.assertRaises(TemaInvalido):
+                    self.temas.escolher("verde")
+
 
 if __name__ == "__main__":
     unittest.main()

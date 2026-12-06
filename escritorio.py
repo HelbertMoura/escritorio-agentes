@@ -3005,7 +3005,10 @@ def geometria_visita(config, foto, planta, temas):
                 for k, v in planta.get("salas", {}).items() if k in salas}
     # Só nomes conhecidos do atlas do tema ativo podem atravessar: identificadores arbitrários
     # aceitos na planta não devem se tornar um canal para texto interno.
-    pecas = temas.pecas()
+    try:
+        pecas = temas.pecas()
+    except Exception:   # a visita é pública: um arquivo de tema inesperado esvazia os móveis em vez de derrubar a planta
+        pecas = set()
     moveis = {}
     for chave, valor in planta.get("moveis", {}).items():
         partes = chave.split("|")

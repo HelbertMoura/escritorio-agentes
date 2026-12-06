@@ -218,6 +218,18 @@ class Rotas(unittest.TestCase):
         st, corpo, _ = self.pedir("/api/tema", {"tema": None})   # o prédio sempre tem escolha
         self.assertEqual((st, json.loads(corpo)["erro"]), (400, "tema"))
 
+    def test_png_truncado_nao_derruba_as_rotas_publicas(self):
+        """Um atlas.png truncado na biblioteca é um tema inválido, não uma exceção: as rotas públicas seguem no padrão."""
+        self.tema("curto", {"planta": [0, 0, 8, 8]}, png_bytes=PNG + b"\x00\x00\x00\x0d" + b"IHDR" + b"\x00\x00\x00\x01")
+        st, corpo, _ = self.pedir("/tema/atlas.json", token="")
+        self.assertEqual((st, json.loads(corpo)["versao"]), (200, self.padrao["versao"]))
+        st, corpo, _ = self.pedir("/tema/atlas.png", token="")
+        self.assertEqual((st, corpo[:8]), (200, PNG))
+        st, corpo, _ = self.pedir("/api/temas")
+        self.assertEqual([t["nome"] for t in json.loads(corpo)["temas"]], ["padrao"])
+        st, corpo, _ = self.pedir("/api/tema", {"tema": "curto"})
+        self.assertEqual((st, json.loads(corpo)["erro"]), (400, "tema"))
+
 
 if __name__ == "__main__":
     unittest.main()

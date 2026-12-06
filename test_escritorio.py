@@ -1099,6 +1099,14 @@ class PlantaPublica(unittest.TestCase):
         self.assertEqual(sorted(publica["planta"]["moveis"]), ["lounge|sofa|2"])
         self.assertEqual([n["nome"] for n in publica["planta"]["novos"]], ["sofa"])
 
+    def test_tema_inesperado_nao_derruba_a_planta_publica(self):
+        class Quebrado:
+            def pecas(self):
+                raise RuntimeError("arquivo de tema inesperado")
+        planta = {"moveis": {"lounge|planta|1": {"x": 1, "y": 2, "e": "baixo"}}, "novos": []}
+        publica = e.geometria_visita({"times": []}, {}, planta, Quebrado())
+        self.assertEqual((publica["planta"]["moveis"], publica["planta"]["novos"]), ({}, []))
+
 
 class Envio(unittest.TestCase):
     class Saida:   # o socket do navegador: aceita os cabeçalhos e o 1º bloco, depois falha
