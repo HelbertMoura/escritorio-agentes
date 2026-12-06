@@ -15,6 +15,8 @@ import re
 import struct
 import threading
 
+from acesso import gravar
+
 NOME = re.compile(r"[a-z0-9-]{1,32}")
 PECA = re.compile(r"[a-z0-9_]{1,40}")
 VERSAO = re.compile(r"[0-9a-f]{6,32}")
@@ -69,11 +71,7 @@ class Temas:
         if not (isinstance(nome, str) and NOME.fullmatch(nome) and nome in self.nomes()):
             raise TemaInvalido("tema desconhecido")
         self._ler(nome)
-        os.makedirs(self.dados, exist_ok=True)
-        temporario = os.path.join(self.dados, "tema.json.tmp")
-        with open(temporario, "w", encoding="utf-8") as arquivo:
-            json.dump({"tema": nome}, arquivo)
-        os.replace(temporario, os.path.join(self.dados, "tema.json"))
+        gravar(os.path.join(self.dados, "tema.json"), json.dumps({"tema": nome}).encode("utf-8"))   # atômico e 0600, como o resto de dados/
         with self.trava:
             self._chave = None
         return nome
@@ -173,8 +171,8 @@ class Temas:
             raise TemaInvalido("tema sem atlas")
         if len(bruto) > JSON_MAX:
             raise TemaInvalido("atlas.json acima do teto")
-        if len(png) > PNG_MAX or not png.startswith(PNG) or png[12:16] != b"IHDR":
-            raise TemaInvalido("atlas.png invalido")
+        if len(png) > PNG_MAX or len(png) < 24 or not png.startswith(PNG) or png[12:16] != b"IHDR":
+            raise TemaInvalido("atlas.png invalido")   # sem os 24 bytes do cabeçalho não há largura nem altura para ler
         largura, altura = struct.unpack(">II", png[16:24])
         if not (0 < largura <= LADO_MAX and 0 < altura <= LADO_MAX):
             raise TemaInvalido("atlas.png fora do teto de dimensoes")
