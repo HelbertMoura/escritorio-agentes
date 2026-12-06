@@ -34,6 +34,12 @@ const Ajustes = (() => {
     return d;
   }
   function aviso(id, t, tipo) { const a = $(id); a.textContent = t; a.className = "aviso-form" + (tipo ? ` ${tipo}` : ""); }
+  // a cobertura da sessão (acesso.js) aborta o pedido enquanto confere o estado: a seção fica como está e a leitura refaz
+  // quando a cobertura levantar, em vez de sumir com o bloco
+  const abortado = e => e && e.name === "AbortError";
+  function refazerAoRetomar(ler) {
+    window.addEventListener("acesso:retomar", () => { if (cfg && !$("v-personalizar").hidden) ler(); }, { once: true });
+  }
 
   // ---------- clima -----------------------------------------------------------------------
   const climaOk = c => c && typeof c.cidade === "string" && Number.isFinite(c.lat) && Number.isFinite(c.lon);
@@ -627,7 +633,7 @@ const Ajustes = (() => {
         .map(a => ({ id: a.id, nome: a.nome, org: typeof a.org === "string" ? a.org : "", conexao: typeof a.conexao === "string" ? a.conexao : "", cidade: Andar.cidadeOk(a.cidade) }));
       $("a-andares").hidden = false;
       mostrarAndares();
-    } catch (e) { if (e.status === 401) return; $("a-andares").hidden = true; }
+    } catch (e) { if (e.status === 401) return; if (abortado(e)) return refazerAoRetomar(lerAndares); $("a-andares").hidden = true; }
   }
   $("form-andar").addEventListener("submit", async ev => {
     ev.preventDefault();
@@ -799,7 +805,7 @@ const Ajustes = (() => {
         .map(v => ({ id: v.id, nome: typeof v.nome === "string" ? v.nome : "", andares: listaAndares(v.andares), expira: typeof v.expira === "string" ? v.expira : "" }));
       $("a-membros").hidden = false;
       mostrarMembros();
-    } catch (e) { if (e.status === 401) return; $("a-membros").hidden = true; }
+    } catch (e) { if (e.status === 401) return; if (abortado(e)) return refazerAoRetomar(lerMembros); $("a-membros").hidden = true; }
   }
   $("form-convite").addEventListener("submit", async ev => {
     ev.preventDefault();
@@ -986,7 +992,7 @@ const Ajustes = (() => {
       estadoTema = typeof d.estado === "string" ? d.estado : "";
       $("a-temas").hidden = false;
       mostrarTemas();
-    } catch (e) { if (e.status === 401) return; $("a-temas").hidden = true; }
+    } catch (e) { if (e.status === 401) return; if (abortado(e)) return refazerAoRetomar(lerTemas); $("a-temas").hidden = true; }
   }
 
   // ---------- abrir (a cada ida ao Personalizar) -------------------------------------------
