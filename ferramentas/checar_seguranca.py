@@ -25,7 +25,7 @@ srv.acesso.criar_primeiro(cod, "dono", "senha-bem-grande")
 
 class NR(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k): return None
-op = urllib.request.build_opener(NR)
+op = urllib.request.build_opener(NR, urllib.request.ProxyHandler({}))   # só fala com 127.0.0.1: o proxy do ambiente não entra
 def req(rota, cab=None, dados=None, metodo=None):
     r = urllib.request.Request(base + rota, headers=cab or {}, data=dados, method=metodo)
     try:
