@@ -62,7 +62,7 @@ class ChangelogReal(unittest.TestCase):
             ("Escritório da equipe", "1.6.0", "2026-11-16", ["Adicionado", "Mudado", "Segurança"]),
             ("Jornal por andar e hora extra", "1.5.2", "2026-11-15", secao_padrao),
         ]
-        self.assertEqual([s["nome"] for s in primeira["secoes"]], ["Adicionado"])
+        self.assertEqual([s["nome"] for s in primeira["secoes"]], ["Adicionado", "Corrigido"])
         self.assertEqual([(ent["titulo"], ent["versao"], ent["data"], [s["nome"] for s in ent["secoes"]])
                           for ent in self.entradas[1:]], historico)
         # o teto de 10 deixa de fora as entradas mais antigas
