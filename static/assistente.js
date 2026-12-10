@@ -40,34 +40,45 @@ const Assistente = (() => {
   const terminais = () => (ponte() ? ponte().terminais().filter(t => t.provedor !== "Tucano").length : 0);
   const algumaAtiva = () => agentesAtivo() || ponteAtiva();
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
-  // o estado curto de cada cartão, com "conectado" e "não conectado" sempre por extenso (a cor nunca vai sozinha)
-  const ESTADO_AGENTES = { conectado: ["Conectado", "ok"], pausa: ["Conectado, em pausa", "ok"], falha: ["Conectado, sem resposta agora", "ok"],
-    conferindo: ["Conferindo o workspace", ""], recusada: ["Recusou a leitura", "ruim"], sem_conexao: ["Não conectado", ""], carregando: ["Conferindo…", ""] };
+  // o mesmo vocabulário da faixa da recepção e de Personalizar > Fontes de agentes (static/fontes.js)
+  const fonte = () => window.Fontes;
+  const compor = (estado, detalhe) => fonte().texto(estado, detalhe);
+  // o estado curto de cada cartão, com o nome do estado sempre por extenso (a cor nunca vai sozinha)
   function estadoDaFonte(f) {
-    if (f === "agenteschat") return semAgentes() ? ["Indisponível neste escritório", ""] : ESTADO_AGENTES[conexao()] || ESTADO_AGENTES.carregando;
-    if (f === "ponte") {
-      if (!ponteAtiva()) return ponte() && ponte().situacao() === "sem-ponte" ? ["A ponte não respondeu", "ruim"] : ["Não conectada", ""];
-      const n = terminais(), onde = ponte().situacao() === "servidor" ? "Ligada pelo espelho" : "Ligada";
-      return [n ? `${onde} · ${plural(n, "terminal", "terminais")}` : onde, "ok"];
+    const F = fonte();
+    if (f === "agenteschat") {
+      const r = F.doConexao(estadoAgora(), semAgentes());
+      return [compor(r.estado, r.detalhe), F.tipo(r.estado)];
     }
-    const n = tucaninhos();
-    return n ? [`Conectado · ${plural(n, "tucaninho", "tucaninhos")}`, "ok"] : [ponteAtiva() ? "Sem tucaninhos no mapa" : "Precisa da ponte ligada", ""];
+    if (f === "ponte") {
+      const p = ponte(), r = F.daPonte(p);
+      if (r.estado !== F.LIGADA) return [compor(r.estado, r.detalhe), F.tipo(r.estado)];
+      const n = terminais(), onde = p && p.situacao() === "servidor" ? "pelo espelho" : "";
+      const detalhe = n ? plural(n, "terminal", "terminais") + (onde ? ` · ${onde}` : "") : onde;
+      return [compor(r.estado, detalhe), F.tipo(r.estado)];
+    }
+    const n = tucaninhos(), r = F.doTucano(ponte(), n);
+    const detalhe = r.estado === F.LIGADA ? plural(n, "tucaninho", "tucaninhos") : r.detalhe;
+    return [compor(r.estado, detalhe), F.tipo(r.estado)];
   }
   function mostrarConexao() {   // o guia do agentes.chat: o mesmo texto de antes, com o "Reconectar" quando recusou
     const c = conexao(), erro = typeof estadoAgora().erro === "string" ? estadoAgora().erro : "";
     const textos = { conectado: "Conectado. Os agentes já aparecem no mapa.", sem_conexao: "Ainda não conectado.", carregando: "Conferindo a conexão…",
       recusada: erro ? erro.charAt(0).toUpperCase() + erro.slice(1).replace(/\.?$/, ".") : "O agentes.chat recusou a leitura.",
-      pausa: "Conectado, mas o agentes.chat pediu uma pausa nas leituras.", falha: "Conectado, mas o agentes.chat não respondeu na última leitura.",
+      outra_org: "Conectado em outro workspace do agentes.chat. Reconecte este andar escolhendo o workspace certo.",
+      pausa: "Conectado, mas o agentes.chat pediu uma pausa nas leituras. Aguardando nova tentativa.",
+      falha: "Conectado, mas o agentes.chat não respondeu na última leitura. Aguardando nova tentativa.",
       conferindo: "Conectado. Conferindo se a conta é do workspace deste andar." };
     const indisponivel = semAgentes();
     texto($("as-conexao"), indisponivel ? "Indisponível: o servidor deste escritório está sem a variável AGENTES_ORG. Quem administra o servidor liga o agentes.chat definindo AGENTES_ORG com o id da organização e reiniciando o serviço."
       : Object.hasOwn(textos, c) ? textos[c] : textos.carregando);
     $("as-conectar").hidden = $("as-copiar-link").hidden = agentesAtivo() || indisponivel;
-    texto($("as-conectar"), c === "recusada" ? "Reconectar" : "Conectar ao agentes.chat");
+    texto($("as-conectar"), c === "recusada" || c === "outra_org" ? "Reconectar" : "Conectar ao agentes.chat");
     const troca = !indisponivel && typeof enderecoTrocado === "function" ? enderecoTrocado() : "";   // o mesmo aviso do endereço trocado (app.js)
     $("as-base").hidden = !troca; texto($("as-base"), troca);
   }
   function mostrarFontes() {
+    const F = fonte();
     for (const f of ["agenteschat", "ponte", "tucano"]) {
       const [t, tipo] = estadoDaFonte(f), e = $(`as-e-${f}`);
       texto(e, t); e.className = "as-fonte-estado" + (tipo ? ` ${tipo}` : "");
@@ -75,10 +86,16 @@ const Assistente = (() => {
       texto(bt, tipo === "ok" ? "Ver o guia" : "Como ligar");
       bt.closest(".as-fonte").classList.toggle("ativa", tipo === "ok");
     }
+    for (const f of ["mausbot", "openbot"]) {   // fontes que ainda não existem: desligadas, sem alarme
+      const e = $(`as-e-${f}`), r = F.emBreve();
+      texto(e, compor(r.estado, r.detalhe)); if (e) e.className = "as-fonte-estado";
+    }
     mostrarConexao();
     const p = ponte();
     if (p) { const [t, tipo] = estadoDaFonte("ponte"); texto($("as-pt-estado"), p.situacao() === "desligada" && !p.ativa() ? "" : t); $("as-pt-estado").className = "as-status" + (tipo ? ` ${tipo}` : ""); }
     const [tt, ttipo] = estadoDaFonte("tucano"); texto($("as-tc-estado"), tt); $("as-tc-estado").className = "as-status" + (ttipo ? ` ${ttipo}` : "");
+    const rec = $("as-pt-reconectar");   // a ponte caiu e está tentando de novo: dá para reconectar na hora
+    if (rec) rec.hidden = !(p && p.situacao() === "sem-ponte" && typeof p.reconectar === "function");
     seguir(secao("fontes"), algumaAtiva());
   }
   // a lista de cartões ou o guia de uma fonte; o foco vai para o título do guia (ou volta ao botão do cartão)
@@ -177,6 +194,12 @@ const Assistente = (() => {
       if (erro) { $("as-pt-estado").textContent = erro; $("as-pt-estado").className = "as-status ruim"; $("as-pt-token").focus(); return; }
       $("as-pt-token").value = ""; mostrarFontes();
     });
+    const reconectarPonte = $("as-pt-reconectar");
+    if (reconectarPonte) reconectarPonte.addEventListener("click", () => {
+      const p = ponte();
+      if (p && typeof p.reconectar === "function") p.reconectar();
+      mostrarFontes();
+    });
     const limpar = Ajustes.ligarBusca($("as-q"), $("as-q-lista"), $("as-q-status"), async r => {
       aviso("as-cidade-aviso", "Salvando…");
       try {
@@ -268,13 +291,18 @@ const Assistente = (() => {
   // Personalizar > Fontes de agentes: o estado de cada fonte, discreto, e o Conectar/Reconectar do agentes.chat só quando falta
   function mostrarCartao() {
     if (!$("a-fontes")) return;
+    const F = fonte();
     for (const f of ["agenteschat", "ponte", "tucano"]) {
       const [t, tipo] = estadoDaFonte(f), e = $(`pf-${f}`);
       texto(e, t); e.className = "pf-estado" + (tipo ? ` ${tipo}` : "");
     }
+    for (const f of ["mausbot", "openbot"]) {   // fontes que ainda não existem: desligadas, sem alarme
+      const e = $(`pf-${f}`), r = F.emBreve();
+      texto(e, compor(r.estado, r.detalhe)); if (e) e.className = "pf-estado";
+    }
     const c = conexao(), bt = $("pf-conectar");
-    bt.hidden = semAgentes() || (c !== "sem_conexao" && c !== "recusada");
-    texto(bt, c === "recusada" ? "Reconectar o agentes.chat" : "Conectar ao agentes.chat");
+    bt.hidden = semAgentes() || (c !== "sem_conexao" && c !== "recusada" && c !== "outra_org");
+    texto(bt, c === "recusada" || c === "outra_org" ? "Reconectar o agentes.chat" : "Conectar ao agentes.chat");
   }
   // a leitura chegou ou a ponte mudou (ligou, caiu, espelho ou a 1ª conferência): o passo das fontes, o cartão do
   // Personalizar e a abertura sozinha acompanham

@@ -1383,6 +1383,7 @@ body:has(.sim-aviso:not(.sim-no-mapa)) main { padding-bottom: calc(96px + env(sa
 .as-fonte .as-fonte-estado { font-weight: 650; color: var(--suave); }
 .as-fonte .as-fonte-estado.ok, .as-status.ok { color: var(--verde-texto); }
 .as-fonte .as-fonte-estado.ruim, .as-status.ruim { color: var(--erro-texto); }
+.as-fonte .as-fonte-estado.recuo, .as-status.recuo { color: var(--ambar-texto); }
 .as-fonte .botao { min-height: 44px; display: inline-flex; align-items: center; white-space: nowrap; }
 .as-breve { background: transparent; box-shadow: inset 0 0 0 2px var(--linha); }
 .as-breve .as-fonte-sprite { filter: grayscale(1); opacity: .55; }
@@ -1418,7 +1419,7 @@ body[data-sem-agenteschat] #conv-reconectar { display: none !important; }
 .pf-lista li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--linha); font-size: 14px; }
 .pf-lista li:last-child { border-bottom: 0; }
 .pf-estado { font-weight: 650; color: var(--suave); }
-.pf-estado.ok { color: var(--verde-texto); } .pf-estado.ruim { color: var(--erro-texto); }
+.pf-estado.ok { color: var(--verde-texto); } .pf-estado.ruim { color: var(--erro-texto); } .pf-estado.recuo { color: var(--ambar-texto); }
 @media (max-width: 480px) {
   .as-fonte { grid-template-columns: 44px minmax(0, 1fr); }
   .as-fonte > .botao, .as-fonte > .as-selo-breve { grid-column: 2; justify-self: start; }

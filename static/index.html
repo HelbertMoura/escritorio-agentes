@@ -14,12 +14,12 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=160">
-  <link rel="stylesheet" href="chat_sala.css?v=160">
-  <link rel="stylesheet" href="reunioes.css?v=160">
-  <link rel="stylesheet" href="linha_tempo.css?v=160">
-  <link rel="stylesheet" href="/acesso.css?v=160">
-  <script src="/acesso.js?v=160"></script>
+  <link rel="stylesheet" href="estilo.css?v=161">
+  <link rel="stylesheet" href="chat_sala.css?v=161">
+  <link rel="stylesheet" href="reunioes.css?v=161">
+  <link rel="stylesheet" href="linha_tempo.css?v=161">
+  <link rel="stylesheet" href="/acesso.css?v=161">
+  <script src="/acesso.js?v=161"></script>
 </head>
 <body>
   <section id="acesso-cobertura" aria-label="Proteção da sessão">
@@ -681,6 +681,8 @@
               <li><span>agentes.chat</span> <strong id="pf-agenteschat" class="pf-estado"></strong></li>
               <li><span>Ponte local</span> <strong id="pf-ponte" class="pf-estado"></strong></li>
               <li><span>Tucano</span> <strong id="pf-tucano" class="pf-estado"></strong></li>
+              <li><span>OpenBot</span> <strong id="pf-openbot" class="pf-estado"></strong></li>
+              <li><span>MausBot</span> <strong id="pf-mausbot" class="pf-estado"></strong></li>
             </ul>
             <div class="acoes"><button id="pf-guias" class="botao secundario" type="button">Ver os guias das fontes</button><a id="pf-conectar" class="botao fantasma" href="/oauth/conectar" data-conectar hidden>Conectar ao agentes.chat</a></div>
           </section>
@@ -695,7 +697,7 @@
               <label for="pt-token">Token da ponte</label>
               <div class="st-linha"><input id="pt-token" type="password" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="pt-estado"><button id="pt-ligar" class="botao secundario" type="submit">Ligar</button></div>
               <p id="pt-estado" class="aviso-form" role="status"></p>
-              <div class="acoes"><button id="pt-desligar" class="botao fantasma" type="button" hidden>Desligar a ponte</button></div>
+              <div class="acoes"><button id="pt-reconectar" class="botao fantasma" type="button" hidden>Reconectar agora</button><button id="pt-desligar" class="botao fantasma" type="button" hidden>Desligar a ponte</button></div>
             </form>
             <div id="pt-espelho" hidden>
               <h3 class="ajuste-sub">Espelho: ver de qualquer navegador</h3>
@@ -850,12 +852,12 @@
           </li>
           <li class="as-fonte as-breve" data-fonte="mausbot">
             <canvas class="as-fonte-sprite" width="44" height="44" aria-hidden="true"></canvas>
-            <div class="as-fonte-txt"><h3>MausBot</h3><p>Em breve.</p></div>
+            <div class="as-fonte-txt"><h3>MausBot</h3><p class="as-fonte-estado" id="as-e-mausbot"></p></div>
             <span class="as-selo-breve" aria-hidden="true">Em breve</span>
           </li>
           <li class="as-fonte as-breve" data-fonte="openbot">
             <canvas class="as-fonte-sprite" width="44" height="44" aria-hidden="true"></canvas>
-            <div class="as-fonte-txt"><h3>OpenBot</h3><p>Em breve.</p></div>
+            <div class="as-fonte-txt"><h3>OpenBot</h3><p class="as-fonte-estado" id="as-e-openbot"></p></div>
             <span class="as-selo-breve" aria-hidden="true">Em breve</span>
           </li>
         </ul>
@@ -885,6 +887,7 @@
             <div class="st-linha"><input id="as-pt-token" class="as-campo" type="password" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="as-pt-estado"><button id="as-pt-ligar" class="botao" type="submit">Ligar</button></div></form></li>
         </ol>
         <p id="as-pt-estado" class="as-status" role="status"></p>
+        <div class="acoes"><button id="as-pt-reconectar" class="botao secundario" type="button" hidden>Reconectar a ponte agora</button></div>
         <details class="as-programas"><summary>O que cada programa pede</summary>
           <ul class="ajuda">
             <li><strong>Maestri:</strong> nada a mais. Cada terminal ganha o próprio nome e a sala do workspace.</li>
@@ -1041,39 +1044,40 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=160"></script>
-  <script src="avatar.js?v=160"></script>
-  <script src="regiao.js?v=160"></script>
-  <script src="mapa.js?v=160"></script>
-  <script src="expediente.js?v=160"></script>
-  <script src="vida.js?v=160"></script>
-  <script src="apresentacao.js?v=160"></script>
-  <script src="sprites.js?v=160"></script>
-  <script src="ponte.js?v=160"></script>
-  <script src="zeladoria.js?v=160"></script>
-  <script src="som.js?v=160"></script>
-  <script src="radio.js?v=160"></script>
-  <script src="ceu.js?v=160"></script>
-  <script src="clima.js?v=160"></script>
-  <script src="festas.js?v=160"></script>
-  <script src="simular.js?v=160"></script>
-  <script src="efeitos.js?v=160"></script>
-  <script src="brincar.js?v=160"></script>
-  <script src="tv.js?v=160"></script>
-  <script src="jornal.js?v=160"></script>
-  <script src="novidades.js?v=160"></script>
-  <script src="timelapse.js?v=160"></script>
-  <script src="avisar.js?v=160"></script>
-  <script src="resposta_rapida.js?v=160"></script>
-  <script src="linha_tempo.js?v=160"></script>
-  <script src="reunioes.js?v=160"></script>
-  <script src="times_auto.js?v=160"></script>
-  <script src="recepcao.js?v=160"></script>
-  <script src="voz.js?v=160"></script>
-  <script src="app.js?v=160"></script>
-  <script src="personalizar.js?v=160"></script>
-  <script src="ajustes.js?v=160"></script>
-  <script src="assistente.js?v=160"></script>
-  <script src="chat_sala.js?v=160"></script>
+  <script src="abertura.js?v=161"></script>
+  <script src="avatar.js?v=161"></script>
+  <script src="regiao.js?v=161"></script>
+  <script src="mapa.js?v=161"></script>
+  <script src="expediente.js?v=161"></script>
+  <script src="vida.js?v=161"></script>
+  <script src="apresentacao.js?v=161"></script>
+  <script src="sprites.js?v=161"></script>
+  <script src="fontes.js?v=161"></script>
+  <script src="ponte.js?v=161"></script>
+  <script src="zeladoria.js?v=161"></script>
+  <script src="som.js?v=161"></script>
+  <script src="radio.js?v=161"></script>
+  <script src="ceu.js?v=161"></script>
+  <script src="clima.js?v=161"></script>
+  <script src="festas.js?v=161"></script>
+  <script src="simular.js?v=161"></script>
+  <script src="efeitos.js?v=161"></script>
+  <script src="brincar.js?v=161"></script>
+  <script src="tv.js?v=161"></script>
+  <script src="jornal.js?v=161"></script>
+  <script src="novidades.js?v=161"></script>
+  <script src="timelapse.js?v=161"></script>
+  <script src="avisar.js?v=161"></script>
+  <script src="resposta_rapida.js?v=161"></script>
+  <script src="linha_tempo.js?v=161"></script>
+  <script src="reunioes.js?v=161"></script>
+  <script src="times_auto.js?v=161"></script>
+  <script src="recepcao.js?v=161"></script>
+  <script src="voz.js?v=161"></script>
+  <script src="app.js?v=161"></script>
+  <script src="personalizar.js?v=161"></script>
+  <script src="ajustes.js?v=161"></script>
+  <script src="assistente.js?v=161"></script>
+  <script src="chat_sala.js?v=161"></script>
 </body>
 </html>

@@ -296,6 +296,13 @@ const Ponte = (() => {
   }
 
   function ligar(token) { if (!podeDireto()) return; desligar(); st.token = token; gravarToken(token); conectar(); }
+  // o "Reconectar" da ponte caiu: fecha o WebSocket atual e tenta de novo agora, sem esperar o recuo
+  function reconectar() {
+    if (!podeDireto() || !st.token) return false;
+    clearTimeout(st.timer); st.timer = 0; st.falhas = 0;
+    const ws = st.ws; st.ws = null; if (ws) try { ws.close(); } catch (e) { /* já caiu */ }
+    conectar(); lerServidor(); mostrar(); return true;
+  }
   // o token colado (Personalizar > Ponte local e o guia da ponte no assistente): "" quando ligou, ou o motivo da recusa
   const ERRO_TOKEN = "O token tem 64 letras e números (0 a 9, a a f). Copie de novo do terminal.";
   function usarToken(bruto) {
@@ -324,6 +331,8 @@ const Ponte = (() => {
     a.className = "aviso-form" + (tipo ? ` ${tipo}` : "");
     $("pt-desligar").hidden = !st.token;
     $("pt-ligar").textContent = st.token ? "Trocar token" : "Ligar";
+    const rec = $("pt-reconectar");
+    if (rec) rec.hidden = !(st.token && s === "sem-ponte");
   }
   function montarCartao() {
     const form = $("form-ponte"); if (!form) return;
@@ -336,6 +345,8 @@ const Ponte = (() => {
       $("pt-token").value = "";
     });
     $("pt-desligar").addEventListener("click", () => { desligar(); st.token = ""; gravarToken(""); $("pt-token").focus(); });
+    const reconectarPonte = $("pt-reconectar");
+    if (reconectarPonte) reconectarPonte.addEventListener("click", reconectar);
     window.addEventListener("ponte", mostrar);
     mostrar();
     if (!$("pt-espelho")) return;
@@ -411,7 +422,7 @@ const Ponte = (() => {
     versao: () => st.v, situacao,
     // fonte ativa: a ponte deste computador ligada, ou a de outra máquina pelo espelho; conferida: já houve a 1ª leitura
     // com token, a conferência espera também a 1ª saída do WebSocket local (ligou ou falhou), senão a faixa piscaria
-    ativa: () => st.situacao === "ligada" || espelhoAtual(), conferida: () => st.conferida && st.situacao !== "conectando", usarToken,
+    ativa: () => st.situacao === "ligada" || espelhoAtual(), conferida: () => st.conferida && st.situacao !== "conectando", usarToken, reconectar,
     atualizarEspelho: lerServidor,
     leituraDireta: () => st.situacao !== "ligada" ? null : !st.snapshotDireto ? "carregando" : st.moradores.size < MAX ? "pronto" : "parcial",
     texto: () => (SITUACOES[situacao()] || SITUACOES.desligada)[0],
