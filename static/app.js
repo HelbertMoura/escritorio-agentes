@@ -483,13 +483,18 @@ function renderResumoSala(preservarFoco) {
   const foco = preservarFoco && caixa.contains(document.activeElement) ? document.activeElement : null;
   const chaveFoco = foco && foco.dataset ? foco.dataset.resumoFoco || "" : "";
   resumoAssinatura = assinaturaResumoSala(s);
-  const topo = elem("div", "resumo-topo"), nomes = elem("div"), h = elem("h2", null, s.nome);
+  const topo = elem("div", "resumo-topo"), nomes = elem("div", "resumo-nomes"), h = elem("h2", null, s.nome);
   h.id = "resumo-sala-titulo";
   nomes.append(h, elem("p", "resumo-tipo", tipoDaSala(s)));
   const x = elem("button", "fechar", "×"); x.type = "button"; x.setAttribute("aria-label", "Fechar o resumo da sala");
   x.dataset.resumoFoco = "fechar";
   x.addEventListener("click", () => fecharResumoSala(true));
-  topo.append(nomes, x);
+  if (temIdentidade(s)) {   // o mesmo emblema da placa e da lista, maior para ler no resumo
+    const titulo = elem("div", "resumo-titulo"), marca = elem("canvas", "resumo-marca");
+    marca.width = 30; marca.height = 30; marca.setAttribute("aria-hidden", "true");
+    pintarEmblema(marca.getContext("2d"), s, 0, 0, 3);
+    titulo.append(marca, nomes); topo.append(titulo, x);
+  } else topo.append(nomes, x);
   const dl = elem("dl"), acoes = elem("div", "resumo-acoes");
   const linha = (rot, ...conteudo) => { const dd = elem("dd"); dd.append(...conteudo); dl.append(elem("dt", null, rot), dd); };
   const lista = (rot, gente) => { const ul = elem("ul", "resumo-gente"); for (const g of gente) ul.append(elem("li", null, g.nome)); linha(rot, ul); };
@@ -1264,6 +1269,8 @@ function desenharBalao(b, ocupadas) {
 
 // Ícones 8x8 das placas, cor e ícone da sala e a placa em pixel: moram no mapa.js (o Modo construção usa a mesma placa)
 const { ICONES, corDaSala, iconeDaSala, clarear } = Mapa;
+// O emblema do time/projeto também vem do mapa.js (a mesma peça na placa, na lista e no resumo)
+const { pintarEmblema, temIdentidade } = Mapa;
 
 // Placa da sala em pixel art presa na parede, junto da porta (moldura, parafusos, ícone, nome) + quem está na mesa.
 // Tamanho fixo no mundo: cresce e diminui com o zoom como o resto do prédio; o mapa.js já reservou o espaço.
@@ -1991,9 +1998,15 @@ function linhaTrabalho(t, nome, handle) {
 // ---------- salas: contagem ao vivo e câmera até a sala --------------------------------
 function montarSalas() {
   $("salas").replaceChildren(...[...predio.salas, ...predio.baixo].map(s => {
-    // sala como canal: "#" na cor da sala, nome e quem está na mesa
+    // sala como canal: o emblema do time/projeto (ou "#" na cor da sala comum), o nome e quem está na mesa
     const li = elem("li"), b = elem("button"); b.type = "button"; b.dataset.sala = s.nome;
-    const ic = elem("span", "sala-ic", "#"); ic.setAttribute("aria-hidden", "true"); ic.style.color = clarear(corDaSala(s), 0.25);
+    let ic;
+    if (temIdentidade(s)) {
+      ic = elem("canvas", "sala-ic sala-ic-emblema"); ic.width = 20; ic.height = 20;
+      ic.setAttribute("aria-hidden", "true"); pintarEmblema(ic.getContext("2d"), s, 0, 0, 2);
+    } else {
+      ic = elem("span", "sala-ic", "#"); ic.setAttribute("aria-hidden", "true"); ic.style.color = clarear(corDaSala(s), 0.25);
+    }
     b.append(ic, elem("span", "sala-nome", s.nome), elem("span", "sala-n"));
     b.addEventListener("click", () => { irParaEscritorio(); fecharFicha(); focarSala(s); if (innerWidth <= 760) $("palco-cartao").scrollIntoView({ block: "start", behavior: menosMovimento.matches ? "auto" : "smooth" }); });
     li.append(b, Reunioes.entrar(s.chave, s.nome));   // o "Entrar na reunião" da sala, ao lado (reunioes.js)
