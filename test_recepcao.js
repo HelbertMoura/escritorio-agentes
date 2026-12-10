@@ -29,10 +29,13 @@ const trabalho = (id, status, extra = {}) => ({ id, agente_id: `agente-${id}`, s
     maisAntiga: { origem: "agentes", id: "run:b", tipo: "pergunta", desde: "2026-11-25T10:00:00Z" } };
   const terminais = [{ id: "t", estado: "erro", desde: "2026-11-25T09:00:00Z" },
     { id: "sem-data", estado: "aprovacao" }, { id: "livre", estado: "livre" }];
-  const total = juntarPonteDireta(base, terminais);
+  const total = juntarPonteDireta(base, terminais, "pronto");
   assert.equal(total.total, 3);
   assert.equal(total.maisAntiga.id, "term:t");
-  assert.equal(total.fontes.ponte, "direta");
+  assert.equal(total.fontes.ponte, "pronto");
+  const inicial = juntarPonteDireta({ ...base, total: 0, maisAntiga: null }, [], "carregando");
+  assert.equal(inicial.fontes.ponte, "carregando");
+  assert.equal(inicial.total, 0);
   assert.equal(base.total, 1);
 }
 

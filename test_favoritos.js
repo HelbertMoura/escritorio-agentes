@@ -108,3 +108,23 @@ test("revalida o piso e a identidade depois de uma troca assíncrona", async () 
     assert.match(c.avisos.at(-1), /disponível/);
   }
 });
+
+test("Escape em um favorito salvo fecha o painel desktop e volta ao campo", () => {
+  const foco = [], ouvintes = new Map(), elementos = new Map();
+  const contexto = {
+    menuLargo: { matches: true }, document: { addEventListener() {} },
+    $(id) {
+      if (!elementos.has(id)) elementos.set(id, {
+        hidden: false, addEventListener: (e, fn) => ouvintes.set(`${id}:${e}`, fn),
+        focus: () => foco.push(id), setAttribute() {}, removeAttribute() {},
+      });
+      return elementos.get(id);
+    },
+  };
+  vm.runInNewContext(script, contexto);
+  let parou = false;
+  ouvintes.get("busca-painel:keydown")({ key: "Escape", stopPropagation: () => { parou = true; } });
+  assert.equal(parou, true);
+  assert.deepEqual(foco, ["busca"]);
+  assert.equal(elementos.get("busca-painel").hidden, true);
+});

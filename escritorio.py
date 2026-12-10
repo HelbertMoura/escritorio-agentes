@@ -3647,12 +3647,14 @@ class Pagina(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", politica_seguranca(moldura, midia))
 
     def _envia(self, status, corpo=b"", tipo="text/plain; charset=utf-8", extra=None, cache="no-store", moldura=False,
-               midia=(), *, revalidar=True):
+               midia=(), *, revalidar=True, andar_acesso=None):
         if revalidar:
             try:
                 self._revalidar_acesso()
             except (SessaoTravada, SessaoAusente) as exc:
                 return self._recusar_acesso(exc)
+        if andar_acesso is not None and not self._andar_ainda_acessivel(andar_acesso):
+            return self._sem_andar()
         self.send_response(status)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(corpo)))
@@ -3673,10 +3675,10 @@ class Pagina(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):   # fecharam a aba antes ou no meio: sem traceback
             self.close_connection = True
 
-    def _json(self, status, obj, extra=None, *, revalidar=True):
+    def _json(self, status, obj, extra=None, *, revalidar=True, andar_acesso=None):
         # "replace": um rótulo cortado no meio de um emoji (surrogate sozinho) vira "?" em vez de derrubar a resposta
         return self._envia(status, json.dumps(obj, ensure_ascii=False).encode("utf-8", "replace"), "application/json; charset=utf-8",
-                           extra, revalidar=revalidar)
+                           extra, revalidar=revalidar, andar_acesso=andar_acesso)
 
     def _valor_cookie(self, nome):
         for parte in (self.headers.get("Cookie") or "").split(";"):
@@ -3980,6 +3982,11 @@ class Pagina(BaseHTTPRequestHandler):
 
     def _sem_andar(self):
         return self._json(*erro_andar(404, "andar", "Esse andar não existe."))
+
+    def _andar_ainda_acessivel(self, andar):
+        atual = getattr(self.server, "andares", {}).get(andar.id)
+        existe = andar.id in (ANDAR_PRINCIPAL, ANDAR_DEMO) or atual is andar
+        return existe and self._pode_andar(andar.id)
 
     def _pode_responder(self, andar=None):
         """Fase R: modo "responder" no times.json, conexão com escrita e fora da prévia (calculado aqui, nunca no cliente)."""
@@ -4338,7 +4345,7 @@ class Pagina(BaseHTTPRequestHandler):
                     if type(x).__name__ not in social.erros:
                         social.erros.add(type(x).__name__)
                         log(evento="social", resultado="erro", detalhe=type(x).__name__)
-            return self._json(200, estado)
+            return self._json(200, estado, andar_acesso=andar)
         if rota == "/api/config":
             cfg = config_publica(andar)
             if self._previa():  # o front mostra a faixa "Prévia de desenvolvimento · dados fixos"
@@ -4360,7 +4367,7 @@ class Pagina(BaseHTTPRequestHandler):
                 cfg.update(demo=True, andar=ANDAR_PRINCIPAL, terreo="classico", andares=[
                     {"id": ANDAR_PRINCIPAL, "nome": andar.nome, "conexao": "conectado", "cidade": CIDADE_DEMO["cidade"]}])
                 cfg["ajustes"] = {**cfg["ajustes"], "clima_arquivo": False}
-            return self._json(200, cfg)
+            return self._json(200, cfg, andar_acesso=andar)
         if rota == "/api/ao-vivo":   # quem mais está neste andar e o chat da sala; ?invisivel=1 (a TV) só lê
             if self._previa() or self._demo():   # a demonstração não aparece para ninguém nem vê ninguém
                 return self._json(200, {"seq": 0, "eu": None, "pessoas": [], "mensagens": []})
@@ -5060,11 +5067,11 @@ class Pagina(BaseHTTPRequestHandler):
             leitor = andar.leitor
             foto = getattr(leitor, "foto_em_memoria", leitor.foto)() if leitor else {}
             ponte = None
-            if espelho is not None and self._andar_da_ponte(andar) and not (direta and andar.id == atual.id) and espelho.ligado():
+            if not direta and espelho is not None and self._andar_da_ponte(andar) and espelho.ligado():
                 ponte = espelho.ler(decide=False)
             linhas.append(resumo_pendencias(andar.id, foto, ponte, agora, getattr(leitor, "sem_agentes", False)))
         autorizados = {a.id for a in andares_acessiveis(self.server, self._pode_andar) if not a.saguao}
-        return self._json(200, {"andares": [linha for linha in linhas if linha["andar"] in autorizados]})
+        return self._json(200, {"andares": [linha for linha in linhas if linha["andar"] in autorizados]}, andar_acesso=atual)
 
     def _get_ponte(self):
         """O espelho da ponte para quem é do andar dele (a guarda já barrou o saguão e quem não tem papel): fresco (até
@@ -5083,7 +5090,7 @@ class Pagina(BaseHTTPRequestHandler):
             resposta["espelho"] = espelho.origem() if espelho is not None else ""
         if decide:
             resposta["decidir"] = True
-        return self._json(200, resposta)
+        return self._json(200, resposta, andar_acesso=andar)
 
     @staticmethod
     def _andar_da_ponte(andar):

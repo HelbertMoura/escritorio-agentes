@@ -58,6 +58,7 @@ assert.equal(ws.url, "ws://127.0.0.1:47820/ws");
 assert.deepEqual([...ws.protocolos], ["firmopolis.v1", "token." + TOKEN]);
 ws.onopen();
 assert.equal(Ponte.situacao(), "ligada");
+assert.equal(Ponte.leituraDireta(), "carregando");
 
 // snapshot: só moradores válidos, com o estado traduzido e o programa pelo nome
 mensagem(ws, { v: 1, tipo: "snapshot", moradores: [
@@ -196,7 +197,9 @@ assert.equal(religar().ms, 6000, "a espera dobra");
   const local = abertos[0];
   local.onopen();
   assert.equal(q.Ponte.situacao(), "ligada");
+  assert.equal(q.Ponte.leituraDireta(), "carregando");
   mensagem(local, { v: 1, tipo: "snapshot", moradores: [morador("l1", "ocioso")] });
+  assert.equal(q.Ponte.leituraDireta(), "pronto");
   const n = pedidos.length;
   lerSrv().fn(); await solta();
   assert.equal(pedidos.length, n, "ligada, o servidor não é lido");

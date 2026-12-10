@@ -186,14 +186,15 @@ function montar(agentes) {
 // o servidor ainda sem a 1ª leitura do andar ("carregando": recém-iniciado ou na vez escalonada do andar) responde sem
 // agentes; relê a cada 1 s até ela chegar, em vez de deixar o mapa vazio até a leitura de 10 s. Quando ela chega, o elevador
 // (a conexão de cada andar vem do config, relido a cada minuto) deixa de mostrar "conectando…" na hora
-let releCedo = 0, eraCarregando = false, vezesCedo = 0;   // teto: 60 releituras de 1 s, depois só a de 10 s
+let releCedo = 0, eraCarregando = false, vezesCedo = 0, leituraEstado = 0;   // teto: 60 releituras de 1 s, depois só a de 10 s
 async function buscar() {
   clearTimeout(releCedo);
   if (trocando) return;   // a troca de andar chama de novo quando o config novo chegar
   const pedido = performance.now(), andar = Andar.atual, geracao = Andar.geracao;
+  const leitura = ++leituraEstado, vigente = () => leitura === leituraEstado && geracao === Andar.geracao;
   try {
     const lido = Brincar.demo ? Brincar.estadoDemo() : await json(TV.invisivel || !aparecer ? "api/estado?invisivel=1" : "api/estado");   // a TV e quem desligou não contam como visitante
-    if (geracao !== Andar.geracao) return;   // a leitura é da visita anterior, mesmo se já voltamos ao mesmo andar
+    if (!vigente()) return;   // descarta a visita anterior e respostas fora de ordem no mesmo andar
     if (estado && estado.usuario !== lido.usuario) recepcaoUI?.fechar(false);
     estado = lido;
     estadoAndar = andar;   // só depois da leitura confirmada é que a recepção do andar novo pode aparecer
@@ -222,7 +223,7 @@ async function buscar() {
     eraCarregando = carregando;
     return true;
   } catch (e) {
-    if (geracao !== Andar.geracao) return;
+    if (!vigente()) return;
     if (e instanceof AndarInvalido) { voltarAoPrincipal(); return; }
     falhou = true; mostrarConexao();   // o texto do escritório muda na hora: sem leitura, não é "nenhum agente"
     if (mundo && estado) desenharPainel();   // e os widgets vazios deixam de piscar "Conectando…"
@@ -1584,7 +1585,8 @@ function abrirItemRecepcao(item) {
   if (!item) return false;
   const b = item.origem === "agentes" ? boneco(item.dado.agente_id) : null;
   if (item.origem === "agentes" && !b) return false;
-  ultimaPendencia = fichaPendencia = item.id;
+  ultimaPendencia = item.id;
+  fichaPendencia = Recepcao.identidadePendencia(item);
   recepcaoUI.fechar(false);
   Recepcao.marcarFichaDaRecepcao();
   if (b) {
@@ -1623,6 +1625,7 @@ function atualizarRecepcao(esperando, espT, sit) {
   if (!recepcaoPermitida()) { posicionarRecepcao(); return; }
   const pedidos = d => window.Ponte && typeof Ponte.pendentes === "function" ? Ponte.pendentes(d.id) : [];
   filaRecepcao = Recepcao.normalizarFila(esperando, espT, pedidos);
+  if (!filaRecepcao.length && window.Ponte?.leituraDireta?.() === "carregando") sit = "carregando";
   situacaoRecepcao = sit;
   const b = $("recepc"), n = $("recepc-n"), total = filaRecepcao.length;
   const resumo = total ? `${total} ${total === 1 ? "pendência" : "pendências"}`
@@ -1634,11 +1637,16 @@ function atualizarRecepcao(esperando, espT, sit) {
   if (b.getAttribute("aria-label") !== etiqueta) b.setAttribute("aria-label", etiqueta);
   posicionarRecepcao();
   desenharFilaRecepcao();
-  if (fichaPendencia && !filaRecepcao.some(p => p.id === fichaPendencia)) {
-    const focada = $("ficha").contains(document.activeElement) || $("conversa").contains(document.activeElement);
-    if (focada) fecharFichaDoAtalho();
-    else fecharFicha();
-  }
+  conferirFichaPendencia();
+}
+function conferirFichaPendencia() {
+  if (!fichaPendencia) return null;
+  const item = Recepcao.localizarPendencia(filaRecepcao, fichaPendencia);
+  if (item) return item;
+  const focada = $("ficha").contains(document.activeElement) || $("conversa").contains(document.activeElement);
+  if (focada) fecharFichaDoAtalho();
+  else fecharFicha();
+  return null;
 }
 function desenharFilaRecepcao() {
   const lista = $("recepc-lista"), proxima = $("recepc-proxima"), status = $("recepc-status"), foco = document.activeElement;
@@ -1695,12 +1703,13 @@ function posicionarRecepcao() {
 }
 
 // ---------- resumo de pendências do prédio ------------------------------------------
-let vistaPredio = false, leituraPredio = null, relerPredio = 0, assinaturaPredio = "", linhasPredio = [];
+let vistaPredio = false, leituraPredio = null, relerPredio = 0, assinaturaPredio = "", linhasPredio = [], diretaResumo = false;
 let navegacaoPredio = 0, timerAvisoPredio = 0;
 const ESTADOS_PREDIO = { carregando: "carregando", indisponivel: "indisponível", desatualizado: "última leitura",
   parcial: "leitura parcial", desligada: "desligado" };
 const TIPOS_PREDIO = { aprovacao: "Aprovação", pergunta: "Pergunta", erro: "Erro" };
-const ponteDiretaNoAndar = () => recepcaoPermitida() && window.Ponte?.situacao() === "ligada";
+const ponteDiretaLigada = () => window.Ponte?.situacao() === "ligada";
+const ponteDiretaNoAndar = () => recepcaoPermitida() && ponteDiretaLigada();
 function podeExibirRecepcao() {
   return (!window.AcessoSessao || AcessoSessao.paginaAtiva())
     && !document.body.classList.contains("tv") && !document.body.classList.contains("modo-foto")
@@ -1731,13 +1740,14 @@ function mostrarVistaPredio(abrir) {
 }
 async function lerResumoPredio() {
   if (!vistaPredio || !recepcaoUI?.estaAberto() || !temResumoPredio() || !podeExibirRecepcao() || document.hidden) return;
-  const leitura = new AbortController(), geracao = Andar.geracao, conta = estado.usuario, direta = ponteDiretaNoAndar();
+  const leitura = new AbortController(), geracao = Andar.geracao, conta = estado.usuario, direta = ponteDiretaLigada();
   leituraPredio = leitura;
   try {
     const dados = await json("api/pendencias" + (direta ? "?ponte_direta=1" : ""), leitura.signal);
     if (leitura !== leituraPredio || geracao !== Andar.geracao || conta !== estado?.usuario || !podeExibirRecepcao()) return;
-    if (direta !== ponteDiretaNoAndar()) { relerPredio = setTimeout(lerResumoPredio, 0); return; }
-    linhasPredio = dados.andares.map(a => direta && a.andar === Andar.atual ? Recepcao.juntarPonteDireta(a, terminaisDaPonte()) : a);
+    if (direta !== ponteDiretaLigada()) { relerPredio = setTimeout(lerResumoPredio, 0); return; }
+    diretaResumo = direta;
+    linhasPredio = dados.andares;
     desenharResumoPredio();
   } catch (e) {
     if (leitura !== leituraPredio || !podeExibirRecepcao()) return;
@@ -1750,7 +1760,10 @@ function desenharResumoPredio(mensagem = "Nenhum andar disponível.") {
   const lista = $("recepc-predio-lista"), status = $("recepc-predio-status");
   const permitidos = linhasPredio.flatMap(l => {
     const andar = andares.find(a => a.id === l.andar);
-    return andar ? [{ ...l, nome: andar.nome }] : [];
+    if (!andar) return [];
+    const linha = diretaResumo && l.andar === Andar.atual && ponteDiretaNoAndar()
+      ? Recepcao.juntarPonteDireta(l, terminaisDaPonte(), Ponte.leituraDireta()) : l;
+    return [{ ...linha, nome: andar.nome }];
   });
   const assinatura = JSON.stringify([permitidos.map(l => [l, tempoDesde(l.maisAntiga?.desde)]), mensagem]);
   if (assinatura === assinaturaPredio) return;
@@ -1761,21 +1774,21 @@ function desenharResumoPredio(mensagem = "Nenhum andar disponível.") {
     const linha = elem("li", "recepc-andar"), fontes = Object.entries(l.fontes);
     const parcial = fontes.some(([, sit]) => Object.hasOwn(ESTADOS_PREDIO, sit) && sit !== "desligada");
     const antiga = fontes.some(([, sit]) => sit === "desatualizado");
-    const pronta = fontes.some(([, sit]) => sit === "pronto" || sit === "direta");
+    const pronta = fontes.some(([, sit]) => sit === "pronto");
     const quantidade = l.total ? `${parcial && !antiga ? "Pelo menos " : ""}${l.total} ${l.total === 1 ? "pendência" : "pendências"}${antiga ? " na última leitura" : ""}`
-      : !parcial && pronta ? "Sem pendências" : parcial && pronta ? "Sem pendências confirmadas" : "Sem leitura completa";
+      : !parcial && pronta ? "Sem pendências" : "Sem leitura completa";
     linha.append(elem("strong", null, l.nome), elem("span", "recepc-andar-total", quantidade));
     linha.append(elem("span", "recepc-andar-fontes", fontes.map(([fonte, sit]) => {
-      const nome = fonte === "agentes" ? "agentes.chat" : sit === "direta" ? "Ponte local" : "Espelho";
+      const nome = fonte === "agentes" ? "agentes.chat" : l.direta ? "Ponte local" : "Espelho";
       return Object.hasOwn(ESTADOS_PREDIO, sit) ? `${nome} (${ESTADOS_PREDIO[sit]})` : nome;
     }).join(" · ")));
     if (l.total) {
       const p = l.maisAntiga, sit = l.fontes[p?.origem];
-      const alvo = p && (sit === "pronto" || sit === "parcial" || sit === "direta") ? p : null;
+      const alvo = p && (sit === "pronto" || sit === "parcial") ? p : null;
       const rotulo = alvo ? `Mais antiga · ${TIPOS_PREDIO[alvo.tipo]} ${tempoDesde(alvo.desde)}` : "Ver fila do andar";
       const b = elem("button", "recepc-andar-ir", rotulo); b.type = "button"; b.dataset.andar = l.andar;
       b.setAttribute("aria-label", `${rotulo} em ${l.nome}`);
-      b.addEventListener("click", () => navegarPendenciaPredio(l.andar, alvo, sit === "direta"));
+      b.addEventListener("click", () => navegarPendenciaPredio(l.andar, alvo, l.direta && p?.origem === "ponte"));
       if (l.andar === foco) devolver = b;
       linha.append(b);
     }
@@ -1784,6 +1797,13 @@ function desenharResumoPredio(mensagem = "Nenhum andar disponível.") {
   status.textContent = permitidos.length ? "" : mensagem;
   if (foco) (devolver || $("recepc-fechar")).focus({ preventScroll: true });
 }
+function atualizarResumoPonte() {
+  if (!vistaPredio || !recepcaoUI?.estaAberto() || !linhasPredio.length) return;
+  if (diretaResumo !== ponteDiretaLigada()) mostrarVistaPredio(true);
+  else if (diretaResumo) desenharResumoPredio();
+}
+addEventListener("ponte", atualizarResumoPonte);
+addEventListener("ponte-situacao", atualizarResumoPonte);
 function avisarNavegacaoPredio(mensagem, temporario = false) {
   clearTimeout(timerAvisoPredio);
   const aviso = $("recepc-navegacao");
@@ -1811,17 +1831,22 @@ async function navegarPendenciaPredio(andar, alvo, direta) {
   const mudou = () => avisarNavegacaoPredio("Não foi possível conferir as pendências desse andar.", true);
   const sumiu = () => avisarNavegacaoPredio("Essa pendência mudou ou foi resolvida. Consulte a fila do andar.", true);
   if (!pronto || !noDestino()) { mudou(); return; }
-  if (!alvo) { avisarNavegacaoPredio(""); recepcaoUI.abrir(); return; }
-  if (alvo.origem === "ponte") {
-    const confirmada = direta ? ponteDiretaNoAndar() : !ponteDiretaNoAndar() && await window.Ponte?.atualizarEspelho();
+  const fontePonteVigente = () => direta ? ponteDiretaNoAndar() && window.Ponte?.leituraDireta() !== "carregando"
+    : !ponteDiretaLigada() && window.Ponte?.situacao() === "servidor";
+  if (alvo?.origem === "ponte") {
+    const confirmada = direta ? fontePonteVigente() : !ponteDiretaLigada() && await window.Ponte?.atualizarEspelho();
     if (!confirmada) {
       if (vigente()) avisarNavegacaoPredio("A fonte desse terminal não está disponível neste andar.", true);
       return;
     }
     if (!vigente()) return;
     if (!noDestino()) { mudou(); return; }
-    if (direta ? !ponteDiretaNoAndar() : window.Ponte?.situacao() !== "servidor") { sumiu(); return; }
-  } else if (estado.conexao !== "conectado" || estado.erro) { mudou(); return; }
+  }
+  const acesso = await recarregarAndares();
+  if (!vigente()) return;
+  if (!noDestino() || acesso?.andar !== andar) { mudou(); return; }
+  if (!alvo) { avisarNavegacaoPredio(""); recepcaoUI.abrir(); return; }
+  if (alvo.origem === "ponte" ? !fontePonteVigente() : estado.conexao !== "conectado" || estado.erro) { sumiu(); return; }
   if (!abrirItemRecepcao(Recepcao.localizarPendencia(filaRecepcao, alvo))) { sumiu(); return; }
   marcarAndarNaUrl();
   avisarNavegacaoPredio("");
@@ -2039,7 +2064,9 @@ function renderFicha() {
   if (fichaTerm) return renderFichaTerminal();
   const f = $("ficha"), b = boneco(selecionado);
   if (!b) { if (!f.hidden) fecharFicha(); return; }
-  const t = filaRecepcao.find(p => p.id === fichaPendencia)?.dado || b.trabalho;
+  const item = conferirFichaPendencia();
+  if (!selecionado) return;   // a leitura fechou a ficha de uma pendência substituída
+  const t = item?.dado || b.trabalho;
   const contexto = t === b.trabalho ? b : { ...b, trabalho: t };
   const resp = itemParaResponder(contexto), social = socialLigada(), motivo = social ? motivoRingue(b) : "";
   const extra = Vida.horaExtra(b, mundo.fora);
@@ -3232,8 +3259,13 @@ $("favoritos-editar").addEventListener("click", ev => {
   if (!editandoFavoritos) $("busca").focus();
 });
 $("busca-painel").addEventListener("keydown", ev => {
-  if (ev.key !== "Escape" || !editandoFavoritos) return;
+  if (ev.key !== "Escape" || (!editandoFavoritos && !menuLargo.matches)) return;
   ev.stopPropagation();
+  if (!editandoFavoritos) {
+    $("busca").focus({ preventScroll: true });
+    fecharBusca();
+    return;
+  }
   editandoFavoritos = false;
   desenharFavoritos();
   $("busca").focus();
@@ -4113,14 +4145,17 @@ function mostrarElevador() {
 }
 for (const sel of document.querySelectorAll("[data-elevador] select")) sel.addEventListener("change", () => trocarAndar(sel.value));
 // só a lista de andares (a conexão de cada um muda sem o config do andar atual mudar)
+let leituraElevador = 0;
 async function recarregarAndares() {
   if (Brincar.demo || trocando) return;
   const geracao = Andar.geracao;
+  const leitura = ++leituraElevador, vigente = () => leitura === leituraElevador && geracao === Andar.geracao;
   try {
     const c = await json("api/config");
-    if (geracao !== Andar.geracao) return;
+    if (!vigente()) return;
     config.andares = c.andares; config.andar = c.andar; mostrarElevador();
-  } catch (e) { if (geracao === Andar.geracao && e instanceof AndarInvalido) voltarAoPrincipal(); }
+    return c;
+  } catch (e) { if (vigente() && e instanceof AndarInvalido) voltarAoPrincipal(); }
 }
 setInterval(() => { if (!document.hidden && andares.length >= 2) recarregarAndares(); }, 60000);
 

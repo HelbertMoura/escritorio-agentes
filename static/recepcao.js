@@ -56,12 +56,15 @@
     return fila.filter(item => (!origem || item.origem === origem) && (!tipo || item.tipos.includes(tipo)));
   }
 
+  const identidadePendencia = item => ({ origem: item.origem, id: item.id, tipo: item.tipos[0], desde: item.desde });
+
   function localizarPendencia(fila, alvo) {
+    const desde = typeof alvo.desde === "number" ? alvo.desde : horario(alvo.desde);
     return fila.find(item => item.id === alvo.id && item.origem === alvo.origem && item.tipos[0] === alvo.tipo
-      && (alvo.desde == null || item.desde === horario(alvo.desde)));
+      && (alvo.desde == null || (desde != null && item.desde === desde)));
   }
 
-  function juntarPonteDireta(resumo, terminais) {
+  function juntarPonteDireta(resumo, terminais, leitura) {
     const esperando = terminais.filter(t => ["aprovacao", "pergunta", "erro"].includes(t.estado));
     const fila = normalizarFila([], pendentes([], esperando).terminais, () => []);
     const primeira = fila[0];
@@ -69,7 +72,7 @@
     if (primeira?.desde != null && primeira.desde < (horario(maisAntiga?.desde) ?? Infinity)) {
       maisAntiga = { origem: primeira.origem, id: primeira.id, tipo: primeira.tipos[0], desde: primeira.dado.desde };
     }
-    return { ...resumo, fontes: { ...resumo.fontes, ponte: "direta" }, total: resumo.total + fila.length, maisAntiga };
+    return { ...resumo, direta: true, fontes: { ...resumo.fontes, ponte: leitura }, total: resumo.total + fila.length, maisAntiga };
   }
 
   function proximaPendencia(fila, atual) {
@@ -154,6 +157,6 @@
     return { abrir, fechar, alternar, estaAberto: () => aberto };
   }
 
-  global.Recepcao = { pendentes, normalizarFila, filtrarFila, localizarPendencia, juntarPonteDireta, proximaPendencia, classeVazio,
+  global.Recepcao = { pendentes, normalizarFila, filtrarFila, identidadePendencia, localizarPendencia, juntarPonteDireta, proximaPendencia, classeVazio,
     encaixar, criar, marcarFichaDaRecepcao, consumirFichaDaRecepcao };
 })(typeof window !== "undefined" ? window : globalThis);

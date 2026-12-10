@@ -22,7 +22,8 @@ const Ponte = (() => {
   const PROVEDORES = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode", antigravity_cli: "agy", minimax_code: "MiniMax", tucano: "Tucano" };
   const MAX_PEND = 16, PRAZO_MAX = 600000;
   const st = { ws: null, token: "", situacao: "desligada", falhas: 0, timer: 0, moradores: new Map(), workspaces: new Map(), dia: new Map(), v: 0,
-    servidor: false, srvTimer: 0, srvLido: "", srvGeracao: -1, espelho: null, pendentes: new Map(), decide: false, conferida: false };
+    servidor: false, snapshotDireto: false, srvTimer: 0, srvLido: "", srvGeracao: -1, espelho: null,
+    pendentes: new Map(), decide: false, conferida: false };
 
   const tokenOk = t => typeof t === "string" && /^[0-9a-f]{64}$/.test(t);
   const podeDireto = () => !window.AcessoSessao || window.AcessoSessao.ponteDireta();
@@ -176,7 +177,7 @@ const Ponte = (() => {
       if (p) { p.enviando = false; p.erro = RECUSAS[d.motivo] || "Não deu certo agora. Responda no terminal."; mudou(); }
       return;
     }
-    if (d.tipo === "snapshot" && Array.isArray(d.moradores)) { guardarSnapshot(d); mudou(); }
+    if (d.tipo === "snapshot" && Array.isArray(d.moradores)) { guardarSnapshot(d); st.snapshotDireto = true; mudou(); }
     else if (d.tipo === "dia") { guardarDia(d.eventos); mudou(); }
     else if (d.tipo === "morador") {
       const t = terminal(d.morador), antes = t && st.moradores.get(t.id);
@@ -199,6 +200,7 @@ const Ponte = (() => {
     ws.onopen = () => {
       if (st.ws !== ws || !podeDireto()) return;
       st.falhas = 0;
+      st.snapshotDireto = false;
       const saiuEspelho = st.servidor && esquecer();
       st.servidor = false; st.srvLido = "";
       esquecerPedidos(false); situar("ligada"); atender();   // o snapshot local vem a seguir
@@ -411,6 +413,7 @@ const Ponte = (() => {
     // com token, a conferência espera também a 1ª saída do WebSocket local (ligou ou falhou), senão a faixa piscaria
     ativa: () => st.situacao === "ligada" || espelhoAtual(), conferida: () => st.conferida && st.situacao !== "conectando", usarToken,
     atualizarEspelho: lerServidor,
+    leituraDireta: () => st.situacao !== "ligada" ? null : !st.snapshotDireto ? "carregando" : st.moradores.size < MAX ? "pronto" : "parcial",
     texto: () => (SITUACOES[situacao()] || SITUACOES.desligada)[0],
     // responder pelo escritório: os pedidos ainda no prazo de um terminal, se quem está aqui decide
     podeDecidir: () => st.decide,

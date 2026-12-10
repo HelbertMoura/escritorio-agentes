@@ -794,7 +794,9 @@ class EmpresasNoSaguao(unittest.TestCase):
             self.assertFalse(espelho._atendendo())
             st, dados = self.get(f"/api/pendencias?andar={self.B}&ponte_direta=1", self.cab["membrob"])
             self.assertEqual((st, dados["andares"][0]["total"], dados["andares"][0]["maisAntiga"]["desde"]), (200, 2, aberto))
-            self.assertEqual(self.get("/api/pendencias?ponte_direta=1", self.cab["membrob"])[1]["andares"][0]["total"], 3)
+            self.assertEqual(self.get("/api/pendencias?ponte_direta=1", self.cab["membrob"])[1]["andares"][0]["total"], 2)
+            st, dados = self.get(f"/api/pendencias?andar={self.A}&ponte_direta=1", self.cab["dono"])
+            self.assertEqual((st, [l["total"] for l in dados["andares"]]), (200, [0, 2]))
             self.assertEqual(self.get(f"/api/pendencias?andar={self.A}", self.cab["membrob"])[0], 404)
             st, dados = self.get("/api/pendencias", self.cab["dono"])
             self.assertEqual((st, [a["andar"] for a in dados["andares"]]), (200, [self.A, self.B]))
@@ -830,6 +832,43 @@ class EmpresasNoSaguao(unittest.TestCase):
         self.assertEqual(self.req("/api/pendencias", cab)[0], 423)
         acesso.sair(sessao)
         self.assertEqual(self.req("/api/pendencias", cab)[0], 401)
+
+    def test_pendencias_revogacao_durante_leitura_responde_com_andar_opaco(self):
+        acesso = self.srv.acesso
+        convite, _ = acesso.convidar("Leitor", [self.A, self.B], principal=False)
+        sessao = acesso.aceitar_convite(convite, "leitor", SENHA, "Leitor", AVATAR)
+        self.addCleanup(acesso.remover, "leitor")
+        cab = Membros.cookie(sessao)
+        leitor = self.srv.andares[self.B].leitor
+        esperado = self.get("/api/estado?andar=ffffffff", cab)
+        self.assertEqual(esperado[0], 404)
+        for rota in ("/api/estado", "/api/ponte", "/api/config"):
+            with self.subTest(rota=rota):
+                acesso.definir_andares("leitor", [self.A, self.B], principal=False)
+                iniciou, liberar = threading.Event(), threading.Event()
+                original = leitor.foto
+
+                def ler_foto():
+                    iniciou.set()
+                    liberar.wait(5)
+                    return original()
+
+                espelho = mock.Mock()
+                espelho.ler.side_effect = lambda decide=False: ler_foto()
+                with mock.patch.object(e, "PONTE_ANDAR", self.B), \
+                        mock.patch.object(self.srv, "espelho_ponte", espelho, create=True), \
+                        mock.patch.object(leitor, "foto", side_effect=ler_foto):
+                    respostas = []
+                    pedido = threading.Thread(target=lambda: respostas.append(self.get(f"{rota}?andar={self.B}", cab)))
+                    pedido.start()
+                    try:
+                        self.assertTrue(iniciou.wait(5))
+                        acesso.tirar_andar("leitor", self.B)
+                        self.assertEqual(acesso.sessao(sessao), "leitor")
+                    finally:
+                        liberar.set()
+                        pedido.join(5)
+                    self.assertEqual(respostas, [esperado])
 
     def test_saguao_nao_tem_agentes_nem_conexao(self):
         dono = self.cab["dono"]
