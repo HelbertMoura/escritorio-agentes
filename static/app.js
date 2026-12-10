@@ -186,8 +186,21 @@ function montar(agentes) {
 // o servidor ainda sem a 1ª leitura do andar ("carregando": recém-iniciado ou na vez escalonada do andar) responde sem
 // agentes; relê a cada 1 s até ela chegar, em vez de deixar o mapa vazio até a leitura de 10 s. Quando ela chega, o elevador
 // (a conexão de cada andar vem do config, relido a cada minuto) deixa de mostrar "conectando…" na hora
+function coordenarLeitura(ler) {
+  let emCurso;
+  return interativa => {
+    const geracao = Andar.geracao;
+    // Um poll da mesma visita reaproveita a leitura iniciada pela navegação.
+    if (interativa !== true) return emCurso?.geracao === geracao ? emCurso.resultado : ler();
+    const pedido = { geracao };
+    emCurso = pedido;
+    pedido.resultado = ler().finally(() => { if (emCurso === pedido) emCurso = null; });
+    return pedido.resultado;
+  };
+}
+
 let releCedo = 0, eraCarregando = false, vezesCedo = 0, leituraEstado = 0;   // teto: 60 releituras de 1 s, depois só a de 10 s
-async function buscar() {
+const lerEstado = coordenarLeitura(async () => {
   clearTimeout(releCedo);
   if (trocando) return;   // a troca de andar chama de novo quando o config novo chegar
   const pedido = performance.now(), andar = Andar.atual, geracao = Andar.geracao;
@@ -229,7 +242,8 @@ async function buscar() {
     if (mundo && estado) desenharPainel();   // e os widgets vazios deixam de piscar "Conectando…"
     else atualizarEstados();
   }
-}
+});
+function buscar(interativa) { return lerEstado(interativa); }
 
 // ---------- desenho ------------------------------------------------------------------
 function ajustarEscala() {
@@ -1821,7 +1835,7 @@ async function navegarPendenciaPredio(andar, alvo, direta) {
   recepcaoUI.fechar(false);
   $("recepc").focus({ preventScroll: true });
   avisarNavegacaoPredio("Conferindo as pendências do andar…");
-  const leitura = andar === Andar.atual ? buscar() : trocarAndar(andar);
+  const leitura = andar === Andar.atual ? buscar(true) : trocarAndar(andar);
   const geracao = Andar.geracao;
   const vigente = () => pedido === navegacaoPredio && podeExibirRecepcao() && !document.hidden;
   const noDestino = () => geracao === Andar.geracao && estado?.usuario === conta
@@ -1842,7 +1856,7 @@ async function navegarPendenciaPredio(andar, alvo, direta) {
     if (!vigente()) return;
     if (!noDestino()) { mudou(); return; }
   }
-  const acesso = await recarregarAndares();
+  const acesso = await recarregarAndares(true);
   if (!vigente()) return;
   if (!noDestino() || acesso?.andar !== andar) { mudou(); return; }
   if (!alvo) { avisarNavegacaoPredio(""); recepcaoUI.abrir(); return; }
@@ -4146,7 +4160,7 @@ function mostrarElevador() {
 for (const sel of document.querySelectorAll("[data-elevador] select")) sel.addEventListener("change", () => trocarAndar(sel.value));
 // só a lista de andares (a conexão de cada um muda sem o config do andar atual mudar)
 let leituraElevador = 0;
-async function recarregarAndares() {
+const lerElevador = coordenarLeitura(async () => {
   if (Brincar.demo || trocando) return;
   const geracao = Andar.geracao;
   const leitura = ++leituraElevador, vigente = () => leitura === leituraElevador && geracao === Andar.geracao;
@@ -4156,7 +4170,8 @@ async function recarregarAndares() {
     config.andares = c.andares; config.andar = c.andar; mostrarElevador();
     return c;
   } catch (e) { if (vigente() && e instanceof AndarInvalido) voltarAoPrincipal(); }
-}
+});
+function recarregarAndares(interativa) { return lerElevador(interativa); }
 setInterval(() => { if (!document.hidden && andares.length >= 2) recarregarAndares(); }, 60000);
 
 // o endereço leva #andar=<id> enquanto se está no mapa (as outras telas usam o # para a rota; o andar continua guardado)
@@ -4206,7 +4221,7 @@ async function trocarAndar(id, aviso) {
     if (!$("v-personalizar").hidden) Ajustes.abrir(config);
     const geracao = Andar.geracao;
     trocando = false;
-    const carregou = await buscar();
+    const carregou = await buscar(true);
     if (geracao !== Andar.geracao) return false;
     ligarAoVivo();
     anunciarAndar(aviso || `Você está no andar ${nomeDoAndar(Andar.atual)}.`);
