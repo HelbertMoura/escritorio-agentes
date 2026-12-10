@@ -143,9 +143,14 @@ function aparencia(handle) {
 
 // salas automáticas das bands do Maestri em uso (ponte.js): só nesta tela, nunca no servidor; o vigia segura a remontagem
 // (60 s para band nova, 5 min para tirar a sala de quem ficou sem terminal)
-const vigiaBands = window.TimesAuto ? TimesAuto.vigia() : () => [];
+let vigiaBands, origemBands;
 function salasDasBands() {
   if (!window.TimesAuto || Brincar.demo) return [];
+  const origem = window.Ponte?.situacao?.() === "ligada" ? "local" : Andar.geracao;
+  if (!vigiaBands || origem !== origemBands) {
+    origemBands = origem;
+    vigiaBands = TimesAuto.vigia();   // a carência das salas do espelho vale só durante a visita ao andar
+  }
   const emUso = window.Ponte && typeof window.Ponte.bands === "function" ? window.Ponte.bands() : [];
   return TimesAuto.salasDasBands(vigiaBands(emUso, Date.now()), config.times);
 }

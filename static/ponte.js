@@ -29,6 +29,8 @@ const Ponte = (() => {
   const coberta = () => window.AcessoSessao && !window.AcessoSessao.paginaAtiva();
   const geracaoAndar = () => window.Andar?.geracao ?? 0;
   const espelhoAtual = () => st.servidor && st.srvGeracao === geracaoAndar();
+  const leituraDisponivel = () => !st.servidor || espelhoAtual();
+  const pedidoDaLeitura = p => p.local || (espelhoAtual() && p.geracao === st.srvGeracao);
   function lerToken() { if (!podeDireto()) return ""; try { const t = localStorage.getItem(CHAVE); return tokenOk(t) ? t : ""; } catch (e) { return ""; } }
   function gravarToken(t) { try { if (t) localStorage.setItem(CHAVE, t); else localStorage.removeItem(CHAVE); } catch (e) { /* aba anônima: vale só nesta visita */ } }
 
@@ -101,8 +103,13 @@ const Ponte = (() => {
   function guardarPedido(p) {
     if (!p || p.ate <= Date.now() || (!st.pendentes.has(p.id) && st.pendentes.size >= MAX_PEND)) return false;
     const antes = st.pendentes.get(p.id);
-    st.pendentes.set(p.id, antes ? { ...p, enviando: antes.enviando, erro: antes.erro } : p);
-    return !antes;
+    if (antes) {
+      // Um envio em andamento continua apontando para o pedido que a releitura atualiza.
+      Object.assign(antes, p, { enviando: antes.enviando, erro: antes.erro });
+      return false;
+    }
+    st.pendentes.set(p.id, p);
+    return true;
   }
   function esquecerPedidos(local) {
     let tirou = false;
@@ -116,7 +123,7 @@ const Ponte = (() => {
   // responde a pergunta id; true: foi (o "resolvido" ou a recusa chegam depois, pelo /ws, no pedido local)
   async function responder(id, valor) {
     const p = st.pendentes.get(id);
-    if (!p || p.tipo !== "pergunta" || p.enviando) return false;
+    if (!p || !pedidoDaLeitura(p) || p.tipo !== "pergunta" || p.enviando) return false;
     const t = textoResposta(valor);
     if (!t) { p.erro = AVISO_TEXTO; mudou(); return false; }
     p.enviando = true; p.erro = ""; mudou();
@@ -131,15 +138,16 @@ const Ponte = (() => {
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, acao: "responder", texto: t }) });
       const d = r.ok ? {} : await r.json().catch(() => ({}));
       ok = r.ok;
-      if (r.ok || r.status === 410) st.pendentes.delete(id);
-      else { p.enviando = false; p.erro = r.status === 429 ? RECUSAS.limite : r.status === 400 ? AVISO_TEXTO : r.status === 409 && d.erro === "estado" ? RECUSAS.estado : "Não deu certo agora. Responda no terminal."; }
+      if (r.ok || r.status === 410) {
+        if (st.pendentes.get(id) === p) st.pendentes.delete(id);
+      } else { p.enviando = false; p.erro = r.status === 429 ? RECUSAS.limite : r.status === 400 ? AVISO_TEXTO : r.status === 409 && d.erro === "estado" ? RECUSAS.estado : "Não deu certo agora. Responda no terminal."; }
     } catch (e) { p.enviando = false; p.erro = "Sem conexão com o servidor."; }
     mudou();
     return ok;
   }
   async function decidir(id, acao) {
     const p = st.pendentes.get(id);
-    if (!p || p.tipo !== "permissao" || p.enviando || (acao !== "permitir" && acao !== "negar") || (acao === "permitir" && !p.completo)) return;
+    if (!p || !pedidoDaLeitura(p) || p.tipo !== "permissao" || p.enviando || (acao !== "permitir" && acao !== "negar") || (acao === "permitir" && !p.completo)) return;
     p.enviando = true; p.erro = ""; mudou();
     if (p.local) {
       if (st.ws && st.ws.readyState === 1) { try { st.ws.send(JSON.stringify({ v: 1, tipo: "decidir", id, acao })); return; } catch (e) { /* cai abaixo */ } }
@@ -149,8 +157,9 @@ const Ponte = (() => {
       const url = window.Andar ? Andar.com("api/ponte/decidir") : "api/ponte/decidir";
       const r = await fetch(url, { method: "POST", credentials: "same-origin", cache: "no-store",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, acao }) });
-      if (r.ok || r.status === 410) st.pendentes.delete(id);   // 410: já respondido (no terminal, por outra pessoa) ou venceu
-      else { p.enviando = false; p.erro = r.status === 429 ? "Respostas demais; espere um pouco." : r.status === 409 ? "Só dá para negar daqui; para permitir, responda no terminal." : "Não deu certo agora. Responda no terminal."; }
+      if (r.ok || r.status === 410) {   // 410: já respondido (no terminal, por outra pessoa) ou venceu
+        if (st.pendentes.get(id) === p) st.pendentes.delete(id);
+      } else { p.enviando = false; p.erro = r.status === 429 ? "Respostas demais; espere um pouco." : r.status === 409 ? "Só dá para negar daqui; para permitir, responda no terminal." : "Não deu certo agora. Responda no terminal."; }
     } catch (e) { p.enviando = false; p.erro = "Sem conexão com o servidor."; }
     mudou();
   }
@@ -222,6 +231,10 @@ const Ponte = (() => {
   function pedidosDoServidor(lista, geracao) {
     const vistos = new Set();
     let mudouAlgo = false;
+    // Libera as vagas antigas antes da primeira leitura válida desta visita, inclusive pedidos em envio.
+    for (const [id, p] of st.pendentes) {
+      if (!p.local && p.geracao !== geracao) { st.pendentes.delete(id); mudouAlgo = true; }
+    }
     for (const x of Array.isArray(lista) ? lista.slice(0, MAX_PEND) : []) {
       const resta = x && Number.isFinite(x.resta_s) ? Math.max(0, Math.min(600, x.resta_s)) : NaN;
       const p = pedido(x, Date.now() + resta * 1000, false);
@@ -386,11 +399,12 @@ const Ponte = (() => {
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar); else iniciar();
 
-  const ws = id => st.workspaces.get(id);
+  const moradores = () => leituraDisponivel() ? [...st.moradores.values()] : [];
+  const ws = id => leituraDisponivel() ? st.workspaces.get(id) : undefined;
   // o tucaninho leva o nome do setor dele (quem.setor, para o sprite): resolvido na hora, porque o morador pode chegar
   // antes do snapshot que traz o Ninho
-  const comSetor = m => (m.provedor === "Tucano" ? { ...m, setor: (ws(m.workspace) && ws(m.workspace).bands.get(m.band)) || "" } : m);
-  return { terminais: () => st.servidor && !espelhoAtual() ? [] : [...st.moradores.values()].map(comSetor),
+  const comSetor = m => (m.provedor === "Tucano" ? { ...m, setor: ws(m.workspace)?.bands.get(m.band) || "" } : m);
+  return { terminais: () => moradores().map(comSetor),
     versao: () => st.v, situacao,
     // fonte ativa: a ponte deste computador ligada, ou a de outra máquina pelo espelho; conferida: já houve a 1ª leitura
     // com token, a conferência espera também a 1ª saída do WebSocket local (ligou ou falhou), senão a faixa piscaria
@@ -399,12 +413,12 @@ const Ponte = (() => {
     // responder pelo escritório: os pedidos ainda no prazo de um terminal, se quem está aqui decide
     podeDecidir: () => st.decide,
     pendentes: id => (st.decide ? [...st.pendentes.values()]
-      .filter(p => p.morador === id && p.ate > Date.now() && (p.local || (espelhoAtual() && p.geracao === st.srvGeracao)))
+      .filter(p => p.morador === id && p.ate > Date.now() && pedidoDaLeitura(p))
       .map(({ geracao, ...p }) => p) : []),
     decidir, responder, textoResposta, MAX_TEXTO,
-    dia: id => (st.dia.get(id) || []).map(e => ({ ...e })),
-    workspace: id => (ws(id) ? ws(id).nome : ""), band: (wsId, bandId) => (ws(wsId) && ws(wsId).bands.get(bandId)) || "",
+    dia: id => leituraDisponivel() ? (st.dia.get(id) || []).map(e => ({ ...e })) : [],
+    workspace: id => ws(id)?.nome || "", band: (wsId, bandId) => ws(wsId)?.bands.get(bandId) || "",
     // as salas em uso: o nome do workspace de cada terminal vivo, sem repetir (as bands costumam ter nome genérico, "Banda #2")
-    bands: () => [...new Set([...st.moradores.values()].map(m => (ws(m.workspace) ? ws(m.workspace).nome : "")).filter(Boolean))] };
+    bands: () => [...new Set(moradores().map(m => ws(m.workspace)?.nome).filter(Boolean))] };
 })();
 window.Ponte = Ponte;
