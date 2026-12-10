@@ -24,9 +24,9 @@ const $ = id => document.getElementById(id);
 // O andar atual (expediente.js: Andar) vai na query de todo pedido a api/; no andar principal nada é acrescentado.
 // 404 {"codigo":"andar"}: o andar não existe mais ou perdeu o acesso; quem chamou volta para o principal.
 class AndarInvalido extends Error {}
-async function json(url) {
+async function json(url, signal) {
   const api = url.startsWith("api/");
-  const r = await fetch(api ? Andar.com(url) : url, { cache: "no-store", credentials: "same-origin" });
+  const r = await fetch(api ? Andar.com(url) : url, { cache: "no-store", credentials: "same-origin", signal });
   if (r.status === 401) { estado = null; desenharFavoritos(); location.href = "/entrar"; throw new Error("sessão expirou"); }
   if (r.status === 404 && api && Andar.atual !== Andar.PRINCIPAL) {
     const d = await r.json().catch(() => null);
@@ -194,6 +194,7 @@ async function buscar() {
   try {
     const lido = Brincar.demo ? Brincar.estadoDemo() : await json(TV.invisivel || !aparecer ? "api/estado?invisivel=1" : "api/estado");   // a TV e quem desligou não contam como visitante
     if (geracao !== Andar.geracao) return;   // a leitura é da visita anterior, mesmo se já voltamos ao mesmo andar
+    if (estado && estado.usuario !== lido.usuario) recepcaoUI?.fechar(false);
     estado = lido;
     estadoAndar = andar;   // só depois da leitura confirmada é que a recepção do andar novo pode aparecer
     modoDoServidor(estado.modo_resposta, pedido);
@@ -1539,7 +1540,7 @@ function cartaoPedido(t, nome, handle, compacto, navegar) {
 }
 
 // ---------- pendências na recepção (recepcao.js) -------------------------------------
-// Conta a mesma fila do widget (agentes esperando + terminais da ponte), sem pedido novo e sem somar outros andares.
+// A fila local conta o mesmo que o widget. O resumo do prédio só lê quando a vista por andar está aberta.
 let recepcaoUI = null, recepcaoOculta = false, recepcaoAssinatura = "";
 let filaRecepcao = [], filaFiltrada = [], situacaoRecepcao = "", ultimaPendencia = null;
 const CHAVE_RECEPC = "escritorio:recepcao";
@@ -1577,24 +1578,30 @@ function alternarRecepcao() {
 }
 function navegarPendencia(id) {
   if ($("recepc").hidden || !recepcaoDoAndarAtual() || !recepcaoPermitida()) return;
-  const item = filaFiltrada.find(p => p.id === id);
-  if (!item) return;
+  abrirItemRecepcao(filaFiltrada.find(p => p.id === id));
+}
+function abrirItemRecepcao(item) {
+  if (!item) return false;
   const b = item.origem === "agentes" ? boneco(item.dado.agente_id) : null;
-  if (item.origem === "agentes" && !b) return;
-  ultimaPendencia = fichaPendencia = id;
+  if (item.origem === "agentes" && !b) return false;
+  ultimaPendencia = fichaPendencia = item.id;
   recepcaoUI.fechar(false);
   Recepcao.marcarFichaDaRecepcao();
   if (b) {
     irParaEscritorio();
     focarAgente(b, { seguir: !menosMovimento.matches, foco: true });
   } else focarTerminal(item.dado);
+  return true;
 }
 function montarRecepcao() {
   if (recepcaoUI || !window.Recepcao) return;
   const b = $("recepc"), p = $("recepc-painel"), origem = $("recepc-origem"), tipo = $("recepc-tipo");
-  recepcaoUI = Recepcao.criar({ botao: b, painel: p, botaoFechar: $("recepc-fechar"), focoInicial: origem,
-    aoAbrir: () => { fecharResumoSala(false); fecharConversa(false); } });
+  recepcaoUI = Recepcao.criar({ botao: b, painel: p, botaoFechar: $("recepc-fechar"),
+    focoInicial: () => vistaPredio ? $("recepc-fechar") : origem,
+    aoAbrir: () => { fecharResumoSala(false); fecharConversa(false); mostrarVistaPredio(!recepcaoPermitida()); },
+    aoFechar: cancelarLeituraPredio });
   b.addEventListener("click", recepcaoUI.alternar);
+  $("recepc-vista").addEventListener("click", () => mostrarVistaPredio(!vistaPredio));
   for (const filtro of [origem, tipo]) filtro.addEventListener("change", () => {
     ultimaPendencia = null;
     $("recepc-lista").scrollTop = 0;
@@ -1612,7 +1619,8 @@ function montarRecepcao() {
 }
 function atualizarRecepcao(esperando, espT, sit) {
   if (!window.Recepcao) return;
-  if (!recepcaoDoAndarAtual() || !recepcaoPermitida()) { limparFilaRecepcao(); return; }
+  if (!recepcaoDoAndarAtual()) { limparFilaRecepcao(); return; }
+  if (!recepcaoPermitida()) { posicionarRecepcao(); return; }
   const pedidos = d => window.Ponte && typeof Ponte.pendentes === "function" ? Ponte.pendentes(d.id) : [];
   filaRecepcao = Recepcao.normalizarFila(esperando, espT, pedidos);
   situacaoRecepcao = sit;
@@ -1673,13 +1681,156 @@ function desenharFilaRecepcao() {
 function posicionarRecepcao() {
   const b = $("recepc");
   if (!b) return;
-  const modoDeVer = document.body.classList.contains("tv") || document.body.classList.contains("modo-foto")
-    || document.documentElement.classList.contains("apresentacao");
+  const liberado = podeExibirRecepcao(), lobby = !recepcaoPermitida(), porAndar = temResumoPredio();
   const s = predio && predio.salas.some(x => x.tipo === "recepcao");
-  const oculto = recepcaoOculta || !recepcaoDoAndarAtual() || !recepcaoPermitida() || !s || modoDeVer;
+  const oculto = (!lobby && recepcaoOculta) || !recepcaoDoAndarAtual() || !s || !liberado || (lobby && !porAndar);
+  if (lobby && !oculto && b.getAttribute("aria-label") !== "Pendências do prédio") {
+    b.setAttribute("aria-label", "Pendências do prédio"); b.setAttribute("data-vazio", ""); $("recepc-n").hidden = true;
+  }
   if (oculto && recepcaoUI && recepcaoUI.estaAberto()) recepcaoUI.fechar(false);
+  if (!oculto && !porAndar && vistaPredio && recepcaoUI?.estaAberto()) mostrarVistaPredio(false);
+  const vista = $("recepc-vista");
+  if (vista.hidden !== (lobby || !porAndar)) vista.hidden = lobby || !porAndar;
   if (b.hidden !== oculto) b.hidden = oculto;
 }
+
+// ---------- resumo de pendências do prédio ------------------------------------------
+let vistaPredio = false, leituraPredio = null, relerPredio = 0, assinaturaPredio = "", linhasPredio = [];
+let navegacaoPredio = 0, timerAvisoPredio = 0;
+const ESTADOS_PREDIO = { carregando: "carregando", indisponivel: "indisponível", desatualizado: "última leitura",
+  parcial: "leitura parcial", desligada: "desligado" };
+const TIPOS_PREDIO = { aprovacao: "Aprovação", pergunta: "Pergunta", erro: "Erro" };
+const ponteDiretaNoAndar = () => recepcaoPermitida() && window.Ponte?.situacao() === "ligada";
+function podeExibirRecepcao() {
+  return (!window.AcessoSessao || AcessoSessao.paginaAtiva())
+    && !document.body.classList.contains("tv") && !document.body.classList.contains("modo-foto")
+    && !document.documentElement.classList.contains("apresentacao");
+}
+function temResumoPredio() {
+  if (!estado?.usuario || !config || Brincar.demo || config.demo) return false;
+  const saguao = Andar.perfil(config).saguao;
+  return andares.some(a => a.id !== Andar.atual && !(saguao && a.id === Andar.PRINCIPAL));
+}
+function cancelarLeituraPredio() {
+  clearTimeout(relerPredio);
+  leituraPredio?.abort(); leituraPredio = null;
+  assinaturaPredio = ""; linhasPredio = [];
+  $("recepc-predio-lista").replaceChildren();
+  $("recepc-predio-status").textContent = "";
+}
+function mostrarVistaPredio(abrir) {
+  vistaPredio = abrir;
+  $("recepc-local").hidden = abrir; $("recepc-predio").hidden = !abrir;
+  $("recepc-titulo").textContent = abrir ? "Pendências do prédio" : "Pendências do andar";
+  $("recepc-vista").textContent = abrir ? "Ver fila deste andar" : "Ver por andar";
+  cancelarLeituraPredio();
+  if (abrir) {
+    $("recepc-predio-status").textContent = "Lendo pendências dos andares…";
+    lerResumoPredio();
+  }
+}
+async function lerResumoPredio() {
+  if (!vistaPredio || !recepcaoUI?.estaAberto() || !temResumoPredio() || !podeExibirRecepcao() || document.hidden) return;
+  const leitura = new AbortController(), geracao = Andar.geracao, conta = estado.usuario, direta = ponteDiretaNoAndar();
+  leituraPredio = leitura;
+  try {
+    const dados = await json("api/pendencias" + (direta ? "?ponte_direta=1" : ""), leitura.signal);
+    if (leitura !== leituraPredio || geracao !== Andar.geracao || conta !== estado?.usuario || !podeExibirRecepcao()) return;
+    if (direta !== ponteDiretaNoAndar()) { relerPredio = setTimeout(lerResumoPredio, 0); return; }
+    linhasPredio = dados.andares.map(a => direta && a.andar === Andar.atual ? Recepcao.juntarPonteDireta(a, terminaisDaPonte()) : a);
+    desenharResumoPredio();
+  } catch (e) {
+    if (leitura !== leituraPredio || !podeExibirRecepcao()) return;
+    linhasPredio = [];
+    desenharResumoPredio("Não foi possível ler as pendências dos andares agora.");
+  }
+  if (leitura === leituraPredio) relerPredio = setTimeout(lerResumoPredio, 10000);
+}
+function desenharResumoPredio(mensagem = "Nenhum andar disponível.") {
+  const lista = $("recepc-predio-lista"), status = $("recepc-predio-status");
+  const permitidos = linhasPredio.flatMap(l => {
+    const andar = andares.find(a => a.id === l.andar);
+    return andar ? [{ ...l, nome: andar.nome }] : [];
+  });
+  const assinatura = JSON.stringify([permitidos.map(l => [l, tempoDesde(l.maisAntiga?.desde)]), mensagem]);
+  if (assinatura === assinaturaPredio) return;
+  assinaturaPredio = assinatura;
+  const foco = lista.contains(document.activeElement) ? document.activeElement.dataset.andar : "";
+  let devolver;
+  lista.replaceChildren(...permitidos.map(l => {
+    const linha = elem("li", "recepc-andar"), fontes = Object.entries(l.fontes);
+    const parcial = fontes.some(([, sit]) => Object.hasOwn(ESTADOS_PREDIO, sit) && sit !== "desligada");
+    const antiga = fontes.some(([, sit]) => sit === "desatualizado");
+    const pronta = fontes.some(([, sit]) => sit === "pronto" || sit === "direta");
+    const quantidade = l.total ? `${parcial && !antiga ? "Pelo menos " : ""}${l.total} ${l.total === 1 ? "pendência" : "pendências"}${antiga ? " na última leitura" : ""}`
+      : !parcial && pronta ? "Sem pendências" : parcial && pronta ? "Sem pendências confirmadas" : "Sem leitura completa";
+    linha.append(elem("strong", null, l.nome), elem("span", "recepc-andar-total", quantidade));
+    linha.append(elem("span", "recepc-andar-fontes", fontes.map(([fonte, sit]) => {
+      const nome = fonte === "agentes" ? "agentes.chat" : sit === "direta" ? "Ponte local" : "Espelho";
+      return Object.hasOwn(ESTADOS_PREDIO, sit) ? `${nome} (${ESTADOS_PREDIO[sit]})` : nome;
+    }).join(" · ")));
+    if (l.total) {
+      const p = l.maisAntiga, sit = l.fontes[p?.origem];
+      const alvo = p && (sit === "pronto" || sit === "parcial" || sit === "direta") ? p : null;
+      const rotulo = alvo ? `Mais antiga · ${TIPOS_PREDIO[alvo.tipo]} ${tempoDesde(alvo.desde)}` : "Ver fila do andar";
+      const b = elem("button", "recepc-andar-ir", rotulo); b.type = "button"; b.dataset.andar = l.andar;
+      b.setAttribute("aria-label", `${rotulo} em ${l.nome}`);
+      b.addEventListener("click", () => navegarPendenciaPredio(l.andar, alvo, sit === "direta"));
+      if (l.andar === foco) devolver = b;
+      linha.append(b);
+    }
+    return linha;
+  }));
+  status.textContent = permitidos.length ? "" : mensagem;
+  if (foco) (devolver || $("recepc-fechar")).focus({ preventScroll: true });
+}
+function avisarNavegacaoPredio(mensagem, temporario = false) {
+  clearTimeout(timerAvisoPredio);
+  const aviso = $("recepc-navegacao");
+  aviso.textContent = mensagem;
+  if (temporario) {
+    if (document.activeElement === document.body) ($("recepc").hidden ? tela : $("recepc")).focus({ preventScroll: true });
+    timerAvisoPredio = setTimeout(() => { aviso.textContent = ""; }, 8000);
+  }
+}
+async function navegarPendenciaPredio(andar, alvo, direta) {
+  if (!temResumoPredio() || !podeExibirRecepcao() || trocando || !andares.some(a => a.id === andar)) {
+    avisarNavegacaoPredio("Esse andar não está mais disponível.", true); return;
+  }
+  const pedido = ++navegacaoPredio, conta = estado.usuario;
+  recepcaoUI.fechar(false);
+  $("recepc").focus({ preventScroll: true });
+  avisarNavegacaoPredio("Conferindo as pendências do andar…");
+  const leitura = andar === Andar.atual ? buscar() : trocarAndar(andar);
+  const geracao = Andar.geracao;
+  const vigente = () => pedido === navegacaoPredio && podeExibirRecepcao() && !document.hidden;
+  const noDestino = () => geracao === Andar.geracao && estado?.usuario === conta
+    && Andar.atual === andar && recepcaoDoAndarAtual() && andares.some(a => a.id === andar);
+  const pronto = await leitura;
+  if (!vigente()) return;
+  const mudou = () => avisarNavegacaoPredio("Não foi possível conferir as pendências desse andar.", true);
+  const sumiu = () => avisarNavegacaoPredio("Essa pendência mudou ou foi resolvida. Consulte a fila do andar.", true);
+  if (!pronto || !noDestino()) { mudou(); return; }
+  if (!alvo) { avisarNavegacaoPredio(""); recepcaoUI.abrir(); return; }
+  if (alvo.origem === "ponte") {
+    const confirmada = direta ? ponteDiretaNoAndar() : !ponteDiretaNoAndar() && await window.Ponte?.atualizarEspelho();
+    if (!confirmada) {
+      if (vigente()) avisarNavegacaoPredio("A fonte desse terminal não está disponível neste andar.", true);
+      return;
+    }
+    if (!vigente()) return;
+    if (!noDestino()) { mudou(); return; }
+    if (direta ? !ponteDiretaNoAndar() : window.Ponte?.situacao() !== "servidor") { sumiu(); return; }
+  } else if (estado.conexao !== "conectado" || estado.erro) { mudou(); return; }
+  if (!abrirItemRecepcao(Recepcao.localizarPendencia(filaRecepcao, alvo))) { sumiu(); return; }
+  marcarAndarNaUrl();
+  avisarNavegacaoPredio("");
+}
+addEventListener("acesso:suspender", () => {
+  navegacaoPredio++;
+  recepcaoUI?.fechar(false);
+  avisarNavegacaoPredio("");
+});
 
 // ---------- terminais deste computador (ponte.js): contam nos chips e entram nos widgets, de qualquer programa ----------
 const ESPERA_TERM = { aprovacao: "pede aprovação", pergunta: "tem uma pergunta", erro: "parou com um erro" };
@@ -3958,6 +4109,7 @@ function mostrarElevador() {
   chaveElevador = chave;
   document.body.classList.toggle("com-andares", varios);
   desenharFavoritos();
+  if (vistaPredio && recepcaoUI?.estaAberto() && linhasPredio.length) desenharResumoPredio();
 }
 for (const sel of document.querySelectorAll("[data-elevador] select")) sel.addEventListener("change", () => trocarAndar(sel.value));
 // só a lista de andares (a conexão de cada um muda sem o config do andar atual mudar)

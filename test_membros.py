@@ -759,6 +759,78 @@ class EmpresasNoSaguao(unittest.TestCase):
             self.post("/api/membros", {"acao": "revogar", "id": r.get("convite", {}).get("id", "x")}, dono)
 
     # ------------------------------------------------------------------ o saguão
+    def test_pendencias_respeita_os_andares_do_usuario_e_nao_le_chamadas_privadas(self):
+        agora = e.time.time()
+        aberto = e._iso(agora - 30)
+        a = self.srv.andares[self.A]
+        b = self.srv.andares[self.B]
+        foto = {"conexao": "conectado", "atualizado": e._iso(agora), "leitura_completa": True,
+                "trabalhos": [{"run_id": "run-b", "status": "waiting_input", "desde": "inválido",
+                               "inicio": aberto, "rotulo": "mensagem privada"},
+                              {"run_id": "run-b", "status": "waiting_input"},
+                              {"run_id": "sem-data", "status": "waiting_approval"},
+                              {"run_id": "rodando", "status": "running", "inicio": aberto}]}
+        espelho = e.ponte_espelho.Espelho(chave_fixa="a" * 64)
+        espelho.receber({"v": 1, "moradores": [
+            {"id": "tucano:b", "nome": "Terminal privado", "provedor": "tucano", "estado": "erro",
+             "desde": e._iso(agora - 60)},
+            {"id": "terminal-livre", "nome": "Outro privado", "provedor": "codex", "estado": "ocioso"}]})
+        with mock.patch.object(e, "PONTE_ANDAR", self.B), \
+                mock.patch.object(self.srv, "espelho_ponte", espelho, create=True), \
+                mock.patch.object(self.srv, "visitantes", create=True) as visitas, \
+                mock.patch.object(a.leitor, "foto", return_value={**foto, "trabalhos": []}) as foto_a, \
+                mock.patch.object(b.leitor, "foto", return_value=foto), \
+                mock.patch.object(b.leitor, "ver", create=True) as ver:
+            st, corpo, cab = self.req("/api/pendencias", self.cab["membrob"])
+            self.assertEqual((st, cab["Cache-Control"]), (200, "no-store"))
+            linhas = json.loads(corpo)["andares"]
+            self.assertEqual(linhas, [{"andar": self.B, "fontes": {"agentes": "pronto", "ponte": "pronto"},
+                                       "total": 3, "maisAntiga": {"origem": "ponte", "id": "term:tucano:b",
+                                                                 "tipo": "erro", "desde": e._iso(agora - 60)}}])
+            self.assertNotIn(b"privad", corpo)
+            foto_a.assert_not_called()
+            ver.assert_not_called()
+            visitas.ver.assert_not_called()
+            self.assertFalse(espelho._atendendo())
+            st, dados = self.get(f"/api/pendencias?andar={self.B}&ponte_direta=1", self.cab["membrob"])
+            self.assertEqual((st, dados["andares"][0]["total"], dados["andares"][0]["maisAntiga"]["desde"]), (200, 2, aberto))
+            self.assertEqual(self.get("/api/pendencias?ponte_direta=1", self.cab["membrob"])[1]["andares"][0]["total"], 3)
+            self.assertEqual(self.get(f"/api/pendencias?andar={self.A}", self.cab["membrob"])[0], 404)
+            st, dados = self.get("/api/pendencias", self.cab["dono"])
+            self.assertEqual((st, [a["andar"] for a in dados["andares"]]), (200, [self.A, self.B]))
+            self.assertEqual(dados["andares"][0]["total"], 0)
+
+    def test_pendencias_distingue_estado_e_revalida_papeis_e_sessao(self):
+        andar = self.srv.andares[self.B]
+        acesso = self.srv.acesso
+        token, _ = acesso.convidar("Pendências", [self.A, self.B], principal=False)
+        sessao = acesso.aceitar_convite(token, "leitura", SENHA, "Pendências", AVATAR)
+        self.addCleanup(acesso.remover, "leitura")
+        cab = Membros.cookie(sessao)
+        agora = e.time.time()
+        for situacao, atualizado, completo, esperado in [
+            ("carregando", None, False, "carregando"),
+            ("falha", None, False, "indisponivel"),
+            ("conectado", e._iso(agora - 3600), True, "desatualizado"),
+            ("conectado", e._iso(agora), False, "parcial"),
+            ("conectado", e._iso(agora), True, "pronto"),
+        ]:
+            with self.subTest(esperado=esperado), mock.patch.object(andar.leitor, "foto", return_value={
+                    "conexao": situacao, "atualizado": atualizado, "leitura_completa": completo, "trabalhos": []}):
+                st, dados = self.get("/api/pendencias", cab)
+                self.assertEqual((st, dados["andares"][1]["fontes"]["agentes"]), (200, esperado))
+                self.assertIsNone(dados["andares"][1]["maisAntiga"])
+        acesso.definir_andares("leitura", [self.A], principal=False)
+        self.assertEqual([a["andar"] for a in self.get("/api/pendencias", cab)[1]["andares"]], [self.A])
+        acesso._atualizar_trava("leitura", "inicial", {"timeout_s": 60})
+        sessao = acesso.entrar("leitura", SENHA)
+        cab = Membros.cookie(sessao)
+        _, geracao = acesso.sessao_ativa(sessao)
+        acesso.sinal(sessao, geracao, "travar")
+        self.assertEqual(self.req("/api/pendencias", cab)[0], 423)
+        acesso.sair(sessao)
+        self.assertEqual(self.req("/api/pendencias", cab)[0], 401)
+
     def test_saguao_nao_tem_agentes_nem_conexao(self):
         dono = self.cab["dono"]
         st, cfg = self.get("/api/config", dono)

@@ -1128,7 +1128,9 @@ class Leitor(threading.Thread):
                 self.linha.gravar(self.diario.transicoes, agora)
             if self.avisos:   # só põe na fila, sem rede; nunca levanta
                 self.avisos.transicoes(self.diario.novos, novo, agora)
-            novo.update(atualizado=_iso(agora), erro=None, conexao="conectado")
+            espera = max(INTERVALO, (self.mcp.pedidos - antes) * 86400 / ORCAMENTO_DIA)
+            novo.update(atualizado=_iso(agora), erro=None, conexao="conectado",
+                        leitura_completa=completa, leitura_intervalo=espera)
             with self.trava:
                 if self.zerar_conversas:   # conta nova no OAuth: a lista da conta anterior não fica à vista
                     self.memoria, self.zerar_conversas = ConversasDoDia(self.url_app), False
@@ -1143,7 +1145,7 @@ class Leitor(threading.Thread):
                     self.conversas = foto
             self.seguidos_429 = self.seguidos_erro = 0
             # o intervalo cresce com o custo do ciclo (páginas extras, initialize): a leitura de fundo nunca passa do orçamento
-            return max(INTERVALO, (self.mcp.pedidos - antes) * 86400 / ORCAMENTO_DIA)
+            return espera
         except Limitado as e:   # mantém a sessão MCP e a última leitura; uma linha de log por episódio
             self.seguidos_429 += 1
             espera = espera_429(e.retry_after, self.seguidos_429)
@@ -3054,7 +3056,7 @@ REUNIAO_GET = frozenset({"/api/reunioes", "/api/reunioes/ics", "/api/reunioes/li
 REUNIAO_POST = frozenset({"/api/reunioes/marcar", "/api/reunioes/editar", "/api/reunioes/cancelar"})
 REUNIAO_ADMIN_POST = frozenset({"/api/reunioes/link", "/api/reunioes/convocar"})
 EQUIPE_GET, EQUIPE_POST = EQUIPE_GET | REUNIAO_GET, EQUIPE_POST | REUNIAO_POST
-MEMBRO_GET = frozenset({"/", "", "/api/estado", "/api/config", "/api/social", "/api/social/placar", "/api/jornal",
+MEMBRO_GET = frozenset({"/", "", "/api/estado", "/api/config", "/api/pendencias", "/api/social", "/api/social/placar", "/api/jornal",
                         "/api/linha", "/api/fora", "/api/novidades", "/api/avisos", "/api/push/chave", "/api/perfil", "/api/ao-vivo",
                         "/api/ponte", "/api/voz/sinais"}) | EQUIPE_GET
 # o /api/ponte/decidir passa pela guarda para quem é do andar: a rota confere se a pessoa decide (admin do prédio ou
@@ -3076,7 +3078,7 @@ ADMIN_EMPRESA_POST = MEMBRO_POST | {"/api/membros", "/api/planta", "/api/equipe"
                                     "/oauth/desconectar", "/api/canal/retencao", "/api/clima/andar",
                                     "/api/tema"} | REUNIAO_ADMIN_POST
 # no saguão: o geral do prédio, o mural, o status e o aceno; sem DM, anexo, pessoas nem auditoria (os GET dão 404)
-SAGUAO_GET = PREDIO_GET | {"/api/estado", "/api/config", "/api/ao-vivo", "/api/canal/historico", "/api/canal/busca",
+SAGUAO_GET = PREDIO_GET | {"/api/estado", "/api/config", "/api/pendencias", "/api/ao-vivo", "/api/canal/historico", "/api/canal/busca",
                            "/api/mural", "/api/voz/sinais"}
 SAGUAO_POST = PREDIO_POST | {"/api/presenca", "/api/sala/enviar", "/api/canal/enviar", "/api/canal/apagar",
                              "/api/canal/lida", "/api/canal/reagir", "/api/mural/fixar", "/api/mural/tirar",
@@ -3358,6 +3360,7 @@ class LeitorFicticio:
         self.arquivo, self.marca, self.conexao, self.org = arquivo, None, conexao, org
         self.url_app = url_app(AGENTES, org) if org else None
         self.estado = {"agentes": [], "trabalhos": [], "tarefas": [], "eventos": [], "resolvidos": []}
+        self.ultima_foto = {"conexao": "carregando"}
         self.diario, self.trava, self.jornal, self.avisos = Diario(), threading.Lock(), None, None
         self.memoria, self.conversas, self.cred = ConversasDoDia(self.url_app), {"por_id": {}, "mudou": {}}, TokenFicticio()
 
@@ -3387,6 +3390,10 @@ class LeitorFicticio:
         self.foto()   # o arquivo pode ter mudado
         return self.conversas
 
+    def foto_em_memoria(self):
+        with self.trava:
+            return dict(self.ultima_foto)
+
     def foto(self):
         with self.trava:
             erro = None
@@ -3401,11 +3408,15 @@ class LeitorFicticio:
                 erro = f"prévia: não consegui ler {os.path.basename(self.arquivo)} ({type(x).__name__}); mostrando a leitura anterior"
             agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             if self.conexao == "carregando":
-                return {**LEITURA_VAZIA, "erro": "Carregando…", "conexao": self.conexao}
-            if self.conexao == "sem_conexao":
-                return {**LEITURA_VAZIA, "erro": SEM_CONEXAO, "conexao": self.conexao}
-            textos = {"recusada": texto_recusa(403), "pausa": PAUSA_429, "falha": FALHA_LEITURA}
-            return {**self.estado, "atualizado": agora, "erro": textos.get(self.conexao, erro), "conexao": self.conexao}
+                foto = {**LEITURA_VAZIA, "erro": "Carregando…", "conexao": self.conexao}
+            elif self.conexao == "sem_conexao":
+                foto = {**LEITURA_VAZIA, "erro": SEM_CONEXAO, "conexao": self.conexao}
+            else:
+                textos = {"recusada": texto_recusa(403), "pausa": PAUSA_429, "falha": FALHA_LEITURA}
+                foto = {**self.estado, "atualizado": agora, "erro": textos.get(self.conexao, erro), "conexao": self.conexao,
+                        "leitura_completa": True}
+            self.ultima_foto = foto
+            return dict(foto)
 
 
 class ConversasFicticias(Conversas):
@@ -3488,11 +3499,69 @@ def andares_publicos(srv, pode):
     """[{id, nome, conexao, cidade}] dos andares que a pessoa pode ver, o principal primeiro (o "elevador" da tela). O
     saguão não tem conexão (null). A cidade do clima vai só pelo nome (a própria, senão a do prédio; sem clima, null), e
     só a dos andares que a pessoa vê."""
-    lista = [a for a in (AndarPrincipal(srv), *getattr(srv, "andares", {}).values()) if pode(a.id)]
+    lista = andares_acessiveis(srv, pode)
     conexao = lambda a: None if a.saguao else (a.leitor.foto().get("conexao") if a.leitor else None) or "carregando"
     do_predio = clima_vigente()[0]
     cidade = lambda a: (clima_proprio(a) or do_predio or {}).get("cidade")
     return [{"id": a.id, "nome": a.nome, "conexao": conexao(a), "cidade": cidade(a)} for a in lista]
+
+
+def andares_acessiveis(srv, pode):
+    return [a for a in (AndarPrincipal(srv), *getattr(srv, "andares", {}).values()) if pode(a.id)]
+
+
+_ESPERAS_AGENTES = {"waiting_approval": "aprovacao", "waiting_input": "pergunta"}
+_ESPERAS_PONTE = {"esperando_permissao": "aprovacao", "esperando_resposta": "pergunta", "erro": "erro"}
+
+
+def _hora_pendencia(*valores):
+    for valor in valores:
+        if isinstance(valor, str) and HORA_OK.fullmatch(valor):
+            try:
+                return valor, instante(valor)
+            except (ValueError, OverflowError, OSError):
+                pass
+    return None, None
+
+
+def resumo_pendencias(andar, foto, espelho, agora, sem_agentes=False):
+    """A mesma foto de trabalhos da fila local e os moradores do espelho, sem rótulos nem pedidos."""
+    conexao = foto.get("conexao")
+    _, atualizado = _hora_pendencia(foto.get("atualizado"))
+    if sem_agentes:
+        agentes = "desligada"
+    elif conexao in ("carregando", "conferindo"):
+        agentes = "carregando"
+    elif atualizado is None or conexao not in ("conectado", "pausa", "falha"):
+        agentes = "indisponivel"
+    elif conexao != "conectado" or foto.get("erro") or agora - atualizado > max(90, 2 * foto.get("leitura_intervalo", INTERVALO)):
+        agentes = "desatualizado"
+    else:
+        agentes = "pronto" if foto.get("leitura_completa") is True else "parcial"
+    fontes = {"agentes": agentes}
+    itens = {}
+
+    def juntar(origem, id_, tipo, *horas):
+        if not id_ or not tipo or id_ in itens:
+            return
+        desde, timestamp = _hora_pendencia(*horas)
+        itens[id_] = (timestamp, {"origem": origem, "id": id_, "tipo": tipo, "desde": desde})
+
+    if agentes in ("pronto", "parcial", "desatualizado"):
+        for t in foto.get("trabalhos", ()):
+            run = t.get("run_id")
+            # Leitor.normalizar dá run_id inclusive quando a origem precisa derivá-lo. Nunca usar rótulo como id.
+            juntar("agentes", "run:" + run if isinstance(run, str) and run else None, _ESPERAS_AGENTES.get(t.get("status")),
+                   t.get("desde"), t.get("inicio"), t.get("started_at"))
+    if espelho is not None:
+        moradores = espelho.get("moradores", ())
+        fontes["ponte"] = ("parcial" if len(moradores) >= ponte_espelho.MAX_MORADORES else "pronto") \
+            if espelho.get("ativo") else "indisponivel"
+        if espelho.get("ativo"):
+            for m in moradores:
+                juntar("ponte", "term:" + m["id"], _ESPERAS_PONTE.get(m["estado"]), m.get("desde"))
+    antiga = min((par for par in itens.values() if par[0] is not None), key=lambda par: par[0], default=(None, None))[1]
+    return {"andar": andar, "fontes": fontes, "total": len(itens), "maisAntiga": antiga}
 
 
 VISITANTES_MAX = 50
@@ -4229,6 +4298,8 @@ class Pagina(BaseHTTPRequestHandler):
             return self._get_equipe(rota, caminho, usuario)
         if rota == "/api/ponte":
             return self._get_ponte()
+        if rota == "/api/pendencias":
+            return self._get_pendencias(caminho)
         por_andar =("/api/estado", "/api/config", "/api/social", "/api/social/placar", "/api/jornal", "/api/conversa",
                      "/oauth/conectar", "/api/ao-vivo", "/api/membros", "/api/linha", "/api/fora", "/api/voz/sinais")
         andar = self._andar() if rota in por_andar else None
@@ -4975,6 +5046,25 @@ class Pagina(BaseHTTPRequestHandler):
             raise ValueError("pedido")
         except (tucano.Recusa, ValueError, RecursionError) as exc:
             return self._tucano_recusa(exc)
+
+    def _get_pendencias(self, caminho):
+        atual = self._andar()
+        if atual is None:
+            return self._sem_andar()
+        direta = urllib.parse.parse_qs(caminho.query).get("ponte_direta") == ["1"]
+        espelho = getattr(self.server, "espelho_ponte", None)
+        agora, linhas = time.time(), []
+        for andar in andares_acessiveis(self.server, self._pode_andar):
+            if andar.saguao:
+                continue
+            leitor = andar.leitor
+            foto = getattr(leitor, "foto_em_memoria", leitor.foto)() if leitor else {}
+            ponte = None
+            if espelho is not None and self._andar_da_ponte(andar) and not (direta and andar.id == atual.id) and espelho.ligado():
+                ponte = espelho.ler(decide=False)
+            linhas.append(resumo_pendencias(andar.id, foto, ponte, agora, getattr(leitor, "sem_agentes", False)))
+        autorizados = {a.id for a in andares_acessiveis(self.server, self._pode_andar) if not a.saguao}
+        return self._json(200, {"andares": [linha for linha in linhas if linha["andar"] in autorizados]})
 
     def _get_ponte(self):
         """O espelho da ponte para quem é do andar dele (a guarda já barrou o saguão e quem não tem papel): fresco (até

@@ -200,26 +200,34 @@
             </div>
             <section id="recepc-painel" class="recepc-painel" role="region" aria-labelledby="recepc-titulo" hidden>
               <div class="recepc-topo"><h2 id="recepc-titulo">Pendências do andar</h2><button id="recepc-fechar" class="recepc-fechar" type="button" aria-label="Fechar pendências">×</button></div>
-              <div class="recepc-filtros">
-                <label for="recepc-origem">Origem</label>
-                <label for="recepc-tipo">Tipo</label>
-                <select id="recepc-origem" aria-controls="recepc-lista">
-                  <option value="">Todas as origens</option>
-                  <option value="agentes">agentes.chat</option>
-                  <option value="ponte">Ponte</option>
-                </select>
-                <select id="recepc-tipo" aria-controls="recepc-lista">
-                  <option value="">Todos os tipos</option>
-                  <option value="aprovacao">Aprovação</option>
-                  <option value="pergunta">Pergunta</option>
-                  <option value="erro">Erro</option>
-                </select>
+              <button id="recepc-vista" class="recepc-vista" type="button" hidden>Ver por andar</button>
+              <div id="recepc-local" class="recepc-local">
+                <div class="recepc-filtros">
+                  <label for="recepc-origem">Origem</label>
+                  <label for="recepc-tipo">Tipo</label>
+                  <select id="recepc-origem" aria-controls="recepc-lista">
+                    <option value="">Todas as origens</option>
+                    <option value="agentes">agentes.chat</option>
+                    <option value="ponte">Ponte</option>
+                  </select>
+                  <select id="recepc-tipo" aria-controls="recepc-lista">
+                    <option value="">Todos os tipos</option>
+                    <option value="aprovacao">Aprovação</option>
+                    <option value="pergunta">Pergunta</option>
+                    <option value="erro">Erro</option>
+                  </select>
+                </div>
+                <button id="recepc-proxima" class="botao recepc-proxima" type="button" disabled>Próxima pendência</button>
+                <p id="recepc-status" class="recepc-status" role="status"></p>
+                <div id="recepc-lista" class="recepc-lista"></div>
+                <a class="recepc-todos link-suave" href="#aprovacoes">Ver em Aprovações</a>
               </div>
-              <button id="recepc-proxima" class="botao recepc-proxima" type="button" disabled>Próxima pendência</button>
-              <p id="recepc-status" class="recepc-status" role="status"></p>
-              <div id="recepc-lista" class="recepc-lista"></div>
-              <a class="recepc-todos link-suave" href="#aprovacoes">Ver em Aprovações</a>
+              <div id="recepc-predio" class="recepc-predio" hidden>
+                <p id="recepc-predio-status" role="status"></p>
+                <ul id="recepc-predio-lista" class="recepc-predio-lista"></ul>
+              </div>
             </section>
+            <p id="recepc-navegacao" class="recepc-navegacao" role="status"></p>
             <div class="controles" role="toolbar" aria-label="Câmera">
               <button id="zoom-menos" type="button" aria-label="Afastar">−</button>
               <span id="zoom-nivel" class="zoom-nivel" aria-hidden="true">1x</span>
