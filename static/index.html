@@ -14,12 +14,12 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=159">
-  <link rel="stylesheet" href="chat_sala.css?v=159">
-  <link rel="stylesheet" href="reunioes.css?v=159">
-  <link rel="stylesheet" href="linha_tempo.css?v=159">
-  <link rel="stylesheet" href="/acesso.css?v=159">
-  <script src="/acesso.js?v=159"></script>
+  <link rel="stylesheet" href="estilo.css?v=160">
+  <link rel="stylesheet" href="chat_sala.css?v=160">
+  <link rel="stylesheet" href="reunioes.css?v=160">
+  <link rel="stylesheet" href="linha_tempo.css?v=160">
+  <link rel="stylesheet" href="/acesso.css?v=160">
+  <script src="/acesso.js?v=160"></script>
 </head>
 <body>
   <section id="acesso-cobertura" aria-label="Proteção da sessão">
@@ -39,7 +39,7 @@
       <select aria-label="Andar do prédio"></select>
     </div>
     <div class="topo-acoes">
-      <button id="topo-busca" class="topo-bt" type="button" aria-label="Ir para um agente">
+      <button id="topo-busca" class="topo-bt" type="button" aria-label="Ir para…">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
       </button>
       <a id="pendencias" class="topo-bt pendencias" href="#aprovacoes" aria-label="Aprovações">
@@ -65,12 +65,23 @@
         </div>
         <a id="marca-exemplo" class="etiqueta-exemplo so-admin" href="#personalizar" hidden>Nome e logo de exemplo · troque no Personalizar</a>
         <div class="org-busca">
-          <div class="busca" role="search">
+          <div id="busca-controle" class="busca" role="search" aria-label="Ir para…">
             <label class="oculto" for="busca">Ir para um agente</label>
             <svg class="busca-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
             <input id="busca" type="search" placeholder="Ir para…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="busca-lista" aria-autocomplete="list" aria-keyshortcuts="Control+K /">
             <kbd class="atalho" aria-hidden="true">Ctrl K</kbd>
-            <ul id="busca-lista" class="busca-lista" role="listbox" aria-label="Agentes encontrados" hidden></ul>
+            <div id="busca-painel" class="busca-painel" hidden>
+              <section id="busca-favoritos" class="busca-favoritos" aria-labelledby="favoritos-titulo" data-sensivel hidden>
+                <div class="favoritos-topo">
+                  <h2 id="favoritos-titulo">Favoritos</h2>
+                  <button id="favoritos-editar" type="button">Adicionar</button>
+                </div>
+                <p id="favoritos-vazio">Salve salas e andares para voltar direto.</p>
+                <ul id="favoritos-lista"></ul>
+                <p id="favoritos-anuncio" role="status" aria-atomic="true"></p>
+              </section>
+              <ul id="busca-lista" class="busca-lista" role="listbox" aria-label="Agentes encontrados" hidden></ul>
+            </div>
           </div>
           <button id="recolher" class="lat-bt so-fixa" type="button" aria-label="Recolher o menu" title="Recolher o menu">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="M9.5 4.5v15"></path></svg>
@@ -189,26 +200,34 @@
             </div>
             <section id="recepc-painel" class="recepc-painel" role="region" aria-labelledby="recepc-titulo" hidden>
               <div class="recepc-topo"><h2 id="recepc-titulo">Pendências do andar</h2><button id="recepc-fechar" class="recepc-fechar" type="button" aria-label="Fechar pendências">×</button></div>
-              <div class="recepc-filtros">
-                <label for="recepc-origem">Origem</label>
-                <label for="recepc-tipo">Tipo</label>
-                <select id="recepc-origem" aria-controls="recepc-lista">
-                  <option value="">Todas as origens</option>
-                  <option value="agentes">agentes.chat</option>
-                  <option value="ponte">Ponte</option>
-                </select>
-                <select id="recepc-tipo" aria-controls="recepc-lista">
-                  <option value="">Todos os tipos</option>
-                  <option value="aprovacao">Aprovação</option>
-                  <option value="pergunta">Pergunta</option>
-                  <option value="erro">Erro</option>
-                </select>
+              <button id="recepc-vista" class="recepc-vista" type="button" hidden>Ver por andar</button>
+              <div id="recepc-local" class="recepc-local">
+                <div class="recepc-filtros">
+                  <label for="recepc-origem">Origem</label>
+                  <label for="recepc-tipo">Tipo</label>
+                  <select id="recepc-origem" aria-controls="recepc-lista">
+                    <option value="">Todas as origens</option>
+                    <option value="agentes">agentes.chat</option>
+                    <option value="ponte">Ponte</option>
+                  </select>
+                  <select id="recepc-tipo" aria-controls="recepc-lista">
+                    <option value="">Todos os tipos</option>
+                    <option value="aprovacao">Aprovação</option>
+                    <option value="pergunta">Pergunta</option>
+                    <option value="erro">Erro</option>
+                  </select>
+                </div>
+                <button id="recepc-proxima" class="botao recepc-proxima" type="button" disabled>Próxima pendência</button>
+                <p id="recepc-status" class="recepc-status" role="status"></p>
+                <div id="recepc-lista" class="recepc-lista"></div>
+                <a class="recepc-todos link-suave" href="#aprovacoes">Ver em Aprovações</a>
               </div>
-              <button id="recepc-proxima" class="botao recepc-proxima" type="button" disabled>Próxima pendência</button>
-              <p id="recepc-status" class="recepc-status" role="status"></p>
-              <div id="recepc-lista" class="recepc-lista"></div>
-              <a class="recepc-todos link-suave" href="#aprovacoes">Ver em Aprovações</a>
+              <div id="recepc-predio" class="recepc-predio" hidden>
+                <p id="recepc-predio-status" role="status"></p>
+                <ul id="recepc-predio-lista" class="recepc-predio-lista"></ul>
+              </div>
             </section>
+            <p id="recepc-navegacao" class="recepc-navegacao" role="status"></p>
             <div class="controles" role="toolbar" aria-label="Câmera">
               <button id="zoom-menos" type="button" aria-label="Afastar">−</button>
               <span id="zoom-nivel" class="zoom-nivel" aria-hidden="true">1x</span>
@@ -727,7 +746,7 @@
           <div class="atalhos cartao">
             <h3>Atalhos de teclado</h3>
             <dl>
-              <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd> ou <kbd>/</kbd></dt><dd>Ir para um agente</dd></div>
+              <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd> ou <kbd>/</kbd></dt><dd>Buscar um agente e acessar os favoritos</dd></div>
               <div><dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Aproximar e afastar</dd></div>
               <div><dt><kbd>0</kbd></dt><dd>Ver o prédio inteiro</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>Fechar o cartão ou a busca</dd></div>
@@ -1022,39 +1041,39 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=159"></script>
-  <script src="avatar.js?v=159"></script>
-  <script src="regiao.js?v=159"></script>
-  <script src="mapa.js?v=159"></script>
-  <script src="expediente.js?v=159"></script>
-  <script src="vida.js?v=159"></script>
-  <script src="apresentacao.js?v=159"></script>
-  <script src="sprites.js?v=159"></script>
-  <script src="ponte.js?v=159"></script>
-  <script src="zeladoria.js?v=159"></script>
-  <script src="som.js?v=159"></script>
-  <script src="radio.js?v=159"></script>
-  <script src="ceu.js?v=159"></script>
-  <script src="clima.js?v=159"></script>
-  <script src="festas.js?v=159"></script>
-  <script src="simular.js?v=159"></script>
-  <script src="efeitos.js?v=159"></script>
-  <script src="brincar.js?v=159"></script>
-  <script src="tv.js?v=159"></script>
-  <script src="jornal.js?v=159"></script>
-  <script src="novidades.js?v=159"></script>
-  <script src="timelapse.js?v=159"></script>
-  <script src="avisar.js?v=159"></script>
-  <script src="resposta_rapida.js?v=159"></script>
-  <script src="linha_tempo.js?v=159"></script>
-  <script src="reunioes.js?v=159"></script>
-  <script src="times_auto.js?v=159"></script>
-  <script src="recepcao.js?v=159"></script>
-  <script src="voz.js?v=159"></script>
-  <script src="app.js?v=159"></script>
-  <script src="personalizar.js?v=159"></script>
-  <script src="ajustes.js?v=159"></script>
-  <script src="assistente.js?v=159"></script>
-  <script src="chat_sala.js?v=159"></script>
+  <script src="abertura.js?v=160"></script>
+  <script src="avatar.js?v=160"></script>
+  <script src="regiao.js?v=160"></script>
+  <script src="mapa.js?v=160"></script>
+  <script src="expediente.js?v=160"></script>
+  <script src="vida.js?v=160"></script>
+  <script src="apresentacao.js?v=160"></script>
+  <script src="sprites.js?v=160"></script>
+  <script src="ponte.js?v=160"></script>
+  <script src="zeladoria.js?v=160"></script>
+  <script src="som.js?v=160"></script>
+  <script src="radio.js?v=160"></script>
+  <script src="ceu.js?v=160"></script>
+  <script src="clima.js?v=160"></script>
+  <script src="festas.js?v=160"></script>
+  <script src="simular.js?v=160"></script>
+  <script src="efeitos.js?v=160"></script>
+  <script src="brincar.js?v=160"></script>
+  <script src="tv.js?v=160"></script>
+  <script src="jornal.js?v=160"></script>
+  <script src="novidades.js?v=160"></script>
+  <script src="timelapse.js?v=160"></script>
+  <script src="avisar.js?v=160"></script>
+  <script src="resposta_rapida.js?v=160"></script>
+  <script src="linha_tempo.js?v=160"></script>
+  <script src="reunioes.js?v=160"></script>
+  <script src="times_auto.js?v=160"></script>
+  <script src="recepcao.js?v=160"></script>
+  <script src="voz.js?v=160"></script>
+  <script src="app.js?v=160"></script>
+  <script src="personalizar.js?v=160"></script>
+  <script src="ajustes.js?v=160"></script>
+  <script src="assistente.js?v=160"></script>
+  <script src="chat_sala.js?v=160"></script>
 </body>
 </html>

@@ -22,7 +22,8 @@ const Ponte = (() => {
   const PROVEDORES = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode", antigravity_cli: "agy", minimax_code: "MiniMax", tucano: "Tucano" };
   const MAX_PEND = 16, PRAZO_MAX = 600000;
   const st = { ws: null, token: "", situacao: "desligada", falhas: 0, timer: 0, moradores: new Map(), workspaces: new Map(), dia: new Map(), v: 0,
-    servidor: false, srvTimer: 0, srvLido: "", srvGeracao: -1, espelho: null, pendentes: new Map(), decide: false, conferida: false };
+    servidor: false, snapshotDireto: false, srvTimer: 0, srvLido: "", srvGeracao: -1, espelho: null,
+    pendentes: new Map(), decide: false, conferida: false };
 
   const tokenOk = t => typeof t === "string" && /^[0-9a-f]{64}$/.test(t);
   const podeDireto = () => !window.AcessoSessao || window.AcessoSessao.ponteDireta();
@@ -176,7 +177,7 @@ const Ponte = (() => {
       if (p) { p.enviando = false; p.erro = RECUSAS[d.motivo] || "Não deu certo agora. Responda no terminal."; mudou(); }
       return;
     }
-    if (d.tipo === "snapshot" && Array.isArray(d.moradores)) { guardarSnapshot(d); mudou(); }
+    if (d.tipo === "snapshot" && Array.isArray(d.moradores)) { guardarSnapshot(d); st.snapshotDireto = true; mudou(); }
     else if (d.tipo === "dia") { guardarDia(d.eventos); mudou(); }
     else if (d.tipo === "morador") {
       const t = terminal(d.morador), antes = t && st.moradores.get(t.id);
@@ -199,6 +200,7 @@ const Ponte = (() => {
     ws.onopen = () => {
       if (st.ws !== ws || !podeDireto()) return;
       st.falhas = 0;
+      st.snapshotDireto = false;
       const saiuEspelho = st.servidor && esquecer();
       st.servidor = false; st.srvLido = "";
       esquecerPedidos(false); situar("ligada"); atender();   // o snapshot local vem a seguir
@@ -272,7 +274,7 @@ const Ponte = (() => {
     clearTimeout(st.srvTimer); st.srvTimer = 0;
     if (coberta()) return;
     atender();   // a cada volta (no máximo 30 s): a ponte local conta 60 s
-    let espera = SRV_PARADO;
+    let espera = SRV_PARADO, ativo = false;
     if (st.situacao !== "ligada" && !(window.Brincar && Brincar.demo)) {
       const andar = window.Andar?.atual, geracao = geracaoAndar();
       const mesmoAndar = () => andar === window.Andar?.atual && geracao === geracaoAndar();
@@ -282,7 +284,7 @@ const Ponte = (() => {
         if (leitura !== leituraServidor) return;
         if (!mesmoAndar()) espera = SRV_ATIVO;
         else if (!r.ok || texto.length > 4 << 20) { espera = SRV_ERRO; aplicarServidor(null, geracao); }
-        else if (aplicarServidor(JSON.parse(texto), geracao)) espera = SRV_ATIVO;
+        else if ((ativo = aplicarServidor(JSON.parse(texto), geracao))) espera = SRV_ATIVO;
       } catch (e) { espera = mesmoAndar() ? SRV_ERRO : SRV_ATIVO; }
     }
     if (leitura !== leituraServidor) return;
@@ -290,6 +292,7 @@ const Ponte = (() => {
     if (!st.conferida) { st.conferida = true; avisarSituacao(); }   // a 1ª leitura do servidor terminou (deu certo ou não)
     if (coberta()) return;
     st.srvTimer = setTimeout(lerServidor, document.hidden ? Math.max(espera, 30000) : espera);
+    return ativo;
   }
 
   function ligar(token) { if (!podeDireto()) return; desligar(); st.token = token; gravarToken(token); conectar(); }
@@ -409,6 +412,8 @@ const Ponte = (() => {
     // fonte ativa: a ponte deste computador ligada, ou a de outra máquina pelo espelho; conferida: já houve a 1ª leitura
     // com token, a conferência espera também a 1ª saída do WebSocket local (ligou ou falhou), senão a faixa piscaria
     ativa: () => st.situacao === "ligada" || espelhoAtual(), conferida: () => st.conferida && st.situacao !== "conectando", usarToken,
+    atualizarEspelho: lerServidor,
+    leituraDireta: () => st.situacao !== "ligada" ? null : !st.snapshotDireto ? "carregando" : st.moradores.size < MAX ? "pronto" : "parcial",
     texto: () => (SITUACOES[situacao()] || SITUACOES.desligada)[0],
     // responder pelo escritório: os pedidos ainda no prazo de um terminal, se quem está aqui decide
     podeDecidir: () => st.decide,

@@ -93,6 +93,8 @@ The step-by-step, with the command for each system, is in [Local bridge](#local-
 - 📸 **Photo mode:** hides the interface and saves a PNG of the office.
 - 🧪 **Demo mode:** `?demo=1` shows fictional agents and an accelerated day, ring and strike included, with nothing sent to or read from the server. Good for trying it out and for screenshots.
 - 🎥 **Camera:** zoom in whole steps (1x, 2x, 3x...) with the wheel, pinch or buttons, drag, double-click to focus a room, "Go to…" an agent (`/` or `Ctrl+K`), and keyboard shortcuts (`+`, `-`, `0`).
+- **Favorites:** use **Go to… → Add** to save rooms and floors. Rooms appear on their own floor, and floor shortcuts follow your access. Favorites stay in this browser for your account on this installation.
+- **Building queue:** open **Pendências → Ver por andar** to see the floors you can access and open the oldest known request after it is checked again. The lobby shows the building summary. Partial, stale, and unavailable readings are labeled.
 - 📱 **Phone friendly**, with clickable objects that also work with the keyboard and touch.
 - 🔒 **Login** with username and password, published **only on your Tailscale network**.
 

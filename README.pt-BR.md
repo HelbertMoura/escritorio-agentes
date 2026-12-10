@@ -93,6 +93,8 @@ O passo a passo, com o comando de cada sistema, está em [Ponte local](#ponte-lo
 - 📸 **Modo foto:** esconde a interface e salva um PNG do escritório.
 - 🧪 **Modo demonstração:** `?demo=1` mostra agentes fictícios e um dia acelerado, com ringue e greve, sem mandar nem ler nada do servidor. Bom para experimentar e para capturas de tela.
 - 🎥 **Câmera:** zoom em degraus inteiros (1x, 2x, 3x...) com a roda, a pinça ou os botões, arrastar, duplo clique para focar uma sala, "Ir para…" um agente (`/` ou `Ctrl+K`) e atalhos (`+`, `-`, `0`).
+- **Favoritos:** use **Ir para… → Adicionar** para salvar salas e andares. As salas aparecem no próprio andar, e os atalhos de andar acompanham seu acesso. A lista fica neste navegador, para sua conta nesta instalação.
+- **Pendências do prédio:** abra **Pendências → Ver por andar** para consultar os andares permitidos e abrir a pendência mais antiga com horário conhecido após nova conferência. No saguão, o painel abre no resumo do prédio. A lista sinaliza leituras parciais, antigas e indisponíveis.
 - 📱 **Funciona no celular**, com objetos clicáveis que também respondem ao teclado e ao toque.
 - 🔒 **Login** com usuário e senha, publicado **só na sua rede Tailscale**.
 
