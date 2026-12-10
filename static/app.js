@@ -27,7 +27,7 @@ class AndarInvalido extends Error {}
 async function json(url) {
   const api = url.startsWith("api/");
   const r = await fetch(api ? Andar.com(url) : url, { cache: "no-store", credentials: "same-origin" });
-  if (r.status === 401) { location.href = "/entrar"; throw new Error("sessão expirou"); }
+  if (r.status === 401) { estado = null; desenharFavoritos(); location.href = "/entrar"; throw new Error("sessão expirou"); }
   if (r.status === 404 && api && Andar.atual !== Andar.PRINCIPAL) {
     const d = await r.json().catch(() => null);
     if (d && d.codigo === "andar") throw new AndarInvalido("andar");
@@ -201,6 +201,7 @@ async function buscar() {
     // "Olá de novo" na tela de entrada: só o nome de quem já entrou com sucesso (o servidor só manda usuario com sessão válida)
     if (!Brincar.demo && typeof estado.usuario === "string" && estado.usuario.length <= 64) try { localStorage.setItem("escritorio:usuario", estado.usuario); } catch (e) { /* aba anônima ou armazenamento bloqueado */ }
     const novo = montar(estado.agentes || []);
+    desenharFavoritos();
     const mesas = new Map();
     for (const s of predio.salas) for (const m of s.mesas || []) if (m.handle) mesas.set(m.handle, m);
     Vida.sincronizar(mundo, estado.agentes || [], estado.trabalhos || [], mesas, aparencia, novo);
@@ -218,6 +219,7 @@ async function buscar() {
     if (carregando && vezesCedo <= 60) releCedo = setTimeout(buscar, 1000);
     else if (eraCarregando && andares.length >= 2) recarregarAndares();
     eraCarregando = carregando;
+    return true;
   } catch (e) {
     if (geracao !== Andar.geracao) return;
     if (e instanceof AndarInvalido) { voltarAoPrincipal(); return; }
@@ -2932,6 +2934,115 @@ function irParaResposta(id) {
 // ---------- busca por nome -----------------------------------------------------------
 let buscaIds = null, buscaAtivo = -1;
 const normalizar = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+let contaFavoritos = "", favoritos = [], editandoFavoritos = false, desenhoFavoritos = "", abrindoFavorito = false;
+
+function chaveContaFavoritos() {
+  const usuario = estado?.usuario;
+  if (!config || Brincar.demo || config.demo || typeof usuario !== "string" || !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(usuario)) return "";
+  // O localStorage já é isolado por origem. A base configurada identifica a instalação, sem usar a marca do andar.
+  return "firmopolis:favoritos:" + JSON.stringify([config.base || "", usuario]);
+}
+const chaveFavorito = a => JSON.stringify([a.andar, a.sala]);
+function favoritosDaConta() {
+  const chave = chaveContaFavoritos();
+  if (chave === contaFavoritos) return favoritos;
+  contaFavoritos = chave;
+  favoritos = [];
+  if (chave) try {
+    const lidos = JSON.parse(localStorage.getItem(chave));
+    if (Array.isArray(lidos)) favoritos = lidos.filter(a => a && Andar.valido(a.andar)
+      && (a.sala === undefined || (typeof a.sala === "string" && a.sala.length > 0)))
+      .map(a => a.sala === undefined ? { andar: a.andar } : { andar: a.andar, sala: a.sala });
+  } catch (e) { /* armazenamento bloqueado ou lista ilegível: vale a lista em memória */ }
+  return favoritos;
+}
+
+function opcoesFavoritos() {
+  const salvos = new Set(favoritosDaConta().map(chaveFavorito));
+  if (!contaFavoritos || trocando || estadoAndar !== Andar.atual) return [];
+  const opcoes = andares.map(a => ({ andar: a.id, nome: a.nome }));
+  if (predio && andares.some(a => a.id === Andar.atual)) {
+    const salas = new Map([...predio.salas, ...predio.baixo].filter(s => s.chave).map(s => [s.chave, s]));
+    for (const s of salas.values()) opcoes.push({ andar: Andar.atual, sala: s.chave, nome: s.nome });
+  }
+  return opcoes.map(a => ({ ...a, salvo: salvos.has(chaveFavorito(a)) }));
+}
+
+function alternarFavorito(alvo) {
+  const id = chaveFavorito(alvo), opcao = opcoesFavoritos().find(a => chaveFavorito(a) === id);
+  if (!opcao) return;
+  if (opcao.salvo) favoritos = favoritos.filter(a => chaveFavorito(a) !== id);
+  else favoritos.push(alvo.sala === undefined ? { andar: alvo.andar } : { andar: alvo.andar, sala: alvo.sala });
+  try { localStorage.setItem(contaFavoritos, JSON.stringify(favoritos)); } catch (e) { /* fica nesta visita */ }
+  return opcao;
+}
+
+function desenharFavoritos() {
+  const painel = $("busca-painel"), secao = $("busca-favoritos"), lista = $("favoritos-lista");
+  if (painel.hidden) return;
+  const opcoes = opcoesFavoritos(), visiveis = editandoFavoritos ? opcoes : opcoes.filter(a => a.salvo);
+  const desenho = JSON.stringify([contaFavoritos, editandoFavoritos, !!opcoes.length, visiveis]);
+  if (desenho === desenhoFavoritos) return;   // a releitura do mapa não arranca o foco de um botão
+  desenhoFavoritos = desenho;
+  const emFoco = document.activeElement, chaveFoco = lista.contains(emFoco) ? emFoco.dataset.favorito : null;
+  const editar = $("favoritos-editar");
+  secao.hidden = !opcoes.length;
+  editar.textContent = editandoFavoritos ? "Concluir" : visiveis.length ? "Editar" : "Adicionar";
+  editar.setAttribute("aria-label", editandoFavoritos ? "Concluir edição de favoritos" : (visiveis.length ? "Editar favoritos" : "Adicionar favoritos"));
+  $("favoritos-vazio").hidden = !!visiveis.length;
+  let devolverFoco;
+  lista.replaceChildren(...visiveis.map(a => {
+    const li = elem("li"), botao = elem("button", "favorito");
+    botao.type = "button"; botao.dataset.favorito = chaveFavorito(a);
+    const tipo = a.sala === undefined ? "Andar" : "Sala";
+    if (editandoFavoritos) {
+      botao.setAttribute("aria-pressed", String(a.salvo));
+      botao.setAttribute("aria-label", `${a.nome} · ${tipo}`);
+    }
+    botao.append(elem("span", "favorito-nome", a.nome), elem("span", "favorito-tipo", tipo));
+    if (editandoFavoritos) botao.append(elem("span", "favorito-acao", a.salvo ? "Remover" : "Adicionar"));
+    botao.addEventListener("click", () => {
+      botao.focus({ preventScroll: true });
+      if (!editandoFavoritos) { abrirFavorito(a); return; }
+      const mudou = alternarFavorito(a);
+      desenharFavoritos();
+      if (mudou) anunciarFavorito(mudou.salvo ? "Favorito removido." : "Favorito adicionado.");
+    });
+    if (botao.dataset.favorito === chaveFoco) devolverFoco = botao;
+    li.append(botao); return li;
+  }));
+  if (chaveFoco || (secao.hidden && secao.contains(emFoco))) (devolverFoco || (secao.hidden ? $("busca") : editar)).focus();
+}
+
+async function abrirFavorito(alvo) {
+  if (abrindoFavorito) return;
+  const conta = chaveContaFavoritos(), disponivel = () => andares.some(a => a.id === alvo.andar);
+  if (!conta || !disponivel()) { anunciarFavorito("Esse andar não está mais disponível."); return; }
+  if (alvo.andar !== Andar.atual && alvo.sala === undefined) {
+    abrindoFavorito = true;
+    const ok = await trocarAndar(alvo.andar);
+    abrindoFavorito = false;
+    if (!ok) {
+      anunciarFavorito(disponivel() ? "Não deu para abrir esse andar agora." : "Esse andar não está mais disponível.");
+      return;
+    }
+  }
+  if (conta !== chaveContaFavoritos() || !disponivel() || trocando || Andar.atual !== alvo.andar || estadoAndar !== alvo.andar) {
+    anunciarFavorito("Esse destino não está mais disponível."); return;
+  }
+  const sala = alvo.sala === undefined ? null : [...(predio?.salas || []), ...(predio?.baixo || [])].find(s => s.chave === alvo.sala);
+  if (alvo.sala !== undefined && !sala) { anunciarFavorito("Essa sala não está mais disponível."); return; }
+  voltarDaBusca();
+  if (sala) focarSala(sala);
+}
+
+function fecharBusca() {
+  $("busca-painel").hidden = true;
+  $("busca-lista").hidden = true;
+  $("busca").setAttribute("aria-expanded", "false");
+  $("busca").removeAttribute("aria-activedescendant");
+  editandoFavoritos = false; desenhoFavoritos = "";
+}
 function resultadosBusca(q) {
   if (!mundo || !q) return [];
   const n = normalizar(q);
@@ -2959,19 +3070,60 @@ function desenharBusca() {
   if (rs.length) inp.setAttribute("aria-activedescendant", `busca-op-${buscaAtivo}`); else inp.removeAttribute("aria-activedescendant");
 }
 function escolherBusca(b) {
-  $("busca").value = ""; buscaIds = null; desenharBusca();
+  $("busca").value = ""; buscaIds = null; fecharBusca();
   irParaEscritorio();
   focarAgente(b, { seguir: true, foco: true });
 }
+$("favoritos-editar").addEventListener("click", ev => {
+  editandoFavoritos = !editandoFavoritos;
+  if (editandoFavoritos) ev.currentTarget.focus({ preventScroll: true });
+  desenharFavoritos();
+  if (!editandoFavoritos) $("busca").focus();
+});
+$("busca-painel").addEventListener("keydown", ev => {
+  if (ev.key !== "Escape" || !editandoFavoritos) return;
+  ev.stopPropagation();
+  editandoFavoritos = false;
+  desenharFavoritos();
+  $("busca").focus();
+});
 $("busca").addEventListener("input", () => { buscaAtivo = 0; desenharBusca(); });
 $("busca").addEventListener("keydown", ev => {
   const rs = resultadosBusca($("busca").value.trim());
-  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); if (rs.length) { buscaAtivo = (buscaAtivo + (ev.key === "ArrowDown" ? 1 : rs.length - 1)) % rs.length; desenharBusca(); } }
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    ev.preventDefault();
+    if (rs.length) {
+      buscaAtivo = (buscaAtivo + (ev.key === "ArrowDown" ? 1 : rs.length - 1)) % rs.length;
+      desenharBusca();
+      $(`busca-op-${buscaAtivo}`).scrollIntoView({ block: "nearest" });
+    }
+  }
   else if (ev.key === "Enter" && rs[buscaAtivo]) { ev.preventDefault(); escolherBusca(rs[buscaAtivo]); }
   else if (ev.key === "Escape" && $("busca").value) { ev.stopPropagation(); $("busca").value = ""; desenharBusca(); }   // vazio: o Esc segue e fecha a gaveta
+  else if (ev.key === "Escape" && !editandoFavoritos) fecharBusca();
 });
-$("busca").addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("busca")) { $("busca-lista").hidden = true; $("busca").setAttribute("aria-expanded", "false"); } }, 120));
-$("busca").addEventListener("focus", () => { if ($("busca").value.trim()) desenharBusca(); });
+$("busca").addEventListener("blur", () => {
+  $("busca-lista").hidden = true;
+  $("busca").setAttribute("aria-expanded", "false");
+  $("busca").removeAttribute("aria-activedescendant");
+});
+$("busca-controle").addEventListener("focusout", () => setTimeout(() => {
+  if (!$("busca-controle").contains(document.activeElement)) fecharBusca();
+}, 120));
+document.addEventListener("pointerdown", ev => {
+  if (!$("busca-painel").hidden && !$("busca-controle").contains(ev.target)) fecharBusca();
+});
+function abrirBusca() {
+  const fechado = $("busca-painel").hidden;
+  $("busca-painel").hidden = false;
+  $("favoritos-anuncio").textContent = "";
+  desenharFavoritos();
+  if ($("busca").value.trim()) desenharBusca();
+  if (fechado && chaveContaFavoritos() && andares.length > 1) recarregarAndares();
+}
+$("busca").addEventListener("focus", abrirBusca);
+$("busca").addEventListener("click", () => { if ($("busca-painel").hidden) abrirBusca(); });
+function anunciarFavorito(texto) { $("favoritos-anuncio").textContent = texto; }
 
 // ---------- acontecendo agora (eventos) ---------------------------------------------
 // O servidor manda eventos[] com horário. Sem eles (versão antiga), deduzimos pela diferença entre leituras.
@@ -3727,6 +3879,7 @@ function abrirGaveta(naBusca) {
 }
 function fecharGaveta(devolverFoco) {
   if (!gavetaAberta()) return;
+  fecharBusca();
   document.body.classList.remove("gaveta-aberta"); $("veu").hidden = true;
   $("abrir-menu").setAttribute("aria-expanded", "false");
   $("principal").inert = $("topo").inert = false;
@@ -3734,14 +3887,22 @@ function fecharGaveta(devolverFoco) {
 }
 // Ctrl K, "/" e a lupa da barra: o campo "Ir para…" da lateral (abre a gaveta ou mostra o menu recolhido)
 function irParaBusca() {
-  if (!menuLargo.matches) { if (!gavetaAberta()) abrirGaveta(true); else $("busca").focus(); return; }
-  if (lateralRecolhida) recolherLateral(false);
+  if (!menuLargo.matches && !gavetaAberta()) { abrirGaveta(true); return; }
+  if (menuLargo.matches && lateralRecolhida) recolherLateral(false);
   $("busca").focus();
+  if ($("busca-painel").hidden) abrirBusca();
 }
 // escolher sala ou agente na lateral leva ao mapa (e fecha a gaveta antes, para o foco ir à ficha)
 function irParaEscritorio() {
   fecharGaveta();
   if (location.hash && location.hash !== "#escritorio") { location.hash = "#escritorio"; rota(); }   // já mostra o mapa: o foco vai para a ficha
+}
+function voltarDaBusca() {
+  $("busca").value = ""; buscaIds = null; fecharBusca();
+  irParaEscritorio(); marcarAndarNaUrl();
+  fecharFicha(); fecharResumoSala(false);
+  if (innerWidth <= 760) $("palco-cartao").scrollIntoView({ block: "start", behavior: menosMovimento.matches ? "auto" : "smooth" });
+  tela.focus({ preventScroll: true });
 }
 // faixa de demonstração ou de prévia presa no topo: a lateral fixa começa embaixo dela
 function medirFaixa() {
@@ -3796,13 +3957,18 @@ function mostrarElevador() {
   }
   chaveElevador = chave;
   document.body.classList.toggle("com-andares", varios);
+  desenharFavoritos();
 }
 for (const sel of document.querySelectorAll("[data-elevador] select")) sel.addEventListener("change", () => trocarAndar(sel.value));
 // só a lista de andares (a conexão de cada um muda sem o config do andar atual mudar)
 async function recarregarAndares() {
   if (Brincar.demo || trocando) return;
-  try { const c = await json("api/config"); config.andares = c.andares; config.andar = c.andar; mostrarElevador(); }
-  catch (e) { if (e instanceof AndarInvalido) voltarAoPrincipal(); }
+  const geracao = Andar.geracao;
+  try {
+    const c = await json("api/config");
+    if (geracao !== Andar.geracao) return;
+    config.andares = c.andares; config.andar = c.andar; mostrarElevador();
+  } catch (e) { if (geracao === Andar.geracao && e instanceof AndarInvalido) voltarAoPrincipal(); }
 }
 setInterval(() => { if (!document.hidden && andares.length >= 2) recarregarAndares(); }, 60000);
 
@@ -3820,7 +3986,7 @@ function reiniciarAndar() {
   limparFilaRecepcao();   // a fila do andar de antes não sobrevive à troca
   fecharResumoSala(false);   // e o resumo da sala também não
   Vida.aoVivo(null);   // as pessoas e o seq são do andar de antes
-  assinatura = ""; selecionado = null;
+  assinatura = ""; selecionado = null; estadoAndar = "";
   eventosLocais = []; statusAnterior = null; vistosEvento.clear();
   resolvidosLocais = []; pedidosAnteriores = null; resolvidosDaLeitura = leituraDosResolvidos = null; chaveAprov = "";
   convAberta = null; convLida = ""; convDesenho = ""; pedidoConv++; pedidoConversa++; $("conv-aberta").replaceChildren();
@@ -3851,14 +4017,19 @@ async function trocarAndar(id, aviso) {
     atlas = { img, json: mapaJson };   // a arte do andar novo; o prédio é remontado na leitura seguinte
     marcarAndarNaUrl();
     if (!$("v-personalizar").hidden) Ajustes.abrir(config);
+    const geracao = Andar.geracao;
     trocando = false;
-    await buscar();
+    const carregou = await buscar();
+    if (geracao !== Andar.geracao) return false;
     ligarAoVivo();
     anunciarAndar(aviso || `Você está no andar ${nomeDoAndar(Andar.atual)}.`);
+    return !!carregou && Andar.atual === id;
   } catch (e) {
     trocando = false;
     if (id === Andar.PRINCIPAL) { falhou = true; mostrarConexao(); atualizarEstados(); setTimeout(() => location.reload(), 10000); return; }   // como a carga inicial
-    Andar.definir(anterior); mostrarElevador();
+    Andar.definir(anterior);
+    if (e instanceof AndarInvalido && Array.isArray(config.andares)) config.andares = config.andares.filter(a => a.id !== id);
+    mostrarElevador();
     if (estado && estadoAndar === Andar.atual) desenharPainel();   // a fila do andar de antes volta com a leitura que já estava na tela
     posicionarRecepcao();
     anunciarAndar(e instanceof AndarInvalido ? "Esse andar não está mais disponível." : "Não deu para ir para esse andar agora. Tente de novo.");

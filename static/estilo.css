@@ -128,8 +128,23 @@ kbd { font: 600 11px Figtree, system-ui, sans-serif; padding: 1px 6px; border-ra
 .busca input::-webkit-search-cancel-button { display: none; }
 .atalho { position: absolute; right: 8px; pointer-events: none; }
 .busca input:focus ~ .atalho { display: none; }
-.busca-lista { position: absolute; top: calc(100% + 6px); left: 0; width: max(100%, 300px); max-width: calc(100vw - 32px); margin: 0; padding: 6px; list-style: none; border-radius: var(--r-botao);
-  border: 1px solid var(--borda-forte); background: var(--cartao); box-shadow: 6px 6px 0 rgba(0, 0, 0, .45); max-height: min(60vh, 420px); overflow: auto; z-index: 20; animation: surgir var(--rapido); }
+.busca-painel { position: absolute; top: calc(100% + 6px); left: 0; width: max(100%, 300px); max-width: calc(100vw - 32px); padding: 6px; border-radius: var(--r-botao);
+  border: 1px solid var(--borda-forte); background: var(--cartao); box-shadow: 6px 6px 0 rgba(0, 0, 0, .45); max-height: min(55dvh, 420px); overflow: auto; z-index: 20; }
+.busca-painel:not(:has(.busca-lista:not([hidden]), .busca-favoritos:not([hidden]))) { display: none; }
+html.apresentacao .busca-painel { display: none; }
+.busca-favoritos:not([hidden]) + .busca-lista:not([hidden]) { border-top: 1px solid var(--borda-forte); margin-top: 4px; padding-top: 4px; }
+.favoritos-topo { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding-left: 8px; }
+.favoritos-topo h2 { margin: 0; font-size: 14px; color: var(--creme); }
+.favoritos-topo button { min-height: 44px; padding: 0 8px; color: var(--creme); background: transparent; border: 0; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+#favoritos-vazio, #favoritos-anuncio { margin: 0; padding: 4px 8px 8px; color: var(--suave); font-size: 13px; }
+#favoritos-anuncio:empty { padding: 0; }
+#favoritos-lista, .busca-lista { list-style: none; padding: 0; margin: 0; }
+.favorito { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; min-height: 44px; width: 100%; padding: 4px 8px; text-align: left; background: transparent; border: 0; border-top: 1px solid var(--borda); color: var(--texto); }
+.favorito[aria-pressed="true"] { background: var(--cartao2); }
+.favorito-nome { grid-column: 1; font-weight: 600; overflow-wrap: anywhere; }
+.favorito-tipo { grid-column: 1; color: var(--suave); font-size: 12px; }
+.favorito-acao { grid-column: 2; grid-row: 1 / span 2; color: var(--creme); font-size: 12px; }
+.favoritos-topo button:focus-visible, .favorito:focus-visible { outline-offset: -2px; }
 .busca-lista li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 8px; border-radius: var(--r-item); cursor: pointer; }
 .busca-lista li[aria-selected="true"], .busca-lista li:hover { background: var(--cartao3); }
 .busca-lista .mini { width: 32px; height: 32px; border-radius: 0; }
