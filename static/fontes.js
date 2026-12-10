@@ -10,7 +10,7 @@ const Fontes = (() => {
   const ROTULO = { ligada: "Ligada", desligada: "Desligada", reconectando: "Reconectando", indisponivel: "Indisponível",
     desatualizado: "Última leitura", parcial: "Leitura parcial", carregando: "Reconectando" };
   // a cor nunca vai sozinha: o texto sempre diz o estado; tipo só pinta. "recuo" é o amarelo de espera.
-  const TIPO = { ligada: "ok", desligada: "", reconectando: "recuo", indisponivel: "ruim", desatualizado: "", parcial: "", carregando: "" };
+  const TIPO = { ligada: "ok", desligada: "", reconectando: "recuo", indisponivel: "ruim", desatualizado: "", parcial: "", carregando: "recuo" };
   // o mapa "fontes" do resumo_pendencias: pronto, parcial, desatualizado, indisponivel, carregando ou desligada
   const DO_SERVIDOR = { pronto: LIGADA, parcial: PARCIAL, desatualizado: DESATUALIZADO, indisponivel: INDISPONIVEL,
     carregando: CARREGANDO, desligada: DESLIGADA };

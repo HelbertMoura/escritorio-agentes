@@ -1792,11 +1792,15 @@ function desenharResumoPredio(mensagem = "Nenhum andar disponível.") {
     const quantidade = l.total ? `${parcial && !antiga ? "Pelo menos " : ""}${l.total} ${l.total === 1 ? "pendência" : "pendências"}${antiga ? " na última leitura" : ""}`
       : !parcial && pronta ? "Sem pendências" : "Sem leitura completa";
     linha.append(elem("strong", null, l.nome), elem("span", "recepc-andar-total", quantidade));
-    linha.append(elem("span", "recepc-andar-fontes", fontes.map(([fonte, sit]) => {
+    const faixa = elem("span", "recepc-andar-fontes");   // cada fonte num <span> com a cor do estado; o texto do estado vai sempre junto
+    fontes.forEach(([fonte, sit], i) => {
+      if (i) faixa.append(" · ");
       const nome = fonte === "agentes" ? "agentes.chat" : l.direta ? "Ponte local" : "Espelho";
-      const estado = estadoDaFontePredio(sit);
-      return estado ? `${nome} (${window.Fontes.rotulo(estado, true)})` : nome;
-    }).join(" · ")));
+      const estado = estadoDaFontePredio(sit), tipo = estado ? window.Fontes.tipo(estado) : "";
+      faixa.append(elem("span", "recepc-fonte" + (tipo ? ` ${tipo}` : ""),
+        estado ? `${nome} (${window.Fontes.rotulo(estado, true)})` : nome));
+    });
+    linha.append(faixa);
     if (l.total) {
       const p = l.maisAntiga, sit = l.fontes[p?.origem];
       const alvo = p && (sit === "pronto" || sit === "parcial") ? p : null;

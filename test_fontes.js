@@ -109,6 +109,52 @@ function criarPonte(respostaSrv, tokenSalvo) {
     assert.deepEqual(sed(Fontes.doTucano({ situacao: () => "desligada" }, 0)), ["desligada", "precisa da ponte ligada"]);
     assert.deepEqual(sed(Fontes.doTucano(null, 2)), ["ligada", undefined]);
     assert.equal(Fontes.texto(Fontes.DESLIGADA, "Em breve"), "Desligada · Em breve");
+    assert.equal(Fontes.tipo("carregando"), "recuo", "carregando aparece como Reconectando e pinta de âmbar");
+  }
+
+  // ---------- recepção: cada fonte vira um <span> com a cor do estado (static/app.js) ----------
+  function criarRecepcao(linhas) {
+    const criar = tag => {
+      const e = { tag, className: "", textContent: "", children: [], dataset: {}, type: "",
+        append(...itens) { for (const i of itens) e.children.push(typeof i === "string" ? { texto: i } : i); },
+        replaceChildren(...itens) { e.children = itens; }, contains: () => false,
+        setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, focus() {} };
+      return e;
+    };
+    const lista = criar("ul"), status = criar("p");
+    const ctx = {
+      window: { Fontes }, document: { createElement: criar, activeElement: null },
+      andares: [{ id: "a", nome: "Anexo" }, { id: "b", nome: "Obras" }], linhasPredio: linhas, diretaResumo: false,
+      $: id => (id === "recepc-predio-lista" ? lista : status),
+      elem: (t, c, x) => { const e = criar(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; },
+      tempoDesde: () => "agora", TIPOS_PREDIO: { aprovacao: "Aprovação", pergunta: "Pergunta", erro: "Erro" }, JSON, Date,
+    };
+    vm.createContext(ctx);
+    const app = fs.readFileSync("static/app.js", "utf8");
+    const fatia = app.slice(app.indexOf("let vistaPredio = false"), app.indexOf("function atualizarResumoPonte"));
+    vm.runInContext(`${fatia}\nlinhasPredio = ${JSON.stringify(linhas)};`, ctx);
+    ctx.desenharResumoPredio();
+    return lista;
+  }
+  const fontesDa = li => li.children.find(c => c.className === "recepc-andar-fontes")
+    .children.filter(c => c.tag === "span");
+  {
+    const lista = criarRecepcao([
+      { andar: "a", fontes: { agentes: "carregando" }, total: 0, maisAntiga: null },   // reconectando: âmbar
+      { andar: "b", fontes: { agentes: "indisponivel" }, total: 0, maisAntiga: null },  // indisponível: vermelho
+    ]);
+    const [anexo, obras] = lista.children;
+    const [reconectando] = fontesDa(anexo);
+    assert.equal(reconectando.className, "recepc-fonte recuo", "reconectando pinta de âmbar na recepção");
+    assert.equal(reconectando.textContent, "agentes.chat (reconectando)", "o texto do estado vai sempre junto da cor");
+    const [indisponivel] = fontesDa(obras);
+    assert.equal(indisponivel.className, "recepc-fonte ruim");
+    assert.equal(indisponivel.textContent, "agentes.chat (indisponível)");
+    assert.ok(fontesDa(anexo).every(s => s.className !== "recepc-fonte"), "as fontes ligadas/desligadas ficam sem cor de alarme");
+  }
+  {
+    const lista = criarRecepcao([{ andar: "a", fontes: { agentes: "pronto" }, total: 0, maisAntiga: null }]);
+    assert.equal(fontesDa(lista.children[0])[0].className, "recepc-fonte ok", "ligada mostra o verde");
   }
 
   // ---------- assistente.js com um DOM falso ----------
