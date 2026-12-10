@@ -947,6 +947,30 @@ class EmpresasNoSaguao(unittest.TestCase):
                         self.assertEqual(dados["equipe"], {"pode_moderar": False, "cota": None, "auditoria": False,
                                                           "reunioes": {"pode_link": False, "pode_convocar": False}})
 
+    def test_config_revoga_escrita_e_agenda_quando_admin_do_predio_perde_vinculo(self):
+        acesso = self.srv.acesso
+        convite, _ = acesso.convidar("Gestor", [self.A], principal=True)
+        sessao = acesso.aceitar_convite(convite, "gestor", SENHA, "Gestor", AVATAR)
+        self.addCleanup(acesso.remover, "gestor")
+        acesso.mudar_papel("gestor", "admin")
+        acesso.mudar_papel("gestor", "admin", self.A)
+        cab = Membros.cookie(sessao)
+        rota = f"/api/config?andar={self.A}"
+
+        def permissoes(equipe):
+            reunioes = equipe["reunioes"]
+            return (equipe["pode_escrever"], equipe["pode_moderar"], equipe["auditoria"], equipe["cota"] is not None,
+                    reunioes["pode_marcar"], reunioes["pode_link"], reunioes["pode_convocar"])
+
+        st, cfg = self.get(rota, cab)
+        self.assertEqual(st, 200)
+        self.assertEqual(permissoes(cfg["equipe"]), (True,) * 7)
+        st, cfg = self._get_durante_mudanca_de_acesso(rota, cab, lambda: acesso.tirar_andar("gestor", self.A))
+        self.assertEqual((st, cfg["andar"], cfg["papel"], cfg["admin_predio"]), (200, self.A, "admin", True))
+        self.assertIn(self.A, [a["id"] for a in cfg["andares"]])
+        self.assertEqual((acesso.sessao(sessao), acesso.papel("gestor"), acesso.papel("gestor", self.A)), ("gestor", "admin", None))
+        self.assertEqual(permissoes(cfg["equipe"]), (False,) * 7)
+
     def test_saguao_nao_tem_agentes_nem_conexao(self):
         dono = self.cab["dono"]
         st, cfg = self.get("/api/config", dono)

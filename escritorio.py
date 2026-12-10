@@ -4016,10 +4016,17 @@ class Pagina(BaseHTTPRequestHandler):
                     pode_responder=dado["pode_responder"] and papel == "admin" and self._pode_responder(andar))
         equipe = dado.get("equipe")
         if equipe:
-            if not self._moderador(andar.id):
+            so_le, modera = self._so_le(andar, usuario), self._moderador(andar.id)
+            if so_le:
+                equipe["pode_escrever"] = False
+            if not modera:
                 equipe.update(pode_moderar=False, cota=None)
-                if equipe["reunioes"]:
-                    equipe["reunioes"].update(pode_link=False, pode_convocar=False)
+            reunioes = equipe["reunioes"]
+            if reunioes:
+                if so_le:
+                    reunioes["pode_marcar"] = False
+                if so_le or not modera:
+                    reunioes.update(pode_link=False, pode_convocar=False)
             papel_da_conta = getattr(self.server.acesso, "papel", None)
             if papel_da_conta is not None and papel_da_conta(usuario, andar.id) != "admin":
                 equipe["auditoria"] = False
