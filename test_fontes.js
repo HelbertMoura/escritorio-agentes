@@ -76,6 +76,87 @@ function criarPonte(respostaSrv, tokenSalvo) {
     assert.equal(outra.Ponte.ativa(), false);
   }
 
+  // ---------- fontes.js: o vocabulário único das três telas ----------
+  function criarFontes() {
+    const ctx = { window: {}, Date, Object, Math, Number, JSON };
+    vm.runInNewContext(fs.readFileSync("static/fontes.js", "utf8"), ctx);
+    return ctx.window.Fontes;
+  }
+  const Fontes = criarFontes();
+  const sed = o => [o.estado, o.detalhe];   // os objetos nascem no contexto do vm: compara os campos, não o protótipo
+  {
+    // o mapa "fontes" do servidor (resumo_pendencias) vira o nome canônico mostrado na recepção
+    assert.deepEqual(["pronto", "parcial", "desatualizado", "indisponivel", "carregando", "desligada"].map(v => Fontes.doServidor(v)),
+      ["ligada", "parcial", "desatualizado", "indisponivel", "carregando", "desligada"]);
+    assert.equal(Fontes.doServidor("desconhecido"), null);
+    assert.equal(Fontes.rotulo("desatualizado", true), "última leitura", "a recepção usa o nome em minúsculas");
+    // o agentes.chat pelo /api/estado
+    assert.deepEqual(sed(Fontes.doConexao({ conexao: "pausa" })), ["reconectando", "aguardando nova tentativa"], "pausa mostra o recuo por extenso");
+    assert.deepEqual(sed(Fontes.doConexao({ conexao: "falha" })), ["reconectando", "aguardando nova tentativa"]);
+    assert.deepEqual(sed(Fontes.doConexao({ conexao: "recusada" })), ["indisponivel", undefined]);
+    assert.deepEqual(sed(Fontes.doConexao({ conexao: "outra_org" })), ["indisponivel", undefined]);
+    assert.deepEqual(sed(Fontes.doConexao({ conexao: "sem_conexao" })), ["desligada", undefined]);
+    assert.deepEqual(sed(Fontes.doConexao({ conexao: "conectado", leitura_completa: false })), ["parcial", undefined]);
+    assert.deepEqual(sed(Fontes.doConexao({ conexao: "conectado", atualizado: "2000-01-01T00:00:00Z", leitura_intervalo: 30 })),
+      ["desatualizado", undefined], "leitura velha aparece como última leitura");
+    assert.deepEqual(sed(Fontes.doConexao({ conexao: "conectado" })), ["ligada", undefined]);
+    assert.deepEqual(sed(Fontes.doConexao({}, true)), ["desligada", "sem config"], "sem AGENTES_ORG é desligada, sem alarme");
+    // a ponte e o Tucano, que chega por ela
+    assert.deepEqual(sed(Fontes.daPonte({ situacao: () => "sem-ponte" })), ["reconectando", "aguardando nova tentativa"]);
+    assert.deepEqual(sed(Fontes.daPonte({ situacao: () => "desligada" })), ["desligada", undefined]);
+    assert.deepEqual(sed(Fontes.daPonte({ situacao: () => "servidor" })), ["ligada", undefined]);
+    assert.deepEqual(sed(Fontes.doTucano({ situacao: () => "ligada" }, 0)), ["desligada", "sem tucaninhos"]);
+    assert.deepEqual(sed(Fontes.doTucano({ situacao: () => "desligada" }, 0)), ["desligada", "precisa da ponte ligada"]);
+    assert.deepEqual(sed(Fontes.doTucano(null, 2)), ["ligada", undefined]);
+    assert.equal(Fontes.texto(Fontes.DESLIGADA, "Em breve"), "Desligada · Em breve");
+    assert.equal(Fontes.tipo("carregando"), "recuo", "carregando aparece como Reconectando e pinta de âmbar");
+  }
+
+  // ---------- recepção: cada fonte vira um <span> com a cor do estado (static/app.js) ----------
+  function criarRecepcao(linhas) {
+    const criar = tag => {
+      const e = { tag, className: "", textContent: "", children: [], dataset: {}, type: "",
+        append(...itens) { for (const i of itens) e.children.push(typeof i === "string" ? { texto: i } : i); },
+        replaceChildren(...itens) { e.children = itens; }, contains: () => false,
+        setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, focus() {} };
+      return e;
+    };
+    const lista = criar("ul"), status = criar("p");
+    const ctx = {
+      window: { Fontes }, document: { createElement: criar, activeElement: null },
+      andares: [{ id: "a", nome: "Anexo" }, { id: "b", nome: "Obras" }], linhasPredio: linhas, diretaResumo: false,
+      $: id => (id === "recepc-predio-lista" ? lista : status),
+      elem: (t, c, x) => { const e = criar(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; },
+      tempoDesde: () => "agora", TIPOS_PREDIO: { aprovacao: "Aprovação", pergunta: "Pergunta", erro: "Erro" }, JSON, Date,
+    };
+    vm.createContext(ctx);
+    const app = fs.readFileSync("static/app.js", "utf8");
+    const fatia = app.slice(app.indexOf("let vistaPredio = false"), app.indexOf("function atualizarResumoPonte"));
+    vm.runInContext(`${fatia}\nlinhasPredio = ${JSON.stringify(linhas)};`, ctx);
+    ctx.desenharResumoPredio();
+    return lista;
+  }
+  const fontesDa = li => li.children.find(c => c.className === "recepc-andar-fontes")
+    .children.filter(c => c.tag === "span");
+  {
+    const lista = criarRecepcao([
+      { andar: "a", fontes: { agentes: "carregando" }, total: 0, maisAntiga: null },   // reconectando: âmbar
+      { andar: "b", fontes: { agentes: "indisponivel" }, total: 0, maisAntiga: null },  // indisponível: vermelho
+    ]);
+    const [anexo, obras] = lista.children;
+    const [reconectando] = fontesDa(anexo);
+    assert.equal(reconectando.className, "recepc-fonte recuo", "reconectando pinta de âmbar na recepção");
+    assert.equal(reconectando.textContent, "agentes.chat (reconectando)", "o texto do estado vai sempre junto da cor");
+    const [indisponivel] = fontesDa(obras);
+    assert.equal(indisponivel.className, "recepc-fonte ruim");
+    assert.equal(indisponivel.textContent, "agentes.chat (indisponível)");
+    assert.ok(fontesDa(anexo).every(s => s.className !== "recepc-fonte"), "as fontes ligadas/desligadas ficam sem cor de alarme");
+  }
+  {
+    const lista = criarRecepcao([{ andar: "a", fontes: { agentes: "pronto" }, total: 0, maisAntiga: null }]);
+    assert.equal(fontesDa(lista.children[0])[0].className, "recepc-fonte ok", "ligada mostra o verde");
+  }
+
   // ---------- assistente.js com um DOM falso ----------
   function el(extra = {}) {
     const ouvintes = {};
@@ -111,7 +192,7 @@ function criarPonte(respostaSrv, tokenSalvo) {
       Ajustes: { ligarBusca: () => () => {}, andarExtra: () => false }, Personalizar: { montarPaleta() {}, PALETA: [["#f5b83d"]] },
       Brincar: { demo: false }, aplicarCor() {}, linkConectar: () => "https://escritorio.exemplo.com/oauth/conectar", enderecoTrocado: () => "",
     };
-    ctx.window = { Ponte: ponte, Brincar: { demo: false } };
+    ctx.window = { Ponte: ponte, Brincar: { demo: false }, Fontes };
     vm.runInNewContext(fs.readFileSync("static/assistente.js", "utf8"), ctx);
     const A = ctx.window.Assistente;
     A.talvez(() => ({ cfg: true }), () => estado);
@@ -125,11 +206,15 @@ function criarPonte(respostaSrv, tokenSalvo) {
     assert.equal(dialogo.aberturas, 1);
     assert.equal($("as-titulo").textContent, "De onde vêm os seus agentes?");
     assert.equal($("as-progresso").textContent, "Passo 1 de 4");
-    assert.equal($("as-e-agenteschat").textContent, "Não conectado");
-    assert.equal($("as-e-ponte").textContent, "Não conectada");
-    assert.equal($("as-e-tucano").textContent, "Precisa da ponte ligada");
+    assert.equal($("as-e-agenteschat").textContent, "Desligada");
+    assert.equal($("as-e-ponte").textContent, "Desligada");
+    assert.equal($("as-e-tucano").textContent, "Desligada · precisa da ponte ligada");
+    assert.equal($("as-e-mausbot").textContent, "Desligada · Em breve", "as fontes futuras já aparecem desligadas");
+    assert.equal($("as-e-openbot").textContent, "Desligada · Em breve");
     assert.equal(sessao.get("escritorio:assistente-visto"), "1");
-    assert.equal($("pf-agenteschat").textContent, "Não conectado", "o cartão do Personalizar também");
+    assert.equal($("pf-agenteschat").textContent, "Desligada", "o cartão do Personalizar também");
+    assert.equal($("pf-mausbot").textContent, "Desligada · Em breve");
+    assert.equal($("pf-openbot").textContent, "Desligada · Em breve");
     assert.equal($("pf-conectar").hidden, false);
     assert.equal($("pf-conectar").textContent, "Conectar ao agentes.chat");
   }
@@ -142,8 +227,8 @@ function criarPonte(respostaSrv, tokenSalvo) {
     const { A, $, dialogo, passos } = criarAssistente({ estado: { conexao: "recusada" }, ponte: ponteFalsa({ ativa: true, situacao: "ligada", terminais }) });
     assert.equal(dialogo.aberturas, undefined, "com uma fonte ativa, nada de modal por cima do mapa");
     assert.equal($("pf-ponte").textContent, "Ligada · 2 terminais");
-    assert.equal($("pf-tucano").textContent, "Conectado · 1 tucaninho");
-    assert.equal($("pf-agenteschat").textContent, "Recusou a leitura");
+    assert.equal($("pf-tucano").textContent, "Ligada · 1 tucaninho");
+    assert.equal($("pf-agenteschat").textContent, "Indisponível");
     assert.equal($("pf-conectar").textContent, "Reconectar o agentes.chat", "o reconectar fica discreto no Personalizar");
     A.abrir("fontes");
     assert.equal(dialogo.aberturas, 1);

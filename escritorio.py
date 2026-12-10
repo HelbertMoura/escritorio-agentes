@@ -219,6 +219,7 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "mundo_cidade_planta.js": "text/javascript; charset=utf-8", "mundo_festa.js": "text/javascript; charset=utf-8",
     "mundo_cidade_chao.js": "text/javascript; charset=utf-8", "mundo_cidade_letreiro.js": "text/javascript; charset=utf-8",
     "index.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8",
+    "fontes.js": "text/javascript; charset=utf-8",
     "avatar.js": "text/javascript; charset=utf-8", "mapa.js": "text/javascript; charset=utf-8",
     "vida.js": "text/javascript; charset=utf-8", "zeladoria.js": "text/javascript; charset=utf-8", "som.js": "text/javascript; charset=utf-8",
     "voz.js": "text/javascript; charset=utf-8",

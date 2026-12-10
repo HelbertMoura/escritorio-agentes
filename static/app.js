@@ -1726,8 +1726,8 @@ function posicionarRecepcao() {
 // ---------- resumo de pendências do prédio ------------------------------------------
 let vistaPredio = false, leituraPredio = null, relerPredio = 0, assinaturaPredio = "", linhasPredio = [], diretaResumo = false;
 let navegacaoPredio = 0, timerAvisoPredio = 0;
-const ESTADOS_PREDIO = { carregando: "carregando", indisponivel: "indisponível", desatualizado: "última leitura",
-  parcial: "leitura parcial", desligada: "desligado" };
+// o estado de cada fonte na faixa da recepção usa o mesmo vocabulário de Personalizar e do assistente (static/fontes.js)
+const estadoDaFontePredio = sit => window.Fontes.doServidor(sit);
 const TIPOS_PREDIO = { aprovacao: "Aprovação", pergunta: "Pergunta", erro: "Erro" };
 const ponteDiretaLigada = () => window.Ponte?.situacao() === "ligada";
 const ponteDiretaNoAndar = () => recepcaoPermitida() && ponteDiretaLigada();
@@ -1793,16 +1793,21 @@ function desenharResumoPredio(mensagem = "Nenhum andar disponível.") {
   let devolver;
   lista.replaceChildren(...permitidos.map(l => {
     const linha = elem("li", "recepc-andar"), fontes = Object.entries(l.fontes);
-    const parcial = fontes.some(([, sit]) => Object.hasOwn(ESTADOS_PREDIO, sit) && sit !== "desligada");
-    const antiga = fontes.some(([, sit]) => sit === "desatualizado");
-    const pronta = fontes.some(([, sit]) => sit === "pronto");
+    const parcial = fontes.some(([, sit]) => { const e = estadoDaFontePredio(sit); return !!e && e !== window.Fontes.LIGADA && e !== window.Fontes.DESLIGADA; });
+    const antiga = fontes.some(([, sit]) => estadoDaFontePredio(sit) === window.Fontes.DESATUALIZADO);
+    const pronta = fontes.some(([, sit]) => estadoDaFontePredio(sit) === window.Fontes.LIGADA);
     const quantidade = l.total ? `${parcial && !antiga ? "Pelo menos " : ""}${l.total} ${l.total === 1 ? "pendência" : "pendências"}${antiga ? " na última leitura" : ""}`
       : !parcial && pronta ? "Sem pendências" : "Sem leitura completa";
     linha.append(elem("strong", null, l.nome), elem("span", "recepc-andar-total", quantidade));
-    linha.append(elem("span", "recepc-andar-fontes", fontes.map(([fonte, sit]) => {
+    const faixa = elem("span", "recepc-andar-fontes");   // cada fonte num <span> com a cor do estado; o texto do estado vai sempre junto
+    fontes.forEach(([fonte, sit], i) => {
+      if (i) faixa.append(" · ");
       const nome = fonte === "agentes" ? "agentes.chat" : l.direta ? "Ponte local" : "Espelho";
-      return Object.hasOwn(ESTADOS_PREDIO, sit) ? `${nome} (${ESTADOS_PREDIO[sit]})` : nome;
-    }).join(" · ")));
+      const estado = estadoDaFontePredio(sit), tipo = estado ? window.Fontes.tipo(estado) : "";
+      faixa.append(elem("span", "recepc-fonte" + (tipo ? ` ${tipo}` : ""),
+        estado ? `${nome} (${window.Fontes.rotulo(estado, true)})` : nome));
+    });
+    linha.append(faixa);
     if (l.total) {
       const p = l.maisAntiga, sit = l.fontes[p?.origem];
       const alvo = p && (sit === "pronto" || sit === "parcial") ? p : null;
@@ -3497,6 +3502,7 @@ const CONEXAO = {
   recusada:    { rotulo: "Sem fonte", texto: "Nenhuma fonte de agentes conectada: o agentes.chat recusou a leitura.", fontes: true, semFonte: true },
   pausa:       { rotulo: "Em pausa", texto: "O agentes.chat pediu uma pausa. Mostrando a última leitura.", doServidor: true, tentar: true },
   falha:       { rotulo: "agentes.chat sem resposta", texto: "O agentes.chat não respondeu agora. Mostrando a última leitura.", tentar: true },
+  outra_org:   { rotulo: "Outro workspace", texto: "O agentes.chat está conectado em outro workspace. Reconecte este andar escolhendo o workspace certo.", tentar: true },
   conferindo:  { rotulo: "Conferindo o workspace", texto: "Conectado. Conferindo se a conta é do workspace deste andar; os agentes aparecem depois disso." },
 };
 const capitular = t => t.charAt(0).toUpperCase() + t.slice(1).replace(/\.?$/, ".");
