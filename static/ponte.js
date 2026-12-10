@@ -22,11 +22,13 @@ const Ponte = (() => {
   const PROVEDORES = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode", antigravity_cli: "agy", minimax_code: "MiniMax", tucano: "Tucano" };
   const MAX_PEND = 16, PRAZO_MAX = 600000;
   const st = { ws: null, token: "", situacao: "desligada", falhas: 0, timer: 0, moradores: new Map(), workspaces: new Map(), dia: new Map(), v: 0,
-    servidor: false, srvTimer: 0, srvLido: "", espelho: null, pendentes: new Map(), decide: false, conferida: false };
+    servidor: false, srvTimer: 0, srvLido: "", srvGeracao: -1, espelho: null, pendentes: new Map(), decide: false, conferida: false };
 
   const tokenOk = t => typeof t === "string" && /^[0-9a-f]{64}$/.test(t);
   const podeDireto = () => !window.AcessoSessao || window.AcessoSessao.ponteDireta();
   const coberta = () => window.AcessoSessao && !window.AcessoSessao.paginaAtiva();
+  const geracaoAndar = () => window.Andar?.geracao ?? 0;
+  const espelhoAtual = () => st.servidor && st.srvGeracao === geracaoAndar();
   function lerToken() { if (!podeDireto()) return ""; try { const t = localStorage.getItem(CHAVE); return tokenOk(t) ? t : ""; } catch (e) { return ""; } }
   function gravarToken(t) { try { if (t) localStorage.setItem(CHAVE, t); else localStorage.removeItem(CHAVE); } catch (e) { /* aba anônima: vale só nesta visita */ } }
 
@@ -185,7 +187,14 @@ const Ponte = (() => {
     let ws;
     try { ws = new WebSocket(URL_PONTE, [PROTOCOLO, "token." + st.token]); } catch (e) { return religar(); }
     st.ws = ws; situar(st.falhas ? st.situacao : "conectando");
-    ws.onopen = () => { if (st.ws !== ws || !podeDireto()) return; st.falhas = 0; st.servidor = false; st.srvLido = ""; esquecerPedidos(false); situar("ligada"); atender(); };   // o snapshot local vem a seguir
+    ws.onopen = () => {
+      if (st.ws !== ws || !podeDireto()) return;
+      st.falhas = 0;
+      const saiuEspelho = st.servidor && esquecer();
+      st.servidor = false; st.srvLido = "";
+      esquecerPedidos(false); situar("ligada"); atender();   // o snapshot local vem a seguir
+      if (saiuEspelho) mudou();
+    };
     ws.onmessage = e => { if (st.ws === ws && podeDireto() && typeof e.data === "string" && e.data.length < 4 << 20) { try { receber(JSON.parse(e.data)); } catch (x) { /* ignora */ } } };
     ws.onclose = () => {
       if (st.ws !== ws) return;
@@ -210,7 +219,7 @@ const Ponte = (() => {
   }
   // ---------- espelho: a ponte de outra máquina, pelo servidor ------------------------------------------------
   // os pedidos do espelho: o servidor diz quantos segundos faltam (o relógio do celular pode estar errado)
-  function pedidosDoServidor(lista) {
+  function pedidosDoServidor(lista, geracao) {
     const vistos = new Set();
     let mudouAlgo = false;
     for (const x of Array.isArray(lista) ? lista.slice(0, MAX_PEND) : []) {
@@ -218,12 +227,12 @@ const Ponte = (() => {
       const p = pedido(x, Date.now() + resta * 1000, false);
       if (!p) continue;
       vistos.add(p.id);
-      if (guardarPedido(p)) mudouAlgo = true;
+      if (guardarPedido({ ...p, geracao })) mudouAlgo = true;
     }
     for (const [id, p] of st.pendentes) if (!p.local && !vistos.has(id) && !p.enviando) { st.pendentes.delete(id); mudouAlgo = true; }
     return mudouAlgo;
   }
-  function aplicarServidor(d) {
+  function aplicarServidor(d, geracao) {
     if (d && typeof d === "object" && typeof d.espelho === "string" && d.espelho !== st.espelho) { st.espelho = d.espelho; mostrarEspelho(); }
     if (d && typeof d === "object") {
       const decide = d.decidir === true;
@@ -234,28 +243,36 @@ const Ponte = (() => {
       if (st.servidor) { st.servidor = false; st.srvLido = ""; if (esquecer()) mudou(); mostrar(); avisarSituacao(); }
       return false;
     }
-    if (pedidosDoServidor(st.decide ? d.pendentes : [])) mudou();
+    if (pedidosDoServidor(st.decide ? d.pendentes : [], geracao)) mudou();
     const lido = JSON.stringify([d.moradores, d.workspaces, d.dia]);   // sem a idade: só o que muda a tela
-    if (lido !== st.srvLido || !st.servidor) {
+    if (lido !== st.srvLido || !espelhoAtual()) {
       st.srvLido = lido; guardarSnapshot(d); guardarDia(d.dia);
+      st.srvGeracao = geracao;
       if (!st.servidor) { st.servidor = true; mostrar(); avisarSituacao(); }
       mudou();
     }
     return true;
   }
+  let leituraServidor = 0;
   async function lerServidor() {
+    const leitura = ++leituraServidor;
     clearTimeout(st.srvTimer); st.srvTimer = 0;
     if (coberta()) return;
     atender();   // a cada volta (no máximo 30 s): a ponte local conta 60 s
     let espera = SRV_PARADO;
     if (st.situacao !== "ligada" && !(window.Brincar && Brincar.demo)) {
+      const andar = window.Andar?.atual, geracao = geracaoAndar();
+      const mesmoAndar = () => andar === window.Andar?.atual && geracao === geracaoAndar();
       try {
-        const r = await fetch(window.Andar ? Andar.com(URL_SRV) : URL_SRV, { cache: "no-store", credentials: "same-origin" });
+        const r = await fetch(window.Andar ? Andar.com(URL_SRV, andar) : URL_SRV, { cache: "no-store", credentials: "same-origin" });
         const texto = r.ok ? await r.text() : "";
-        if (!r.ok || texto.length > 4 << 20) { espera = SRV_ERRO; aplicarServidor(null); }
-        else if (aplicarServidor(JSON.parse(texto))) espera = SRV_ATIVO;
-      } catch (e) { espera = SRV_ERRO; }
+        if (leitura !== leituraServidor) return;
+        if (!mesmoAndar()) espera = SRV_ATIVO;
+        else if (!r.ok || texto.length > 4 << 20) { espera = SRV_ERRO; aplicarServidor(null, geracao); }
+        else if (aplicarServidor(JSON.parse(texto), geracao)) espera = SRV_ATIVO;
+      } catch (e) { espera = mesmoAndar() ? SRV_ERRO : SRV_ATIVO; }
     }
+    if (leitura !== leituraServidor) return;
     clearTimeout(st.srvTimer);
     if (!st.conferida) { st.conferida = true; avisarSituacao(); }   // a 1ª leitura do servidor terminou (deu certo ou não)
     if (coberta()) return;
@@ -373,14 +390,17 @@ const Ponte = (() => {
   // o tucaninho leva o nome do setor dele (quem.setor, para o sprite): resolvido na hora, porque o morador pode chegar
   // antes do snapshot que traz o Ninho
   const comSetor = m => (m.provedor === "Tucano" ? { ...m, setor: (ws(m.workspace) && ws(m.workspace).bands.get(m.band)) || "" } : m);
-  return { terminais: () => [...st.moradores.values()].map(comSetor), versao: () => st.v, situacao,
+  return { terminais: () => st.servidor && !espelhoAtual() ? [] : [...st.moradores.values()].map(comSetor),
+    versao: () => st.v, situacao,
     // fonte ativa: a ponte deste computador ligada, ou a de outra máquina pelo espelho; conferida: já houve a 1ª leitura
     // com token, a conferência espera também a 1ª saída do WebSocket local (ligou ou falhou), senão a faixa piscaria
-    ativa: () => st.situacao === "ligada" || st.servidor, conferida: () => st.conferida && st.situacao !== "conectando", usarToken,
+    ativa: () => st.situacao === "ligada" || espelhoAtual(), conferida: () => st.conferida && st.situacao !== "conectando", usarToken,
     texto: () => (SITUACOES[situacao()] || SITUACOES.desligada)[0],
     // responder pelo escritório: os pedidos ainda no prazo de um terminal, se quem está aqui decide
     podeDecidir: () => st.decide,
-    pendentes: id => (st.decide ? [...st.pendentes.values()].filter(p => p.morador === id && p.ate > Date.now()).map(p => ({ ...p })) : []),
+    pendentes: id => (st.decide ? [...st.pendentes.values()]
+      .filter(p => p.morador === id && p.ate > Date.now() && (p.local || (espelhoAtual() && p.geracao === st.srvGeracao)))
+      .map(({ geracao, ...p }) => p) : []),
     decidir, responder, textoResposta, MAX_TEXTO,
     dia: id => (st.dia.get(id) || []).map(e => ({ ...e })),
     workspace: id => (ws(id) ? ws(id).nome : ""), band: (wsId, bandId) => (ws(wsId) && ws(wsId).bands.get(bandId)) || "",

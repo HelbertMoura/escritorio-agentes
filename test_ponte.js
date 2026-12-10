@@ -22,11 +22,13 @@ function criar(tokenSalvo) {
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {},
     document: { readyState: "complete", hidden: false, getElementById: () => null, addEventListener() {} },
     location: { origin: "https://escritorio.exemplo.com" },
-    fetch: async (url, op) => { pedidos.push({ url, op }); const r = respostaSrv; return { ok: r.status === 200, status: r.status, text: async () => r.corpo, json: async () => JSON.parse(r.corpo || "{}") }; },
+    fetch: async (url, op) => { pedidos.push({ url, op }); const r = respostaSrv; return { ok: r.status === 200, status: r.status, text: async () => typeof r.corpo === "function" ? r.corpo() : r.corpo, json: async () => JSON.parse(r.corpo || "{}") }; },
   };
   contexto.window = { dispatchEvent: e => eventos.push(e.type), addEventListener() {} };
-  vm.runInNewContext(fs.readFileSync("static/ponte.js", "utf8"), contexto);
-  return { Ponte: contexto.window.Ponte, eventos, guardado };
+  vm.createContext(contexto);
+  vm.runInContext(fs.readFileSync("static/expediente.js", "utf8"), contexto);
+  vm.runInContext(fs.readFileSync("static/ponte.js", "utf8"), contexto);
+  return { Ponte: contexto.window.Ponte, Andar: contexto.window.Andar, eventos, guardado };
 }
 const mensagem = (ws, d) => ws.onmessage({ data: JSON.stringify(d) });
 const morador = (id, estado, extra = {}) => ({ id, nome: "Ada", provedor: "codex", estado, projeto: "loja", atividade: { ferramenta: "Edit" }, ...extra });
@@ -296,6 +298,56 @@ assert.equal(religar().ms, 6000, "a espera dobra");
   respostaSrv = { status: 200, corpo: "{}" };
   assert.equal(await q.Ponte.responder(PID, "Postgres"), true);
   assert.equal(q.Ponte.pendentes("s1").length, 0, "respondida, sai");
+
+  // Uma resposta de A só vale durante a visita em que foi requisitada, mesmo ao voltar rápido para A.
+  const principal = "principal", outro = "bbbbbbbb";
+  const pendA = espelho([morador("s1", "esperando_permissao")], { decidir: true, pendentes: [pedidoSrv] });
+  const pendB = espelho([morador("s2", "esperando_resposta")]);
+  const ids = () => Array.from(q.Ponte.terminais(), t => t.id);
+  function atrasar(resposta) {
+    let entregar;
+    respostaSrv = { ...resposta, corpo: () => new Promise(r => { entregar = () => r(resposta.corpo); }) };
+    const leitura = lerSrv().fn();
+    return async () => { entregar(); await leitura; };
+  }
+  for (const volta of [false, true]) {
+    respostaSrv = pendA;
+    q = criar(null); await solta();
+    const geracao = q.Andar.geracao;
+    q.Andar.definir(principal);
+    assert.equal(q.Andar.geracao, geracao, "o mesmo andar conserva a geração");
+    const entregar = atrasar(pendA);
+    await solta();   // o GET já respondeu os headers, o navegador ainda lê o corpo
+    q.Andar.definir(outro);
+    assert.deepEqual(ids(), [], "o snapshot espelhado de A sai ao trocar");
+    assert.equal(q.Ponte.pendentes("s1").length, 0);
+    if (volta) q.Andar.definir(principal);
+    assert.equal(q.Andar.geracao, geracao + (volta ? 2 : 1));
+    await entregar();
+    assert.deepEqual(ids(), [], "o corpo da visita encerrada não repovoa a fila");
+    assert.equal(q.Ponte.pendentes("s1").length, 0);
+    respostaSrv = volta ? pendA : pendB;
+    await lerSrv().fn();
+    assert.equal(pedidos.at(-1).url, volta ? "api/ponte" : `api/ponte?andar=${outro}`);
+    assert.deepEqual(ids(), [volta ? "s1" : "s2"], "o polling continua lendo o andar ativo");
+    assert.equal(q.Ponte.pendentes("s1").length, volta ? 1 : 0);
+  }
+
+  // A abertura do WebSocket local dá precedência à fonte local, inclusive se o GET já estiver em andamento.
+  respostaSrv = pendA;
+  q = criar(TOKEN); await solta();
+  const entregar = atrasar(pendA);
+  await solta();
+  const wsLocal = abertos[0];
+  wsLocal.onopen();
+  assert.deepEqual(ids(), [], "entre abrir o socket e receber seu snapshot não reaproveita o espelho");
+  mensagem(wsLocal, { v: 1, tipo: "snapshot", moradores: [morador("l1", "esperando_permissao")] });
+  q.Andar.definir(outro);
+  mensagem(wsLocal, { v: 1, tipo: "pendente", pendente: { ...pedidoSrv, morador_id: "l1", expira_em: expira } });
+  await entregar();
+  assert.deepEqual(ids(), ["l1"], "a troca e o GET remoto atrasado preservam o morador local");
+  assert.equal(q.Ponte.pendentes("l1").length, 1, "a geração limita a leitura espelhada");
+  assert.equal(q.Ponte.pendentes("s1").length, 0);
 
   console.log("test_ponte.js: ok");
 })().catch(e => { console.error(e); process.exit(1); });
