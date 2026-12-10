@@ -185,6 +185,7 @@ mark { background: color-mix(in srgb, var(--destaque) 35%, transparent); color: 
 .salas .sala-resumo { flex: none; width: auto; min-height: var(--ctl); padding: 0 6px; font-size: 11px; letter-spacing: .3px; text-transform: uppercase; color: var(--suave); }
 .salas .sala-resumo:hover, .salas .sala-resumo:focus-visible { color: var(--texto); }
 .sala-ic { width: 18px; flex: none; text-align: center; font-weight: 700; }
+.sala-ic-emblema { width: 20px; height: 20px; image-rendering: pixelated; }
 .sala-nome { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sala-n { font-size: 12px; color: var(--rotulo); font-variant-numeric: tabular-nums; }
 .sala-n.ativa { color: var(--verde-texto); }
@@ -465,6 +466,9 @@ body.travado { overflow: hidden; }
   background: var(--cartao); border: 1px solid var(--borda-forte); box-shadow: 6px 6px 0 rgba(0, 0, 0, .5); outline: none;
   max-height: calc(100% - 24px); overflow-y: auto; overscroll-behavior: contain; animation: subir var(--medio); }
 .resumo-sala .resumo-topo { display: grid; grid-template-columns: 1fr 44px; gap: 8px; align-items: start; }
+.resumo-sala .resumo-titulo { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.resumo-sala .resumo-nomes { min-width: 0; }
+.resumo-sala .resumo-marca { flex: none; width: 30px; height: 30px; image-rendering: pixelated; }
 .resumo-sala h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .resumo-sala .resumo-tipo { margin: 2px 0 0; color: var(--suave); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
 .resumo-sala dl { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 14px; }
