@@ -914,7 +914,7 @@
         <h3 class="as-guia-titulo" tabindex="-1">MausBot</h3>
         <p class="ajuda">Os bots do OpenMausBot chegam pela ponte local: ligue a ponte primeiro. A ponte só lê o nome, o time e o estado de cada bot; a conversa fica no MausBot.</p>
         <ol class="as-guia-passos">
-          <li>No OpenMausBot, pegue o token de uma sessão pareada (começa com <code>omb_sess_</code>). Sem token, a ponte tenta ler sem sessão e o OpenMausBot pode recusar; nesse caso, use o token.</li>
+          <li>No OpenMausBot, pegue o token de uma sessão pareada de conversa (<code>openmausbot pair --phone</code>, começa com <code>omb_sess_</code>). Sem token, a ponte tenta ler sem sessão e o OpenMausBot pode recusar; nesse caso, use o token. A ponte recusa uma sessão com acesso total (<code>admin</code>): só aceita o escopo de conversa (<code>client</code>).</li>
           <li>Guarde o token num arquivo só seu (cole e aperte Ctrl+D):
             <div class="as-cmd"><code id="as-cmd-mausbot-token">umask 077; cat &gt; ~/mausbot-token.txt</code><button class="botao secundario" type="button" data-copiar="as-cmd-mausbot-token" aria-label="Copiar o comando de guardar o token">Copiar</button></div></li>
           <li>Ligue o MausBot na ponte, com o endereço do seu OpenMausBot, e apague o arquivo:
@@ -926,7 +926,7 @@
         <h3 class="as-guia-titulo" tabindex="-1">OpenBot</h3>
         <p class="ajuda">Os donos das tarefas da fila do OpenBot chegam pela ponte local: ligue a ponte primeiro. A ponte só lê o quadro (dono, projeto, estado e hora); resolver é no OpenBot.</p>
         <ol class="as-guia-passos">
-          <li>No OpenBot, emita um token da fila para a ponte (começa com <code>dmf_</code>).</li>
+          <li>No <strong>dm-fila</strong> (a fila do OpenBot), emita um token para a ponte (começa com <code>dmf_</code>). A fila não tem papel só de leitura: qualquer token lê o quadro, e o token vale para o que o papel dele permitir (criar e mover tarefas, gravar parecer, kill-switch). A ponte só chama a leitura do quadro.</li>
           <li>Guarde o token num arquivo só seu (cole e aperte Ctrl+D):
             <div class="as-cmd"><code id="as-cmd-openbot-token">umask 077; cat &gt; ~/openbot-token.txt</code><button class="botao secundario" type="button" data-copiar="as-cmd-openbot-token" aria-label="Copiar o comando de guardar o token">Copiar</button></div></li>
           <li>Ligue o OpenBot na ponte, com o endereço do MCP da fila, e apague o arquivo:

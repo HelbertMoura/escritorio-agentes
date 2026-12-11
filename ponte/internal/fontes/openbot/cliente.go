@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Versao vai no User-Agent; o servidor da ponte a preenche com a dela.
@@ -206,6 +207,51 @@ func limpar(s string, max int) string {
 	return s
 }
 
+// maxCampo limita o campo cru antes de filtrar: um campo livre não pode obrigar o filtro a varrer megabytes.
+const maxCampo = 64 << 10
+
+// cortarCampo corta em maxCampo bytes sem partir um caractere.
+func cortarCampo(s string) string {
+	if len(s) <= maxCampo {
+		return s
+	}
+	s = s[:maxCampo]
+	for len(s) > 0 {
+		r, tamanho := utf8.DecodeLastRuneInString(s)
+		if r != utf8.RuneError || tamanho > 1 {
+			break
+		}
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// semToken remove o token inteiro e qualquer sequência de 8 ou mais caracteres dele. Roda antes de
+// limpar/truncar: um token refletido num campo livre não pode escapar pela posição de corte.
+func semToken(s, token string) string {
+	if token == "" {
+		return s
+	}
+	s = strings.ReplaceAll(s, token, "")
+	if len(token) < 8 {
+		return s
+	}
+	gramas := make(map[string]bool, len(token)-7)
+	for i := 0; i+8 <= len(token); i++ {
+		gramas[token[i:i+8]] = true
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if i+8 <= len(s) && gramas[s[i:i+8]] {
+			i += 8
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
 // Iniciar abre a conversa e confere que o MCP é o da fila: a lista de ferramentas, sem paginação, precisa
 // trazer listar_tarefas.
 func (c *Cliente) Iniciar(ctx context.Context) error {
@@ -234,10 +280,6 @@ func (c *Cliente) Tarefas(ctx context.Context) ([]Tarefa, error) {
 	if err != nil {
 		return nil, err
 	}
-	texto := ""
-	if len(r.Content) > 0 && r.Content[0].Type == "text" {
-		texto = r.Content[0].Text
-	}
 	var bruto []struct {
 		ID           int    `json:"id"`
 		Dono         string `json:"dono"`
@@ -245,14 +287,16 @@ func (c *Cliente) Tarefas(ctx context.Context) ([]Tarefa, error) {
 		Estado       string `json:"estado"`
 		AtualizadoEm string `json:"atualizado_em"`
 	}
+	// O FastMCP manda a lista em structuredContent.result (o array) e repete cada tarefa como um bloco
+	// de texto. structuredContent manda; sem ele, só vale exatamente um bloco de texto com a lista.
 	switch {
-	case texto != "":
-		if json.Unmarshal([]byte(texto), &bruto) != nil {
-			return nil, errFormato
+	case r.Estruturado != nil:
+		if err := decodificarLista(r.Estruturado.Result, &bruto); err != nil {
+			return nil, err
 		}
-	case r.Estruturado != nil && len(r.Estruturado.Result) > 0:
-		if json.Unmarshal(r.Estruturado.Result, &bruto) != nil {
-			return nil, errFormato
+	case len(r.Content) == 1 && r.Content[0].Type == "text":
+		if err := decodificarLista(json.RawMessage(r.Content[0].Text), &bruto); err != nil {
+			return nil, err
 		}
 	default:
 		return nil, errFormato
@@ -260,10 +304,24 @@ func (c *Cliente) Tarefas(ctx context.Context) ([]Tarefa, error) {
 	tarefas := make([]Tarefa, 0, len(bruto))
 	for _, t := range bruto {
 		quando, _ := time.Parse(time.RFC3339, t.AtualizadoEm)
-		tarefas = append(tarefas, Tarefa{ID: t.ID, Dono: limpar(t.Dono, maxNome), Projeto: limpar(t.Projeto, maxNomeBand),
-			Estado: limpar(t.Estado, 40), AtualizadoEm: quando})
+		tarefas = append(tarefas, Tarefa{ID: t.ID,
+			Dono:    limpar(semToken(cortarCampo(t.Dono), c.c.Token), maxNome),
+			Projeto: limpar(semToken(cortarCampo(t.Projeto), c.c.Token), maxNomeBand),
+			Estado:  limpar(semToken(cortarCampo(t.Estado), c.c.Token), 40), AtualizadoEm: quando})
 	}
 	return tarefas, nil
+}
+
+// decodificarLista aceita só um array JSON; null, objeto ou vazio não são lista.
+func decodificarLista(raw json.RawMessage, bruto any) error {
+	var lista []json.RawMessage
+	if len(raw) == 0 || json.Unmarshal(raw, &lista) != nil || lista == nil {
+		return errFormato
+	}
+	if json.Unmarshal(raw, bruto) != nil {
+		return errFormato
+	}
+	return nil
 }
 
 // Testar confere o token (e a leitura da fila) e conta as tarefas: é o que o setup roda.

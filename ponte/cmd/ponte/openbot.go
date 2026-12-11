@@ -37,9 +37,12 @@ func setupOpenBot(dir, endereco, arquivo string, aplicar bool, saida io.Writer) 
 	if err != nil {
 		return err
 	}
+	if !openbot.ArquivoPrivado(arquivo) {
+		return errors.New("use um arquivo privado (0600 no Unix; ACL só do seu usuário no Windows) com o token da fila na 1ª linha (dmf_ e mais 43 caracteres)")
+	}
 	token, err := lerChavePrivada(arquivo, openbot.TokenValido)
 	if err != nil {
-		return errors.New("use um arquivo privado 0600 com o token da fila na 1ª linha (dmf_ e mais 43 caracteres)")
+		return errors.New("use um arquivo privado (0600 no Unix; ACL só do seu usuário no Windows) com o token da fila na 1ª linha (dmf_ e mais 43 caracteres)")
 	}
 	fmt.Fprintln(saida, "OpenBot: a ponte passa a ler "+url+" com o token "+openbot.Mascarar(token)+": o dono, o projeto")
 	fmt.Fprintln(saida, "liberado, o estado e a hora de cada tarefa, que vão ao mapa (e ao espelho, se ligado). Fica em")

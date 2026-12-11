@@ -72,7 +72,8 @@ func Mascarar(t string) string {
 // LerConfig devolve a configuração válida, ou ok falso (falta, erro, inválida ou legível por outros
 // usuários: desligado, sem registrar nada no log).
 func LerConfig(dir string) (Config, bool) {
-	f, err := os.Open(filepath.Join(dir, ArquivoConfig))
+	arquivo := filepath.Join(dir, ArquivoConfig)
+	f, err := os.Open(arquivo)
 	if err != nil {
 		return Config{}, false
 	}
@@ -81,7 +82,7 @@ func LerConfig(dir string) (Config, bool) {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 {
 		return Config{}, false
 	}
-	if os.PathSeparator == '/' && info.Mode().Perm()&0o077 != 0 { // no Windows a permissão Unix não diz nada
+	if !arquivoPrivado(arquivo, info) { // 0600 no Unix; a ACL no Windows
 		return Config{}, false
 	}
 	dados, err := io.ReadAll(io.LimitReader(f, 64<<10))

@@ -95,4 +95,19 @@ const ler = f => fs.readFileSync(f, "utf8");
   assert.match(terminal, /Responder é no próprio terminal\./);
 }
 
+// ---------- index.html: o guia das fontes diz quem emite o token e os limites -------------------------------
+{
+  const html = ler("static/index.html");
+  const trecho = (de, ate) => { const i = html.indexOf(de), f = html.indexOf(ate, i); assert.ok(i >= 0 && f > i, de); return html.slice(i, f); };
+  const openbot = trecho('data-guia-de="openbot"', 'class="acoes"');
+  assert.match(openbot, /dm-fila/, "o emissor do token é nomeado");
+  assert.match(openbot, /não tem papel só de leitura/);
+  assert.match(openbot, /qualquer token lê o quadro/);
+  assert.match(openbot, /o que o papel/);
+  const mausbot = trecho('data-guia-de="mausbot"', 'data-guia-de="openbot"');
+  assert.match(mausbot, /sessão pareada de conversa/);
+  assert.match(mausbot, /acesso total/);
+  assert.match(mausbot, /admin/);
+}
+
 console.log("test_openbot.js: ok");

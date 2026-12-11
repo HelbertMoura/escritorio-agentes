@@ -1,6 +1,7 @@
 package mausbot
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Versao vai no User-Agent; o servidor da ponte a preenche com a dela.
@@ -51,6 +53,14 @@ type Bot struct {
 	EsperandoTime bool
 }
 
+// atividade só decide se o texto cru da atividade é "waiting-on-you"; o texto nunca é guardado.
+type atividade struct{ esperandoVoce bool }
+
+func (a *atividade) UnmarshalJSON(b []byte) error {
+	a.esperandoVoce = string(bytes.TrimSpace(b)) == `"waiting-on-you"`
+	return nil
+}
+
 // Cliente é o HTTP mínimo do OpenMausBot: um GET por chamada. Os erros trazem só frases da ponte e o
 // código HTTP, nunca o corpo, os headers ou o texto do servidor.
 type Cliente struct {
@@ -68,6 +78,7 @@ func NovoCliente(c Config) *Cliente {
 func (c *Cliente) buscar(ctx context.Context, caminho string) ([]byte, error) {
 	switch caminho {
 	case "/api/health": // sonda pública: sem token
+	case "/api/auth/session": // introspecção: confere o tipo e os escopos da sessão
 	case "/api/bots?messages=0": // a frota, sem transcrição
 	default:
 		return nil, errors.New("mausbot: chamada fora da lista")
@@ -107,7 +118,10 @@ func (c *Cliente) buscar(ctx context.Context, caminho string) ([]byte, error) {
 	return dados, nil
 }
 
-// Iniciar confere que o endereço é de um OpenMausBot: a sonda pública devolve só o nome do app.
+// Iniciar confere que o endereço é de um OpenMausBot e que a sessão só pode conversar: a sonda pública
+// devolve o nome do app e a introspecção de sessão confirma o tipo e os escopos. Com token, exige
+// kind "session" e o escopo "client" sem "admin"; sem token, exige kind "loopback". Qualquer outra
+// combinação é ErrNivel: a ponte não chama nada além da leitura.
 func (c *Cliente) Iniciar(ctx context.Context) error {
 	dados, err := c.buscar(ctx, "/api/health")
 	if err != nil {
@@ -122,6 +136,38 @@ func (c *Cliente) Iniciar(ctx context.Context) error {
 	if app.App != "openmausbot" {
 		return ErrNivel
 	}
+	dados, err = c.buscar(ctx, "/api/auth/session")
+	if err != nil {
+		return err
+	}
+	var sessao struct {
+		Kind   string   `json:"kind"`
+		Scopes []string `json:"scopes"`
+	}
+	if json.Unmarshal(dados, &sessao) != nil {
+		return errFormato
+	}
+	if c.c.Token == "" {
+		if sessao.Kind != "loopback" {
+			return ErrNivel
+		}
+		return nil
+	}
+	if sessao.Kind != "session" {
+		return ErrNivel
+	}
+	cliente, admin := false, false
+	for _, escopo := range sessao.Scopes {
+		switch escopo {
+		case "client":
+			cliente = true
+		case "admin":
+			admin = true
+		}
+	}
+	if !cliente || admin {
+		return ErrNivel
+	}
 	return nil
 }
 
@@ -133,30 +179,35 @@ func (c *Cliente) Bots(ctx context.Context) ([]Bot, error) {
 		return nil, err
 	}
 	var bruto struct {
-		Bots []struct {
-			ID                  string `json:"id"`
-			Name                string `json:"name"`
-			Section             string `json:"section"`
-			Activity            string `json:"activity"`
-			Busy                bool   `json:"busy"`
-			WaitingForTeammates bool   `json:"waitingForTeammates"`
-		} `json:"bots"`
+		Bots json.RawMessage `json:"bots"`
 	}
-	if json.Unmarshal(dados, &bruto) != nil {
+	if json.Unmarshal(dados, &bruto) != nil || len(bruto.Bots) == 0 {
 		return nil, errFormato
 	}
-	bots := make([]Bot, 0, len(bruto.Bots))
-	for _, b := range bruto.Bots {
-		id := limpar(b.ID, maxNome)
+	var linhas []struct {
+		ID                  string    `json:"id"`
+		Name                string    `json:"name"`
+		Section             string    `json:"section"`
+		Activity            atividade `json:"activity"`
+		Busy                bool      `json:"busy"`
+		WaitingForTeammates bool      `json:"waitingForTeammates"`
+	}
+	if json.Unmarshal(bruto.Bots, &linhas) != nil || linhas == nil {
+		return nil, errFormato
+	}
+	bots := make([]Bot, 0, len(linhas))
+	for _, b := range linhas {
+		id := limpar(semToken(cortarCampo(b.ID), c.c.Token), maxNome)
 		if id == "" {
 			continue
 		}
-		nome := limpar(b.Name, maxNome)
+		nome := limpar(semToken(cortarCampo(b.Name), c.c.Token), maxNome)
 		if nome == "" {
 			nome = id
 		}
-		bots = append(bots, Bot{ID: id, Nome: nome, Secao: limpar(b.Section, maxNomeBand), Ocupado: b.Busy,
-			EsperandoVoce: b.Activity == "waiting-on-you", EsperandoTime: b.WaitingForTeammates})
+		bots = append(bots, Bot{ID: id, Nome: nome,
+			Secao: limpar(semToken(cortarCampo(b.Section), c.c.Token), maxNomeBand), Ocupado: b.Busy,
+			EsperandoVoce: b.Activity.esperandoVoce, EsperandoTime: b.WaitingForTeammates})
 	}
 	return bots, nil
 }
@@ -196,4 +247,49 @@ func limpar(s string, max int) string {
 		s = strings.TrimSpace(string(r[:max]))
 	}
 	return s
+}
+
+// maxCampo limita o campo cru antes de filtrar: um campo livre não pode obrigar o filtro a varrer megabytes.
+const maxCampo = 64 << 10
+
+// cortarCampo corta em maxCampo bytes sem partir um caractere.
+func cortarCampo(s string) string {
+	if len(s) <= maxCampo {
+		return s
+	}
+	s = s[:maxCampo]
+	for len(s) > 0 {
+		r, tamanho := utf8.DecodeLastRuneInString(s)
+		if r != utf8.RuneError || tamanho > 1 {
+			break
+		}
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// semToken remove o token inteiro e qualquer sequência de 8 ou mais caracteres dele. Roda antes de
+// limpar/truncar: um token refletido num campo livre não pode escapar pela posição de corte.
+func semToken(s, token string) string {
+	if token == "" {
+		return s
+	}
+	s = strings.ReplaceAll(s, token, "")
+	if len(token) < 8 {
+		return s
+	}
+	gramas := make(map[string]bool, len(token)-7)
+	for i := 0; i+8 <= len(token); i++ {
+		gramas[token[i:i+8]] = true
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if i+8 <= len(s) && gramas[s[i:i+8]] {
+			i += 8
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
 }

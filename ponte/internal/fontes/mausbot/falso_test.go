@@ -37,11 +37,13 @@ type falso struct {
 	mu          sync.Mutex
 	chamadas    []chamada
 	bots        []map[string]any
-	status      int                         // diferente de zero: responde este status
-	retryAfter  string                      // com o status
-	app         string                      // o que a sonda diz; vazio: "openmausbot"
-	exigirToken bool                        // a frota sem Bearer responde 401
-	cru         func(w http.ResponseWriter) // responde no lugar de tudo
+	status      int                                          // diferente de zero: responde este status
+	retryAfter  string                                       // com o status
+	app         string                                       // o que a sonda diz; vazio: "openmausbot"
+	exigirToken bool                                         // a frota sem Bearer responde 401
+	botsCorpo   string                                       // corpo cru de /api/bots (para simular bots ausente, null, objeto...)
+	sessao      func(w http.ResponseWriter, r *http.Request) // resposta crua de /api/auth/session
+	cru         func(w http.ResponseWriter)                  // responde no lugar de tudo
 }
 
 func novoFalso(t *testing.T) *falso {
@@ -106,9 +108,23 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/health":
 		json.NewEncoder(w).Encode(map[string]any{"app": f.app})
+	case "/api/auth/session":
+		if f.sessao != nil {
+			f.sessao(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") == "Bearer "+tokenTeste {
+			json.NewEncoder(w).Encode(map[string]any{"kind": "session", "scopes": []string{"client"}, "id": "s1"})
+		} else {
+			json.NewEncoder(w).Encode(map[string]any{"kind": "loopback", "scopes": []string{"admin", "client"}})
+		}
 	case "/api/bots":
 		if f.exigirToken && r.Header.Get("Authorization") != "Bearer "+tokenTeste {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if f.botsCorpo != "" {
+			io.WriteString(w, f.botsCorpo)
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]any{"bots": f.bots, "groups": []any{}, "SENTINELA": "SENTINELA-topo"})
@@ -282,6 +298,10 @@ func TestMausBotSoAsDuasChamadas(t *testing.T) {
 			if c.Metodo != http.MethodGet || c.Auth != "" {
 				t.Fatalf("sonda: %+v", c)
 			}
+		case "/api/auth/session":
+			if c.Metodo != http.MethodGet || c.Query != "" || c.Auth != "Bearer "+tokenTeste {
+				t.Fatalf("sessão: %+v", c)
+			}
 		case "/api/bots":
 			if c.Metodo != http.MethodGet || c.Query != "messages=0" || c.Auth != "Bearer "+tokenTeste {
 				t.Fatalf("frota: %+v", c)
@@ -292,6 +312,9 @@ func TestMausBotSoAsDuasChamadas(t *testing.T) {
 	}
 	if v := f.vistas(); len(v) == 0 || v[0].Caminho != "/api/health" || contarCaminho(f, "/api/health") != 1 {
 		t.Fatalf("a sonda abre a conversa uma vez só: %+v", v)
+	}
+	if contarCaminho(f, "/api/auth/session") != 1 {
+		t.Fatalf("a introspecção de sessão é uma vez só: %+v", f.vistas())
 	}
 	// sem token: nenhum cabeçalho de autorização
 	f2 := novoFalso(t)
@@ -592,6 +615,116 @@ func TestMausBotTokenNuncaExposto(t *testing.T) {
 		if c.Caminho == "/api/bots" && c.Auth != "Bearer "+tokenTeste {
 			t.Fatalf("cabeçalho: %q", c.Auth)
 		}
+	}
+}
+
+func TestMausBotRecusaSessaoAdmin(t *testing.T) {
+	f := novoFalso(t)
+	f.bots = []map[string]any{bot("b1", "Trinity", "Produto", "", true, false)}
+	ctx := context.Background()
+	if err := NovoCliente(f.config()).Iniciar(ctx); err != nil {
+		t.Fatalf("sessão client: %v", err)
+	}
+	casos := map[string]struct {
+		corpo  string
+		token  bool
+		espera error
+	}{
+		"admin":            {`{"kind":"session","scopes":["admin","client"]}`, true, ErrNivel},
+		"sem client":       {`{"kind":"session","scopes":["outro"]}`, true, ErrNivel},
+		"token loopback":   {`{"kind":"loopback","scopes":["admin","client"]}`, true, ErrNivel},
+		"sem token sessão": {`{"kind":"session","scopes":["client"]}`, false, ErrNivel},
+	}
+	for nome, caso := range casos {
+		corpo := caso.corpo
+		f.mudar(func() { f.sessao = func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, corpo) } })
+		cfg := f.config()
+		if !caso.token {
+			cfg = Config{URL: f.URL}
+		}
+		if err := NovoCliente(cfg).Iniciar(ctx); err != caso.espera {
+			t.Fatalf("%s: %v", nome, err)
+		}
+	}
+}
+
+func TestMausBotSoPresenca(t *testing.T) {
+	f := novoFalso(t)
+	f.bots = []map[string]any{
+		{"id": "b1", "name": "A", "activity": "waiting-on-you"},
+		{"id": "b2", "name": "B", "activity": map[string]any{"texto": "waiting-on-you"}},
+		{"id": "b3", "name": "C", "activity": 42},
+		{"id": "b4", "name": "D", "activity": "waiting-on-you-extra"},
+	}
+	bs, err := NovoCliente(f.config()).Bots(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bs) != 4 || !bs[0].EsperandoVoce || bs[1].EsperandoVoce || bs[2].EsperandoVoce || bs[3].EsperandoVoce {
+		t.Fatalf("presença: %+v", bs)
+	}
+	bruto, _ := json.Marshal(bs)
+	for _, sentinela := range []string{"waiting-on-you", "texto"} {
+		if strings.Contains(string(bruto), sentinela) {
+			t.Fatalf("o texto da atividade vazou: %s", bruto)
+		}
+	}
+}
+
+func TestMausBotExigeBotsComoLista(t *testing.T) {
+	f := novoFalso(t)
+	ctx := context.Background()
+	for nome, corpo := range map[string]string{
+		"ausente": `{"groups":[]}`,
+		"nulo":    `{"bots":null}`,
+		"objeto":  `{"bots":{}}`,
+	} {
+		c := corpo
+		f.mudar(func() { f.botsCorpo = c })
+		if _, err := NovoCliente(f.config()).Bots(ctx); err != errFormato {
+			t.Fatalf("%s: %v", nome, err)
+		}
+	}
+	f.mudar(func() { f.botsCorpo = `{"bots":[]}` })
+	if bs, err := NovoCliente(f.config()).Bots(ctx); err != nil || len(bs) != 0 {
+		t.Fatalf("lista vazia: %+v %v", bs, err)
+	}
+}
+
+func TestMausBotTokenRefletidoNaoEscapa(t *testing.T) {
+	f := novoFalso(t)
+	f.bots = []map[string]any{
+		bot(strings.Repeat("a", 30)+tokenTeste+strings.Repeat("z", 20), "Nome", "Produto", "", true, false),
+		bot("b2", strings.Repeat("n", 45)+tokenTeste, strings.Repeat("s", 55)+tokenTeste, "", true, false),
+	}
+	bs, err := NovoCliente(f.config()).Bots(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entrega, _ := json.Marshal(bs)
+	segredo := tokenTeste[9:]
+	if strings.Contains(string(entrega), segredo) || strings.Contains(string(entrega), tokenTeste) {
+		t.Fatalf("token no campo publicado: %s", entrega)
+	}
+	for _, b := range bs {
+		if len([]rune(b.ID)) > maxNome || len([]rune(b.Nome)) > maxNome || len([]rune(b.Secao)) > maxNomeBand {
+			t.Fatalf("campo truncado antes de filtrar: %+v", b)
+		}
+	}
+}
+
+func TestMausBotTransicaoUsaHoraNova(t *testing.T) {
+	agora := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	visto := map[string]time.Time{"mausbot:b1": agora.Add(-time.Hour)}
+	antes := map[string]mundo.Morador{"mausbot:b1": {ID: "mausbot:b1", Estado: mundo.Ocioso, Desde: agora.Add(-time.Hour)}}
+	_, ms := Montar([]Bot{{ID: "b1", Nome: "Trinity", Ocupado: true}}, agora, antes, visto)
+	if len(ms) != 1 || ms[0].Estado != mundo.Ocupado || !ms[0].Desde.Equal(agora) {
+		t.Fatalf("transição: %+v", ms)
+	}
+	antes = map[string]mundo.Morador{"mausbot:b1": {ID: "mausbot:b1", Estado: mundo.Ocupado, Desde: agora.Add(-10 * time.Minute)}}
+	_, ms = Montar([]Bot{{ID: "b1", Nome: "Trinity", Ocupado: true}}, agora, antes, visto)
+	if !ms[0].Desde.Equal(agora.Add(-10 * time.Minute)) {
+		t.Fatalf("mesmo estado: %+v", ms[0])
 	}
 }
 

@@ -154,7 +154,8 @@ func setup(args []string, saida io.Writer) error {
 		fs.Visit(func(f *flag.Flag) {
 			outras = outras || !slices.Contains([]string{"plano", "aplicar", "mausbot", "mausbot-token-arquivo", "sem-mausbot"}, f.Name)
 		})
-		if fs.NArg() > 0 || contar(*plano, *aplicar) != 1 || outras || *semMausBot == (*enderecoMausBot != "") {
+		if fs.NArg() > 0 || contar(*plano, *aplicar) != 1 || outras || *semMausBot == (*enderecoMausBot != "") ||
+			*semMausBot && *arquivoMausBot != "" {
 			return errors.New(usoSetup)
 		}
 		dir, err := servidor.DirConfig()

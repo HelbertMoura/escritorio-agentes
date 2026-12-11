@@ -32,8 +32,8 @@ func estadoDe(b Bot) mundo.Estado {
 }
 
 // Montar é a frota no contrato v1: a sala "MausBot", uma banda por time e um morador por bot (até
-// 24, por nome). antes são os moradores do ciclo anterior (o desde fica enquanto o estado não muda)
-// e vistoEm, quando cada um apareceu. Função pura.
+// 24, por nome). antes são os moradores do ciclo anterior: se o estado mudou, o desde é agora, a hora
+// da transição. vistoEm é quando cada um apareceu. Função pura.
 func Montar(bots []Bot, agora time.Time, antes map[string]mundo.Morador, vistoEm map[string]time.Time) (*maestri.Workspace, []mundo.Morador) {
 	ordenados := slices.Clone(bots)
 	slices.SortFunc(ordenados, func(a, b Bot) int { return cmp.Or(cmp.Compare(a.Nome, b.Nome), cmp.Compare(a.ID, b.ID)) })
@@ -48,8 +48,12 @@ func Montar(bots []Bot, agora time.Time, antes map[string]mundo.Morador, vistoEm
 		if !visto {
 			desde = agora
 		}
-		if m, ok := antes[id]; ok && m.Estado == estado {
-			desde = m.Desde
+		if m, ok := antes[id]; ok {
+			if m.Estado == estado {
+				desde = m.Desde
+			} else {
+				desde = agora // a hora da transição para o novo estado
+			}
 		}
 		if b.Secao != "" { // sem time, sem banda
 			banda[i] = b.Secao

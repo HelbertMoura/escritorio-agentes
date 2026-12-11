@@ -39,8 +39,11 @@ func setupMausBot(dir, endereco, arquivo string, aplicar bool, saida io.Writer) 
 	}
 	token := ""
 	if arquivo != "" {
+		if !mausbot.ArquivoPrivado(arquivo) {
+			return errors.New("use um arquivo privado (0600 no Unix; ACL só do seu usuário no Windows) com o token de sessão na 1ª linha (omb_sess_ e mais 43 caracteres)")
+		}
 		if token, err = lerChavePrivada(arquivo, mausbot.TokenValido); err != nil {
-			return errors.New("use um arquivo privado 0600 com o token de sessão na 1ª linha (omb_sess_ e mais 43 caracteres)")
+			return errors.New("use um arquivo privado (0600 no Unix; ACL só do seu usuário no Windows) com o token de sessão na 1ª linha (omb_sess_ e mais 43 caracteres)")
 		}
 	}
 	fmt.Fprintln(saida, "MausBot: a ponte passa a ler "+url+" com "+mausbot.Mascarar(token)+": o nome, o time e o estado de")

@@ -49,6 +49,16 @@ class Validacao(unittest.TestCase):
         self.assertEqual(v["workspaces"], [{"id": "tucano", "nome": "Ninho", "bands": [{"id": "tucano:setor:a", "nome": "Setor de Ana"}]}])
         self.assertEqual(v["pendentes"], [], "o tucaninho nunca traz pedido")
 
+    def test_openbot_e_mausbot_passam(self):
+        v = pe.validar(corpo(v=2, moradores=[
+            morador(1, provedor="openbot", workspace_id="openbot", band_id="openbot:banda:Vendas"),
+            morador(2, provedor="mausbot", workspace_id="mausbot", band_id="mausbot:banda:Produto"),
+            morador(3, provedor="OpenBot"), morador(4, provedor="openbot2")],
+            workspaces=[{"id": "openbot", "nome": "OpenBot", "bands": [{"id": "openbot:banda:Vendas", "nome": "Vendas"}]},
+                        {"id": "mausbot", "nome": "MausBot", "bands": [{"id": "mausbot:banda:Produto", "nome": "Produto"}]}]))
+        self.assertEqual([m["provedor"] for m in v["moradores"]], ["openbot", "mausbot", "", ""])
+        self.assertEqual([w["id"] for w in v["workspaces"]], ["openbot", "mausbot"])
+
     def test_tetos(self):
         v = pe.validar(corpo(moradores=[morador(i) for i in range(60)],
                              workspaces=[{"id": f"w{i}", "nome": "W", "bands": [{"id": f"b{j}"} for j in range(40)]} for i in range(40)],

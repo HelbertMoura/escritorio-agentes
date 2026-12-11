@@ -63,9 +63,10 @@ func resumir(tarefas []Tarefa, agora time.Time) (mundo.Estado, time.Time, string
 
 // Montar é o quadro no contrato v1: a sala "OpenBot" e um morador por dono de tarefa (até 24, por nome).
 // projetos é a lista dos que podem virar banda; vazia, todo mundo fica na banda "Fila" e nenhum nome de
-// projeto sai daqui. antes são os moradores do ciclo anterior (o desde fica enquanto o estado não muda) e
-// vistoEm, quando cada um apareceu. Função pura.
-func Montar(tarefas []Tarefa, projetos []string, agora time.Time, antes map[string]mundo.Morador, vistoEm map[string]time.Time) (*maestri.Workspace, []mundo.Morador) {
+// projeto sai daqui. O desde é sempre o da tarefa escolhida por resumir (a hora da transição para o novo
+// estado, mesmo que a aparência seja a mesma) e, sem tarefa com hora, a primeira vez em que apareceu
+// (vistoEm) ou agora. Função pura.
+func Montar(tarefas []Tarefa, projetos []string, agora time.Time, vistoEm map[string]time.Time) (*maestri.Workspace, []mundo.Morador) {
 	porDono := map[string][]Tarefa{}
 	for _, t := range tarefas {
 		if t.Dono != "" {
@@ -92,9 +93,6 @@ func Montar(tarefas []Tarefa, projetos []string, agora time.Time, antes map[stri
 			if desde, visto = vistoEm[id]; !visto {
 				desde = agora
 			}
-		}
-		if m, ok := antes[id]; ok && m.Estado == estado {
-			desde = m.Desde
 		}
 		if semProjetos {
 			banda[i] = bandaFila

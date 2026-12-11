@@ -43,7 +43,8 @@ type falso struct {
 	negado      bool                        // o listar_tarefas responde com erro de permissão
 	erro        string                      // o listar_tarefas responde com este erro (sem ser permissão)
 	rpcErro     bool                        // responde um erro de JSON-RPC
-	estruturado bool                        // a lista vem só em structuredContent
+	estruturado bool                        // a lista vem só em structuredContent (sem texto)
+	soTexto     bool                        // a lista vem só num bloco de texto (sem structuredContent)
 	cru         func(w http.ResponseWriter) // responde no lugar de tudo
 }
 
@@ -134,10 +135,19 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			res = texto(f.erro, true)
 		default:
 			b, _ := json.Marshal(f.tarefas)
-			if f.estruturado {
-				res = map[string]any{"structuredContent": map[string]any{"result": json.RawMessage(b)}}
-			} else {
+			switch {
+			case f.estruturado: // só structuredContent, sem texto
+				res = map[string]any{"content": []any{}, "structuredContent": map[string]any{"result": json.RawMessage(b)}}
+			case f.soTexto: // só um bloco de texto com o array
 				res = texto(string(b), false)
+			default: // o envelope real do FastMCP: um bloco de texto por tarefa e o array em structuredContent
+				blocos := []map[string]any{}
+				for _, t := range f.tarefas {
+					linha, _ := json.MarshalIndent(t, "", "  ")
+					blocos = append(blocos, map[string]any{"type": "text", "text": string(linha)})
+				}
+				res = map[string]any{"content": blocos, "structuredContent": map[string]any{"result": json.RawMessage(b)},
+					"isError": false}
 			}
 		}
 	}
@@ -274,7 +284,7 @@ func TestOpenBotDecodificaSoOsCamposPermitidos(t *testing.T) {
 		}
 	}
 	// o que a ponte entrega (o que vai ao WebSocket e ao espelho) não tem nada além de nome, projeto, estado e hora
-	ws, moradores := Montar(ts, []string{"Loja"}, quando, nil, nil)
+	ws, moradores := Montar(ts, []string{"Loja"}, quando, nil)
 	bruto, _ := json.Marshal(struct {
 		W any
 		M any
@@ -597,9 +607,126 @@ func TestOpenBotTokenNuncaExposto(t *testing.T) {
 	}
 }
 
+func TestOpenBotEnvelopeRealDoFastMCP(t *testing.T) {
+	f := novoFalso(t)
+	quando := time.Date(2026, 12, 11, 10, 15, 0, 0, time.UTC)
+	f.tarefas = []map[string]any{tarefa(7, "Trinity", "firmopolis", "implementacao", quando)}
+	ctx := context.Background()
+	ts, err := NovoCliente(f.config()).Tarefas(ctx)
+	if err != nil || len(ts) != 1 || ts[0].ID != 7 || ts[0].Dono != "Trinity" || !ts[0].AtualizadoEm.Equal(quando) {
+		t.Fatalf("envelope real: %+v %v", ts, err)
+	}
+	// lista vazia: content [] e structuredContent.result []
+	f.mudar(func() { f.tarefas = []map[string]any{} })
+	if ts, err := NovoCliente(f.config()).Tarefas(ctx); err != nil || len(ts) != 0 {
+		t.Fatalf("vazia: %+v %v", ts, err)
+	}
+	// só structuredContent, sem texto
+	f.mudar(func() {
+		f.tarefas = []map[string]any{tarefa(7, "Trinity", "firmopolis", "implementacao", quando)}
+		f.estruturado = true
+	})
+	if ts, err := NovoCliente(f.config()).Tarefas(ctx); err != nil || len(ts) != 1 {
+		t.Fatalf("estruturado: %+v %v", ts, err)
+	}
+	// só um bloco de texto com o array
+	f.mudar(func() { f.estruturado = false; f.soTexto = true })
+	if ts, err := NovoCliente(f.config()).Tarefas(ctx); err != nil || len(ts) != 1 {
+		t.Fatalf("só texto: %+v %v", ts, err)
+	}
+	// structuredContent presente e inválido: null, objeto ou escalar nunca viram lista
+	for nome, bruto := range map[string]string{
+		"nulo":   `null`,
+		"objeto": `{}`,
+		"numero": `7`,
+	} {
+		f.mudar(func() {
+			f.soTexto = false
+			f.cru = func(w http.ResponseWriter) {
+				io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"result":`+bruto+`},"isError":false}}`)
+			}
+		})
+		if _, err := NovoCliente(f.config()).Tarefas(ctx); err != errFormato {
+			t.Fatalf("%s: %v", nome, err)
+		}
+	}
+	// vários blocos de texto sem structuredContent não são a lista
+	f.mudar(func() {
+		f.cru = func(w http.ResponseWriter) {
+			io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"[]"},{"type":"text","text":"[]"}],"isError":false}}`)
+		}
+	})
+	if _, err := NovoCliente(f.config()).Tarefas(ctx); err != errFormato {
+		t.Fatalf("vários blocos: %v", err)
+	}
+}
+
+func TestOpenBotTokenRefletidoNaoEscapa(t *testing.T) {
+	f := novoFalso(t)
+	f.tarefas = []map[string]any{
+		tarefa(1, strings.Repeat("a", 30)+tokenTeste+strings.Repeat("b", 20), "Loja", "implementacao", time.Now()),
+		tarefa(2, "Trinity", strings.Repeat("c", 55)+tokenTeste, "implementacao", time.Now()),
+	}
+	ts, err := NovoCliente(f.config()).Tarefas(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entrega, _ := json.Marshal(ts)
+	segredo := tokenTeste[4:]
+	if strings.Contains(string(entrega), segredo) || strings.Contains(string(entrega), tokenTeste) {
+		t.Fatalf("token no campo publicado: %s", entrega)
+	}
+	for _, tre := range ts {
+		if len([]rune(tre.Dono)) > maxNome || len([]rune(tre.Projeto)) > maxNomeBand {
+			t.Fatalf("campo truncado antes de filtrar: %+v", tre)
+		}
+	}
+}
+
+func TestOpenBotSemTokenTrataCorridaCurta(t *testing.T) {
+	segredo := tokenTeste[4:]
+	if got := semToken("antes "+segredo[:8]+" depois", tokenTeste); strings.Contains(got, segredo[:8]) || got != "antes  depois" {
+		t.Fatalf("corrida de 8: %q", got)
+	}
+	if got := semToken("x"+tokenTeste, tokenTeste); got != "x" {
+		t.Fatalf("token inteiro: %q", got)
+	}
+}
+
+func TestOpenBotHoraDaTarefaEscolhida(t *testing.T) {
+	agora := time.Date(2026, 12, 11, 11, 0, 0, 0, time.UTC)
+	antigo, novo := agora.Add(-time.Hour), agora.Add(-time.Minute)
+	// a mesma pessoa continua ocupada, mas a tarefa escolhida é outra, mais recente: a hora é a da nova
+	_, ms := Montar([]Tarefa{{ID: 1, Dono: "Trinity", Estado: "implementacao", AtualizadoEm: antigo}}, nil, agora, nil)
+	_, ms = Montar([]Tarefa{{ID: 2, Dono: "Trinity", Estado: "implementacao", AtualizadoEm: novo}}, nil, agora, nil)
+	if len(ms) != 1 || !ms[0].Desde.Equal(novo) {
+		t.Fatalf("desde: %+v", ms)
+	}
+}
+
+func TestOpenBotRecuoComecaEmCincoSegundos(t *testing.T) {
+	f := novoFalso(t)
+	f.status = 500
+	agora := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	l := &leitor{op: padroes(Opcoes{Agora: func() time.Time { return agora }}), config: f.config(),
+		cliente: NovoCliente(f.config()), vistoEm: map[string]time.Time{}}
+	for _, esperado := range []time.Duration{5, 10, 20, 40, 80, 160, 300} {
+		l.ciclo(context.Background())
+		if d := l.proxima.Sub(agora); d != esperado*time.Second {
+			t.Fatalf("falha %d: esperou %v, queria %v", l.falhas, d, esperado*time.Second)
+		}
+	}
+	// a leitura normal volta a 30 s
+	f.mudar(func() { f.status = 0; f.tarefas = []map[string]any{} })
+	l.ciclo(context.Background())
+	if d := l.proxima.Sub(agora); d != 30*time.Second {
+		t.Fatalf("sucesso: %v", d)
+	}
+}
+
 func TestOpenBotOpcoesPadrao(t *testing.T) {
 	op := padroes(Opcoes{})
-	if op.Passo != 30*time.Second || op.Releitura != time.Minute || op.Fora != 3*time.Minute || op.Agora == nil {
+	if op.Passo != 30*time.Second || op.Recuo != 5*time.Second || op.Releitura != time.Minute || op.Fora != 3*time.Minute || op.Agora == nil {
 		t.Fatalf("%+v", op)
 	}
 }
@@ -617,7 +744,7 @@ func TestOpenBotMontarEstadosEBandas(t *testing.T) {
 		{ID: 6, Dono: "Dozer", Estado: "vetado", AtualizadoEm: agora.Add(-30 * time.Second)},
 	}
 	// sem projetos liberados: uma banda só, nenhum nome de projeto sai
-	ws, ms := Montar(tarefas, nil, agora, nil, nil)
+	ws, ms := Montar(tarefas, nil, agora, nil)
 	if ws.ID != "openbot" || ws.Nome != "OpenBot" || len(ws.Bands) != 1 || ws.Bands[0].Nome != "Fila" || len(ws.Bands[0].Membros) != 5 {
 		t.Fatalf("%+v", ws)
 	}
@@ -646,7 +773,7 @@ func TestOpenBotMontarEstadosEBandas(t *testing.T) {
 		t.Fatalf("desde: %v", desde)
 	}
 	// com a Loja liberada: banda só da Loja, projeto só de quem está nela
-	ws, ms = Montar(tarefas, []string{"Loja"}, agora, nil, nil)
+	ws, ms = Montar(tarefas, []string{"Loja"}, agora, nil)
 	if len(ws.Bands) != 1 || ws.Bands[0].Nome != "Loja" || !slices.Equal(ws.Bands[0].Membros, []string{"openbot:Link", "openbot:Trinity"}) {
 		t.Fatalf("%+v", ws)
 	}
@@ -662,13 +789,9 @@ func TestOpenBotMontarEstadosEBandas(t *testing.T) {
 			}
 		}
 	}
-	// o estado não muda: o desde fica; sem tarefa com hora, vale a primeira vez em que apareceu
-	antes := map[string]mundo.Morador{}
-	for _, m := range ms {
-		antes[m.ID] = m
-	}
+	// sem tarefa com hora, vale a primeira vez em que apareceu
 	visto := map[string]time.Time{"openbot:Novo": agora.Add(-5 * time.Minute)}
-	_, ms = Montar(append(tarefas, Tarefa{ID: 7, Dono: "Novo"}), []string{"Loja"}, agora.Add(time.Minute), antes, visto)
+	_, ms = Montar(append(tarefas, Tarefa{ID: 7, Dono: "Novo"}), []string{"Loja"}, agora.Add(time.Minute), visto)
 	for _, m := range ms {
 		switch m.Nome {
 		case "Novo":
@@ -689,7 +812,7 @@ func TestOpenBotMontarTetos(t *testing.T) {
 	for i := range 30 {
 		tarefas = append(tarefas, Tarefa{ID: i + 1, Dono: fmt.Sprintf("Bot %02d", i), Estado: "implementacao", AtualizadoEm: agora})
 	}
-	_, ms := Montar(tarefas, nil, agora, nil, nil)
+	_, ms := Montar(tarefas, nil, agora, nil)
 	if len(ms) != maxMoradores || ms[0].Nome != "Bot 00" || ms[maxMoradores-1].Nome != "Bot 23" {
 		t.Fatalf("%d", len(ms))
 	}
@@ -707,7 +830,7 @@ func TestOpenBotMontarTetos(t *testing.T) {
 	for i := range tarefas {
 		tarefas[i].Projeto = fmt.Sprintf("P%02d", i)
 	}
-	ws, ms := Montar(tarefas, projetos, agora, nil, nil)
+	ws, ms := Montar(tarefas, projetos, agora, nil)
 	if len(ws.Bands) != maxMoradores { // uma banda por morador, nunca mais que o teto da lista
 		t.Fatalf("bands: %d", len(ws.Bands))
 	}
@@ -790,6 +913,9 @@ func rodar(t *testing.T, c Config, op Opcoes) *leitura {
 	op.Config = func() (Config, bool) { l.mu.Lock(); defer l.mu.Unlock(); return l.config, l.ligado }
 	if op.Passo == 0 {
 		op.Passo = 10 * time.Millisecond
+	}
+	if op.Recuo == 0 {
+		op.Recuo = 10 * time.Millisecond
 	}
 	if op.Releitura == 0 {
 		op.Releitura = 40 * time.Millisecond

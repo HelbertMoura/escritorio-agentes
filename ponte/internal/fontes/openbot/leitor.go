@@ -20,7 +20,8 @@ type Resultado struct {
 // Opcoes do leitor; durações zeradas valem o padrão (os testes encurtam).
 type Opcoes struct {
 	Config    func() (Config, bool) // o openbot.json, relido a cada Releitura
-	Passo     time.Duration         // entre os listar_tarefas (30 s); também a base do recuo
+	Passo     time.Duration         // entre os listar_tarefas (30 s)
+	Recuo     time.Duration         // primeira espera depois de uma falha (5 s); dobra até esperaMax
 	Releitura time.Duration         // entre as releituras do arquivo (60 s)
 	Fora      time.Duration         // sem nenhuma resposta boa por este tempo, os moradores saem (3 min)
 	Agora     func() time.Time
@@ -29,6 +30,9 @@ type Opcoes struct {
 func padroes(op Opcoes) Opcoes {
 	if op.Passo <= 0 {
 		op.Passo = 30 * time.Second
+	}
+	if op.Recuo <= 0 {
+		op.Recuo = esperaMin
 	}
 	if op.Releitura <= 0 {
 		op.Releitura = time.Minute
@@ -152,7 +156,7 @@ func (l *leitor) ciclo(ctx context.Context) {
 		if l.falhas == 0 {
 			log.Printf("%v; tentando de novo com espera crescente", err) // só frases da ponte (cliente.go)
 		}
-		depois := min(l.op.Passo<<min(l.falhas, 20), esperaMax)
+		depois := min(l.op.Recuo<<min(l.falhas, 20), esperaMax)
 		if errors.As(err, &espera) {
 			depois = espera.Depois
 		}
@@ -178,11 +182,7 @@ func (l *leitor) ler(ctx context.Context) error {
 		l.cortou = true
 		log.Printf("openbot: mostrando %d donos; %d ficaram de fora", maxMoradores, cortados)
 	}
-	antes := map[string]mundo.Morador{}
-	for _, m := range l.atual.Moradores {
-		antes[m.ID] = m
-	}
-	ws, moradores := Montar(tarefas, l.config.Projetos, agora, antes, l.vistoEm)
+	ws, moradores := Montar(tarefas, l.config.Projetos, agora, l.vistoEm)
 	for _, m := range moradores {
 		if _, ok := l.vistoEm[m.ID]; !ok {
 			l.vistoEm[m.ID] = agora
