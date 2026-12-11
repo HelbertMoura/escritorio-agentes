@@ -19,6 +19,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"firmopolis/ponte/internal/mundo"
 )
@@ -711,6 +712,35 @@ func TestMausBotTokenRefletidoNaoEscapa(t *testing.T) {
 		if len([]rune(b.ID)) > maxNome || len([]rune(b.Nome)) > maxNome || len([]rune(b.Secao)) > maxNomeBand {
 			t.Fatalf("campo truncado antes de filtrar: %+v", b)
 		}
+	}
+}
+
+func TestMausBotCortaCampoAntesDeFiltrar(t *testing.T) {
+	if got := cortarCampo(strings.Repeat("a", maxCampo+10)); len(got) != maxCampo {
+		t.Fatalf("corte em 64 KiB: %d", len(got))
+	}
+	// não parte um caractere de 2 bytes no limite
+	texto := strings.Repeat("a", maxCampo-1) + "é"
+	got := cortarCampo(texto)
+	if len(got) != maxCampo-1 || !utf8.ValidString(got) {
+		t.Fatalf("limite no meio do caractere: %d %v", len(got), utf8.ValidString(got))
+	}
+	// o token começa antes do corte e termina depois: o corte deixa 10 caracteres e o semToken, que
+	// roda depois do corte, os remove
+	campo := strings.Repeat("x", maxCampo-10) + tokenTeste
+	got = semToken(cortarCampo(campo), tokenTeste)
+	if len(got) >= maxCampo || len(got) < maxCampo-10 || temCorridaDeToken(got, tokenTeste) {
+		t.Fatalf("filtro depois do corte: %d", len(got))
+	}
+}
+
+func TestMausBotSemTokenTrataCorridaCurta(t *testing.T) {
+	segredo := tokenTeste[9:]
+	if got := semToken("antes "+segredo[:8]+" depois", tokenTeste); strings.Contains(got, segredo[:8]) || got != "antes  depois" {
+		t.Fatalf("corrida de 8: %q", got)
+	}
+	if got := semToken("x"+tokenTeste, tokenTeste); got != "x" {
+		t.Fatalf("token inteiro: %q", got)
 	}
 }
 
