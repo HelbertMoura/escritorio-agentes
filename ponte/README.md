@@ -247,12 +247,67 @@ O texto digitado passa pelo Firmópolis em HTTPS e aguarda em RAM por até 45 s.
 
 Para desligar as respostas, rode `ponte setup --aplicar --sem-tucano-responder`. Para desligar também a leitura, use `--sem-tucano`. Antes de liberar, homologue a imagem instalada com um tucaninho de teste. Confira uma resposta única em DM, aprovação e espera em canal no Tucano, e o acesso ao link privado no computador e no celular.
 
+## 8. OpenBot: os donos das tarefas da fila no mapa (opcional)
+A ponte lê o quadro de tarefas da fila do OpenBot (dm-fila, `POST /mcp`) e mostra no mapa, como a sala **OpenBot**, um morador por dono de tarefa. É só leitura: a ponte nunca escreve na fila, não responde nem aprova nada e não chama `dm-runner` nem `jev`.
+
+**Vem desligado.** Sem um `openbot.json` válido (endereço do `/mcp` e token no formato `dmf_` mais 43 caracteres), a ponte não tenta conectar, não registra nada no log e a sala OpenBot não existe no mapa. Arquivo aberto a outros usuários também conta como desligado. O arquivo é gravado pelo `ponte setup` na pasta da ponte: `~/.config/Firmopolis/openbot.json` no Linux (ou em `$XDG_CONFIG_HOME`), `%APPDATA%\Firmopolis\openbot.json` no Windows e `~/Library/Application Support/Firmopolis/openbot.json` no macOS.
+
+1. Na fila, emita um token para a ponte e guarde-o num arquivo só seu (`umask 077; cat > ~/openbot-token.txt`, cole e Ctrl-D). Ele não vai em argumento de comando. A fila não tem papel só de leitura: `listar_tarefas` não exige permissão, então qualquer token serve, e o token vale para tudo o que o papel dele permitir (a ponte só chama `listar_tarefas`).
+2. Rode e depois apague o arquivo:
+
+```sh
+ponte setup --plano   --openbot http://127.0.0.1:7410/mcp --openbot-token-arquivo ~/openbot-token.txt
+ponte setup --aplicar --openbot http://127.0.0.1:7410/mcp --openbot-token-arquivo ~/openbot-token.txt
+rm ~/openbot-token.txt
+```
+
+`--sem-openbot` desliga. Vale em até 60 s, sem reiniciar uma ponte que já seja desta versão. Revogar o token na fila tira a sala do mapa na leitura seguinte (em até 30 s).
+
+- **Token:** fica só em `openbot.json` (0600) na pasta da ponte. Não vai a log, WebSocket, espelho nem histórico; o `--plano` mostra `dmf_…` e os 4 últimos caracteres. Antes de publicar, o token é removido dos campos livres e só então eles são truncados.
+- **ACL no Windows:** o `openbot.json` e o arquivo do token são validados pela ACL (só o seu usuário, SYSTEM e Administrators); no Unix vale 0600. O caminho Windows compila e passa em `GOOS=windows go build ./...` e `GOOS=windows go vet ./...`, mas **não foi executado em Windows real nesta máquina**.
+- **Conferência:** o `setup` só grava depois de ler a fila com o token (prazo de 20 s). A ponte confere que o MCP é o da fila: o `tools/list`, sem paginação, precisa trazer `listar_tarefas`. Com 403, com um texto de recusa por permissão ou com um `tools/list` sem `listar_tarefas`, ela para de chamar e tira a sala do mapa até o `openbot.json` mudar. Detectar não desfaz a exposição: revogue o token errado na fila.
+- **Chamadas:** só `initialize` e `tools/list` (uma vez por cliente) e `listar_tarefas`, sem filtro de estado, a cada 30 s: cerca de 2 por minuto. Sem redirect, 5 s de prazo, resposta de até 4 MiB. `http` só em `127.0.0.1`, `localhost` ou `::1`; fora do PC, `https`. O endereço é exatamente o do `/mcp`, sem usuário, query nem fragmento.
+- **O que sai da ponte** (para o navegador e, pelo espelho, para o servidor e quem é do andar): o dono de cada tarefa (até 40 caracteres), o projeto (só quando liberado na config, até 60), o estado e o horário da última atualização. Título, prazo, versão, data de criação, pareceres, dados externos, custos e texto de erro não são lidos.
+- **No mapa:** um morador por dono com tarefa na fila (até 24, por nome), papel `bot`. O estado é o da tarefa de maior peso e, no empate, da mais recente: em andamento (`spec`, `implementacao`, `revisao`, `deploy_homolog`, `deploy_prod`) conta como ocupado; `bloqueado` ou `vetado` há menos de 10 min conta como erro; o resto é livre. A ficha não oferece ação: o widget mostra **Veja no OpenBot** e, no erro, a ficha diz **Tarefa bloqueada**.
+- **Bandas:** sem `projetos` no `openbot.json`, todo mundo fica na banda única "Fila" e nenhum nome de projeto sai da ponte. Com a lista (até 32 nomes de 60 caracteres, editada à mão no arquivo), cada projeto liberado vira uma banda; quem não está na lista fica sem banda. A ponte relê o arquivo a cada 60 s.
+- **Falhas:** 429 e 503 esperam o `retry-after` (5 s a 5 min); rede e respostas inesperadas recuam começando em 5 s e dobrando até 5 min (a leitura normal segue a cada 30 s), e depois de 3 min sem resposta boa a sala sai do mapa. Com 401, sai na hora e a ponte só volta a chamar quando o `openbot.json` mudar. O motivo vai para o log, sempre com frases da própria ponte, nunca com o texto da fila.
+- **Ainda não homologado:** não há fila nenhuma em produção hoje. Tudo foi validado contra um servidor falso; a tabela de estados e o texto "Tarefa bloqueada" da ficha são proposta a validar com o Helbert antes de ligar em uma fila de verdade.
+
+## 9. MausBot: os bots de um OpenMausBot no mapa (opcional)
+A ponte lê a frota de um [OpenMausBot](https://github.com/milind-soni/OpenMausBot) (`GET /api/health`, `GET /api/auth/session` e `GET /api/bots?messages=0`) e mostra no mapa, como a sala **MausBot**, um morador por bot. A ponte só chama essas três rotas de leitura: não envia mensagem, não aprova, não muda estado e não lê mensagem nem transcrição. O token de sessão, porém, tem o escopo `client`, que no app ainda escreve (conversa e aprovações); por isso a ponte recusa qualquer sessão com `admin` e vale a permissão mínima (veja o limite em **Token**).
+
+**Vem desligado.** Sem um `mausbot.json` válido (endereço base, sem caminho), a ponte não tenta conectar, não registra nada no log e a sala MausBot não existe no mapa. Arquivo aberto a outros usuários também conta como desligado. O arquivo é gravado pelo `ponte setup` na pasta da ponte, no mesmo lugar do `openbot.json`.
+
+1. O token é opcional: sem ele, a ponte lê sem `Authorization`. O OpenMausBot pode recusar um programa sem sessão pareada (403: o app instalado exige, ou é um servidor compartilhado, que só libera o `/api/health`; o `cloud_personal` responde 403 quando o servidor só aceita `admin`); nesse caso a ponte para, a sala sai do mapa e o `setup` não grava. O token é o de uma sessão pareada de **conversa** (`openmausbot pair --phone`), no formato `omb_sess_` mais 43 caracteres. O pareamento imprime um código; a troca é `POST /api/auth/pair` com `{"code":"...","label":"..."}`, que devolve o `token`. Num servidor do app desktop, rode `openmausbot login` antes. Revogue em Settings → Devices ou com `openmausbot devices revoke ID`. Guarde o token num arquivo só seu (`umask 077; cat > ~/mausbot-token.txt`, cole e Ctrl-D). Ele não vai em argumento de comando.
+2. Rode e depois apague o arquivo:
+
+```sh
+ponte setup --plano   --mausbot http://127.0.0.1:8799
+ponte setup --aplicar --mausbot http://127.0.0.1:8799
+# com sessão (fora do PC, https):
+ponte setup --aplicar --mausbot https://mausbot.exemplo.com --mausbot-token-arquivo ~/mausbot-token.txt
+rm ~/mausbot-token.txt
+```
+
+`--sem-mausbot` desliga. Vale em até 60 s, sem reiniciar uma ponte que já seja desta versão.
+
+- **Token (opcional):** fica só em `mausbot.json` (0600) na pasta da ponte e só vai no `Authorization: Bearer` do `GET /api/auth/session` e do `GET /api/bots?messages=0`; a sonda `/api/health` é pública e vai sem token. Não vai a log, WebSocket, espelho nem histórico; o `--plano` mostra "sem token" ou `omb_sess_…` e os 4 últimos caracteres. **Limite de escrita:** o escopo `client` ainda escreve no app (conversa e aprovações). A ponte não chama nenhuma rota de escrita, mas o token, se vazar, permite escrever; use a permissão mínima e revogue em Settings → Devices ou com `openmausbot devices revoke ID`.
+- **Conferência:** o `setup` só grava depois de ler a frota (prazo de 20 s). A sonda pública `GET /api/health` precisa responder `{"app":"openmausbot"}`; a introspecção `GET /api/auth/session` confirma o tipo e os escopos: com token exige `kind:"session"` com o escopo `client` e sem `admin`; sem token exige `kind:"loopback"`. Com 403, com outro app, com outro tipo ou com `admin`, a ponte para de chamar e tira a sala do mapa até o `mausbot.json` mudar.
+- **Chamadas:** só `GET /api/health` e `GET /api/auth/session` (uma vez por cliente) e `GET /api/bots?messages=0` a cada 5 s: cerca de 12 por minuto. Sem redirect, 5 s de prazo, resposta de até 4 MiB. `http` só em `127.0.0.1`, `localhost` ou `::1`; fora do PC, `https`. O endereço é a base, sem caminho, usuário, query nem fragmento.
+- **O que sai da ponte** (para o navegador e, pelo espelho, para o servidor e quem é do andar): o id, o nome (até 40 caracteres), o time (até 60) e os três sinais de presença de cada bot. Título, descrição, tarefas, mensagens, transcrição e o texto da atividade não são repassados; da atividade só sai o booleano "esperando você". Antes de publicar, o token é removido dos campos livres e só então eles são truncados.
+- **No mapa:** um morador por bot (até 24, por nome), papel `bot`, e uma banda por time (`section`; sem time, sem banda). O estado segue a mesma conta do CLI do OpenMausBot: esperando você é pergunta; ocupado ou esperando colegas é ocupado; o resto é livre. A ficha não oferece ação: o widget mostra **Responda no MausBot** quando o bot espera você e **Veja no MausBot** no resto.
+- **Falhas:** 429 e 503 esperam o `retry-after` (5 s a 5 min); rede e respostas inesperadas recuam começando em 5 s e dobrando até 5 min (a leitura normal segue a cada 5 s), e depois de 3 min sem resposta boa a sala sai do mapa. Com 401, sai na hora e a ponte só volta a chamar quando o `mausbot.json` mudar. O motivo vai para o log, sempre com frases da própria ponte, nunca com o texto do servidor.
+- **ACL no Windows:** o `mausbot.json` e o arquivo do token são validados pela ACL (só o seu usuário, SYSTEM e Administrators); no Unix vale 0600. O caminho Windows compila e passa em `GOOS=windows go build ./...` e `GOOS=windows go vet ./...`, mas **não foi executado em Windows real nesta máquina**.
+- **Ainda não homologado:** não há OpenMausBot instalado em lugar nenhum hoje. Tudo foi validado contra um servidor falso; o token de sessão `client` aceito e o `admin` recusado, e a tabela de estados (que não distingue "falhou" nem "pausado", como o CLI) são proposta a validar com o Helbert antes de ligar em um servidor de verdade.
+
 ## Testes
 ```powershell
 go test ./...
 go vet ./...
 node --test integracoes/modelos/opencode-firmopolis.test.js
 ```
+
+As fontes `openbot` e `mausbot` são testadas só contra servidores falsos (`internal/fontes/openbot/falso_test.go` e `internal/fontes/mausbot/falso_test.go`): config ausente, aberta ou inválida, 401, nível, recuo, tetos de resposta e de moradores, e o token que nunca aparece em log, WebSocket ou espelho. Nenhum teste chama uma fila nem um OpenMausBot de verdade. No navegador, `node test_openbot.js` e `node test_mausbot.js` (na raiz do repositório) conferem o provedor do `ponte.js` até a ficha e o mapa.
 
 Um `fork/exec ...\<pacote>.test.exe: The process cannot access the file because it is being used by another process` solto, que some na rodada seguinte, é o antivírus (nesta máquina, o Kaspersky) examinando o `.test.exe` que o `go test` acabou de gerar. Nenhum teste abre os `.test.exe`. Se atrapalhar, exclua a pasta temporária do Go da varredura ou rode com `-p 1`.
 

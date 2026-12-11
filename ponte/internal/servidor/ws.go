@@ -252,13 +252,18 @@ func (s *Servidor) fecharClientes() {
 
 // snapshot e dia montam as mensagens da conexão. Chamar com s.mu.
 func (s *Servidor) snapshot() msgSnapshot {
-	// o Ninho vem depois: o teto de 48 do navegador e do espelho corta pelo fim, e os terminais
-	// ficam com a prioridade
+	// as salas das fontes vêm depois: o teto de 48 do navegador e do espelho corta pelo fim, e os
+	// terminais ficam com a prioridade
 	workspaces := s.workspaces
-	if s.tucano.Workspace != nil {
-		workspaces = append(slices.Clip(workspaces), *s.tucano.Workspace)
+	for _, sala := range []*maestri.Workspace{s.tucano.Workspace, s.openbot.Workspace, s.mausbot.Workspace} {
+		if sala != nil {
+			workspaces = append(slices.Clip(workspaces), *sala)
+		}
 	}
-	return msgSnapshot{V: 1, Tipo: "snapshot", GeradoEm: time.Now(), Workspaces: workspaces, Moradores: append(s.reg.Snapshot(), s.tucano.Moradores...),
+	moradores := append(s.reg.Snapshot(), s.tucano.Moradores...)
+	moradores = append(moradores, s.openbot.Moradores...)
+	moradores = append(moradores, s.mausbot.Moradores...)
+	return msgSnapshot{V: 1, Tipo: "snapshot", GeradoEm: time.Now(), Workspaces: workspaces, Moradores: moradores,
 		Clima: s.ambiente.Clima, DatasHoje: datas(s.ambiente.DatasHoje)}
 }
 

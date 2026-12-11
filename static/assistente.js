@@ -2,7 +2,7 @@
 // está ativa (o agentes.chat sem conexão ou recusado e a ponte local desligada, sem espelho); espera a 1ª conferência da
 // ponte para decidir. Reabre pelo Personalizar e pela faixa "Conectar uma fonte"; não abre na demonstração.
 // Passos: fontes, cidade, nome/cor/logo, times (só com o agentes.chat conectado e agentes) e pronto. O passo das fontes
-// mostra um cartão por fonte (agentes.chat, ponte local, Tucano; MausBot e OpenBot em breve) com o estado de cada uma e um
+// mostra um cartão por fonte (agentes.chat, ponte local, Tucano, MausBot e OpenBot) com o estado de cada uma e um
 // guia curto; a pessoa liga uma, várias ou nenhuma. Cada passo salva na hora, pela própria rota (/oauth/conectar, o token
 // da ponte em Ponte.usarToken, /api/clima, /api/logo e /api/marca), e todos têm "Pular". O "Conectar ao agentes.chat" sai
 // da página: grava escritorio:assistente=fontes no sessionStorage e, na volta do agentes.chat, o assistente reabre ali.
@@ -36,8 +36,11 @@ const Assistente = (() => {
   const semAgentes = () => { const c = lerConfig(); return !!c && c.agentes_chat === false; };
   const agentesAtivo = () => ["conectado", "pausa", "falha", "conferindo"].includes(conexao());
   const ponteAtiva = () => !!(ponte() && ponte().ativa());
-  const tucaninhos = () => (ponte() ? ponte().terminais().filter(t => t.provedor === "Tucano").length : 0);
-  const terminais = () => (ponte() ? ponte().terminais().filter(t => t.provedor !== "Tucano").length : 0);
+  // as três fontes que a ponte lê de fora: o provedor (como sai do ponte.js) e o plural de quem aparece no mapa
+  const FONTES_PONTE = { tucano: ["Tucano", "tucaninho", "tucaninhos"], openbot: ["OpenBot", "dono", "donos"], mausbot: ["MausBot", "bot", "bots"] };
+  const provedoresPonte = new Set(Object.values(FONTES_PONTE).map(([p]) => p));
+  const daFonte = f => (ponte() ? ponte().terminais().filter(t => t.provedor === FONTES_PONTE[f][0]).length : 0);
+  const terminais = () => (ponte() ? ponte().terminais().filter(t => !provedoresPonte.has(t.provedor)).length : 0);
   const algumaAtiva = () => agentesAtivo() || ponteAtiva();
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
   // o mesmo vocabulário da faixa da recepção e de Personalizar > Fontes de agentes (static/fontes.js)
@@ -57,9 +60,9 @@ const Assistente = (() => {
       const detalhe = n ? plural(n, "terminal", "terminais") + (onde ? ` · ${onde}` : "") : onde;
       return [compor(r.estado, detalhe), F.tipo(r.estado)];
     }
-    const n = tucaninhos(), r = F.doTucano(ponte(), n);
-    const detalhe = r.estado === F.LIGADA ? plural(n, "tucaninho", "tucaninhos") : r.detalhe;
-    return [compor(r.estado, detalhe), F.tipo(r.estado)];
+    const [, um, varios] = FONTES_PONTE[f], n = daFonte(f);   // sem ninguém da fonte no mapa: desligada, sem alarme
+    if (n > 0) return [compor(F.LIGADA, plural(n, um, varios)), F.tipo(F.LIGADA)];
+    return [compor(F.DESLIGADA, F.daPonte(ponte()).estado === F.LIGADA ? `sem ${varios}` : "precisa da ponte ligada"), F.tipo(F.DESLIGADA)];
   }
   function mostrarConexao() {   // o guia do agentes.chat: o mesmo texto de antes, com o "Reconectar" quando recusou
     const c = conexao(), erro = typeof estadoAgora().erro === "string" ? estadoAgora().erro : "";
@@ -78,22 +81,20 @@ const Assistente = (() => {
     $("as-base").hidden = !troca; texto($("as-base"), troca);
   }
   function mostrarFontes() {
-    const F = fonte();
-    for (const f of ["agenteschat", "ponte", "tucano"]) {
+    for (const f of ["agenteschat", "ponte", "tucano", "mausbot", "openbot"]) {
       const [t, tipo] = estadoDaFonte(f), e = $(`as-e-${f}`);
       texto(e, t); e.className = "as-fonte-estado" + (tipo ? ` ${tipo}` : "");
       const bt = document.querySelector(`#assistente [data-guia="${f}"]`);
       texto(bt, tipo === "ok" ? "Ver o guia" : "Como ligar");
       bt.closest(".as-fonte").classList.toggle("ativa", tipo === "ok");
     }
-    for (const f of ["mausbot", "openbot"]) {   // fontes que ainda não existem: desligadas, sem alarme
-      const e = $(`as-e-${f}`), r = F.emBreve();
-      texto(e, compor(r.estado, r.detalhe)); if (e) e.className = "as-fonte-estado";
-    }
     mostrarConexao();
     const p = ponte();
     if (p) { const [t, tipo] = estadoDaFonte("ponte"); texto($("as-pt-estado"), p.situacao() === "desligada" && !p.ativa() ? "" : t); $("as-pt-estado").className = "as-status" + (tipo ? ` ${tipo}` : ""); }
     const [tt, ttipo] = estadoDaFonte("tucano"); texto($("as-tc-estado"), tt); $("as-tc-estado").className = "as-status" + (ttipo ? ` ${ttipo}` : "");
+    for (const [f, id] of [["mausbot", "as-mb-estado"], ["openbot", "as-ob-estado"]]) {
+      const [t, tipo] = estadoDaFonte(f); texto($(id), t); $(id).className = "as-status" + (tipo ? ` ${tipo}` : "");
+    }
     const rec = $("as-pt-reconectar");   // a ponte caiu e está tentando de novo: dá para reconectar na hora
     if (rec) rec.hidden = !(p && p.situacao() === "sem-ponte" && typeof p.reconectar === "function");
     seguir(secao("fontes"), algumaAtiva());
@@ -108,11 +109,11 @@ const Assistente = (() => {
     if (f) $(`as-guia-${f}`).querySelector(".as-guia-titulo").focus();
     else if (antes) { const bt = document.querySelector(`#assistente [data-guia="${antes}"]`); if (bt) bt.focus(); }
   }
-  // as famílias fiéis de cada fonte, na mesma cara do mapa (sprites.js); as que vêm em breve saem como terminalzinho apagado
+  // as famílias fiéis de cada fonte, na mesma cara do mapa (sprites.js); OpenBot e MausBot saem como terminalzinho na cor da fonte
   const FAMILIA = { agenteschat: c => Sprites.bichinho(c, 0, 21, 0, false, 2, 0, "acenar"),
     ponte: c => Sprites.terminal(c, 4, 20, 0, false, 1, 0, "acenar", { provedor: "Claude Code", nome: "Claude Code" }),
     tucano: c => Sprites.terminal(c, 4, 20, 0, false, 1, 0, "acenar", { provedor: "Tucano", nome: "Tucano", setor: "" }),
-    mausbot: c => Sprites.terminal(c, 4, 20, 0, false, 3, 0, "dormir"), openbot: c => Sprites.terminal(c, 4, 20, 0, false, 4, 0, "dormir") };
+    mausbot: c => Sprites.terminal(c, 4, 20, 0, false, 3, 0, "acenar"), openbot: c => Sprites.terminal(c, 4, 20, 0, false, 4, 0, "acenar") };
   function desenharFamilias() {
     if (!window.Sprites) return;
     for (const li of document.querySelectorAll("#assistente .as-fonte")) {
@@ -291,14 +292,9 @@ const Assistente = (() => {
   // Personalizar > Fontes de agentes: o estado de cada fonte, discreto, e o Conectar/Reconectar do agentes.chat só quando falta
   function mostrarCartao() {
     if (!$("a-fontes")) return;
-    const F = fonte();
-    for (const f of ["agenteschat", "ponte", "tucano"]) {
+    for (const f of ["agenteschat", "ponte", "tucano", "mausbot", "openbot"]) {
       const [t, tipo] = estadoDaFonte(f), e = $(`pf-${f}`);
       texto(e, t); e.className = "pf-estado" + (tipo ? ` ${tipo}` : "");
-    }
-    for (const f of ["mausbot", "openbot"]) {   // fontes que ainda não existem: desligadas, sem alarme
-      const e = $(`pf-${f}`), r = F.emBreve();
-      texto(e, compor(r.estado, r.detalhe)); if (e) e.className = "pf-estado";
     }
     const c = conexao(), bt = $("pf-conectar");
     bt.hidden = semAgentes() || (c !== "sem_conexao" && c !== "recusada" && c !== "outra_org");

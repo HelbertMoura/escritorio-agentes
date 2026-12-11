@@ -172,8 +172,8 @@ function criarPonte(respostaSrv, tokenSalvo) {
     const dialogo = $("assistente");
     dialogo.showModal = () => { dialogo.open = true; dialogo.aberturas = (dialogo.aberturas || 0) + 1; };
     const passos = ["fontes", "cidade", "marca", "times", "pronto"].map(p => { const s = el({ dataset: { passo: p } }); const b = el(); s.querySelector = () => b; return s; });
-    const guias = ["agenteschat", "ponte", "tucano"].map(g => { const d = el({ dataset: { guiaDe: g } }); d.querySelector = () => el(); return d; });
-    const botoesGuia = Object.fromEntries(["agenteschat", "ponte", "tucano"].map(f => { const li = el(); return [f, el({ dataset: { guia: f }, closest: () => li, li })]; }));
+    const guias = ["agenteschat", "ponte", "tucano", "mausbot", "openbot"].map(g => { const d = el({ dataset: { guiaDe: g } }); d.querySelector = () => el(); return d; });
+    const botoesGuia = Object.fromEntries(["agenteschat", "ponte", "tucano", "mausbot", "openbot"].map(f => { const li = el(); return [f, el({ dataset: { guia: f }, closest: () => li, li })]; }));
     dialogo.querySelectorAll = sel => (sel === "[data-guia]" ? Object.values(botoesGuia) : []);
     const ctx = {
       document: {
@@ -209,12 +209,12 @@ function criarPonte(respostaSrv, tokenSalvo) {
     assert.equal($("as-e-agenteschat").textContent, "Desligada");
     assert.equal($("as-e-ponte").textContent, "Desligada");
     assert.equal($("as-e-tucano").textContent, "Desligada · precisa da ponte ligada");
-    assert.equal($("as-e-mausbot").textContent, "Desligada · Em breve", "as fontes futuras já aparecem desligadas");
-    assert.equal($("as-e-openbot").textContent, "Desligada · Em breve");
+    assert.equal($("as-e-mausbot").textContent, "Desligada · precisa da ponte ligada", "as fontes que chegam pela ponte aparecem desligadas, sem alarme");
+    assert.equal($("as-e-openbot").textContent, "Desligada · precisa da ponte ligada");
     assert.equal(sessao.get("escritorio:assistente-visto"), "1");
     assert.equal($("pf-agenteschat").textContent, "Desligada", "o cartão do Personalizar também");
-    assert.equal($("pf-mausbot").textContent, "Desligada · Em breve");
-    assert.equal($("pf-openbot").textContent, "Desligada · Em breve");
+    assert.equal($("pf-mausbot").textContent, "Desligada · precisa da ponte ligada");
+    assert.equal($("pf-openbot").textContent, "Desligada · precisa da ponte ligada");
     assert.equal($("pf-conectar").hidden, false);
     assert.equal($("pf-conectar").textContent, "Conectar ao agentes.chat");
   }
@@ -222,18 +222,26 @@ function criarPonte(respostaSrv, tokenSalvo) {
     const { dialogo } = criarAssistente({ estado: { conexao: "sem_conexao" }, ponte: ponteFalsa(), visto: true });
     assert.equal(dialogo.aberturas, undefined);
   }
-  {   // a ponte ativa é fonte: sem agentes.chat, o assistente não abre sozinho, e os cartões contam terminais e tucaninhos
-    const terminais = [{ provedor: "Codex" }, { provedor: "Claude Code" }, { provedor: "Tucano" }];
+  {   // a ponte ativa é fonte: sem agentes.chat, o assistente não abre sozinho, e os cartões contam terminais, tucaninhos, donos e bots
+    const terminais = [{ provedor: "Codex" }, { provedor: "Claude Code" }, { provedor: "Tucano" }, { provedor: "OpenBot" }, { provedor: "MausBot" }];
     const { A, $, dialogo, passos } = criarAssistente({ estado: { conexao: "recusada" }, ponte: ponteFalsa({ ativa: true, situacao: "ligada", terminais }) });
     assert.equal(dialogo.aberturas, undefined, "com uma fonte ativa, nada de modal por cima do mapa");
-    assert.equal($("pf-ponte").textContent, "Ligada · 2 terminais");
+    assert.equal($("pf-ponte").textContent, "Ligada · 2 terminais", "os donos e os bots não contam como terminais");
     assert.equal($("pf-tucano").textContent, "Ligada · 1 tucaninho");
+    assert.equal($("pf-openbot").textContent, "Ligada · 1 dono");
+    assert.equal($("pf-mausbot").textContent, "Ligada · 1 bot");
     assert.equal($("pf-agenteschat").textContent, "Indisponível");
     assert.equal($("pf-conectar").textContent, "Reconectar o agentes.chat", "o reconectar fica discreto no Personalizar");
     A.abrir("fontes");
     assert.equal(dialogo.aberturas, 1);
     const seguir = passos.find(x => x.dataset.passo === "fontes").querySelector("[data-seguir]");
     assert.equal(seguir.textContent, "Seguir", "com alguma fonte ativa, o passo segue em vez de pular");
+  }
+  {   // a ponte ligada, sem ninguém das fontes que chegam por ela: desligadas, sem alarme, com o motivo
+    const { $ } = criarAssistente({ estado: { conexao: "sem_conexao" }, ponte: ponteFalsa({ ativa: true, situacao: "ligada", terminais: [{ provedor: "Codex" }] }) });
+    assert.equal($("pf-tucano").textContent, "Desligada · sem tucaninhos");
+    assert.equal($("pf-openbot").textContent, "Desligada · sem donos");
+    assert.equal($("pf-mausbot").textContent, "Desligada · sem bots");
   }
   {   // a abertura sozinha espera a 1ª conferência da ponte, e não abre se ela trouxer uma fonte
     const p = ponteFalsa({ conferida: false });
@@ -257,7 +265,7 @@ function criarPonte(respostaSrv, tokenSalvo) {
     assert.equal(dialogo.aberturas, 1);
     botoesGuia.ponte.disparar("click");
     assert.equal($("as-fontes").hidden, true);
-    assert.deepEqual(guias.map(g => g.hidden), [true, false, true]);
+    assert.deepEqual(guias.map(g => g.hidden), [true, false, true, true, true]);
     assert.equal($("as-voltar").hidden, false);
     assert.equal($("as-cmd-setup").textContent, "ponte setup --aplicar --origem https://escritorio.exemplo.com");
     $("as-pt-token").value = "errado";

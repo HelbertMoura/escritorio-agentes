@@ -7,6 +7,8 @@
 //	ponte setup --plano | --aplicar --origem URL | --sem-origem URL
 //	ponte setup --plano | --aplicar --espelho URL --chave-espelho CHAVE | --sem-espelho
 //	ponte setup --plano | --aplicar --tucano URL --tucano-chave-arquivo ARQUIVO | --sem-tucano
+//	ponte setup --plano | --aplicar --openbot URL --openbot-token-arquivo ARQUIVO | --sem-openbot
+//	ponte setup --plano | --aplicar --mausbot URL [--mausbot-token-arquivo ARQUIVO] | --sem-mausbot
 //	ponte conectar URL CHAVE [--servico]
 //	ponte hook <claude|agy|codex|mcode>
 //	ponte decidir <claude|codex>
@@ -36,6 +38,8 @@ import (
 	"syscall"
 
 	"firmopolis/ponte/internal/clima"
+	"firmopolis/ponte/internal/fontes/mausbot"
+	"firmopolis/ponte/internal/fontes/openbot"
 	"firmopolis/ponte/internal/fontes/tucano"
 	"firmopolis/ponte/internal/historico"
 	"firmopolis/ponte/internal/servidor"
@@ -164,6 +168,14 @@ func rodar(porta int, demo bool) error {
 		op.TucanoRele = func() (servidor.ConfigTucanoRele, bool) { return servidor.LerTucanoRele(config) }
 		if c, ok := tucano.LerConfig(config); ok {
 			log.Printf("tucano: ligado em %s (ponte setup --sem-tucano desliga)", c.URL) // nunca a chave
+		}
+		op.OpenBot = func() (openbot.Config, bool) { return openbot.LerConfig(config) }
+		op.MausBot = func() (mausbot.Config, bool) { return mausbot.LerConfig(config) }
+		if c, ok := openbot.LerConfig(config); ok {
+			log.Printf("openbot: ligado em %s (ponte setup --sem-openbot desliga)", c.URL) // nunca o token
+		}
+		if c, ok := mausbot.LerConfig(config); ok {
+			log.Printf("mausbot: ligado em %s (ponte setup --sem-mausbot desliga)", c.URL) // nunca o token
 		}
 	}
 
