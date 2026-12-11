@@ -672,8 +672,9 @@ func TestOpenBotTokenRefletidoNaoEscapa(t *testing.T) {
 		t.Fatal(err)
 	}
 	entrega, _ := json.Marshal(ts)
-	segredo := tokenTeste[4:]
-	if strings.Contains(string(entrega), segredo) || strings.Contains(string(entrega), tokenTeste) {
+	// sem a correção, o truncamento em 40/60 runas deixaria os primeiros 10 caracteres do token no
+	// campo: qualquer corrida de 8 já reprova.
+	if temCorridaDeToken(string(entrega), tokenTeste) {
 		t.Fatalf("token no campo publicado: %s", entrega)
 	}
 	for _, tre := range ts {
@@ -681,6 +682,19 @@ func TestOpenBotTokenRefletidoNaoEscapa(t *testing.T) {
 			t.Fatalf("campo truncado antes de filtrar: %+v", tre)
 		}
 	}
+}
+
+// temCorridaDeToken diz se o texto tem alguma sequência de 8 ou mais caracteres do token.
+func temCorridaDeToken(texto, token string) bool {
+	if len(token) < 8 {
+		return strings.Contains(texto, token)
+	}
+	for i := 0; i+8 <= len(token); i++ {
+		if strings.Contains(texto, token[i:i+8]) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestOpenBotSemTokenTrataCorridaCurta(t *testing.T) {
@@ -696,7 +710,9 @@ func TestOpenBotSemTokenTrataCorridaCurta(t *testing.T) {
 func TestOpenBotHoraDaTarefaEscolhida(t *testing.T) {
 	agora := time.Date(2026, 12, 11, 11, 0, 0, 0, time.UTC)
 	antigo, novo := agora.Add(-time.Hour), agora.Add(-time.Minute)
-	// a mesma pessoa continua ocupada, mas a tarefa escolhida é outra, mais recente: a hora é a da nova
+	// a mesma pessoa continua ocupada, mas a tarefa escolhida é outra, mais recente: a hora é a da nova.
+	// A regra antiga (que reusava o desde do morador anterior quando o estado visual era igual) deixaria
+	// a hora da tarefa velha; aqui a chamada nem aceita mais um "antes".
 	_, ms := Montar([]Tarefa{{ID: 1, Dono: "Trinity", Estado: "implementacao", AtualizadoEm: antigo}}, nil, agora, nil)
 	_, ms = Montar([]Tarefa{{ID: 2, Dono: "Trinity", Estado: "implementacao", AtualizadoEm: novo}}, nil, agora, nil)
 	if len(ms) != 1 || !ms[0].Desde.Equal(novo) {

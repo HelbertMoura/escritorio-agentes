@@ -285,7 +285,7 @@ func TestMausBotDecodificaSoOsCamposPermitidos(t *testing.T) {
 	}
 }
 
-func TestMausBotSoAsDuasChamadas(t *testing.T) {
+func TestMausBotSoAsTresChamadas(t *testing.T) {
 	f := novoFalso(t)
 	f.bots = []map[string]any{bot("b1", "Trinity", "Produto", "", true, false)}
 	// com token: Bearer só na frota; a sonda é pública
@@ -702,8 +702,9 @@ func TestMausBotTokenRefletidoNaoEscapa(t *testing.T) {
 		t.Fatal(err)
 	}
 	entrega, _ := json.Marshal(bs)
-	segredo := tokenTeste[9:]
-	if strings.Contains(string(entrega), segredo) || strings.Contains(string(entrega), tokenTeste) {
+	// sem a correção, o truncamento em 40/60 runas deixaria os primeiros 10 caracteres do token no
+	// campo: qualquer corrida de 8 já reprova.
+	if temCorridaDeToken(string(entrega), tokenTeste) {
 		t.Fatalf("token no campo publicado: %s", entrega)
 	}
 	for _, b := range bs {
@@ -711,6 +712,19 @@ func TestMausBotTokenRefletidoNaoEscapa(t *testing.T) {
 			t.Fatalf("campo truncado antes de filtrar: %+v", b)
 		}
 	}
+}
+
+// temCorridaDeToken diz se o texto tem alguma sequência de 8 ou mais caracteres do token.
+func temCorridaDeToken(texto, token string) bool {
+	if len(token) < 8 {
+		return strings.Contains(texto, token)
+	}
+	for i := 0; i+8 <= len(token); i++ {
+		if strings.Contains(texto, token[i:i+8]) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestMausBotTransicaoUsaHoraNova(t *testing.T) {
