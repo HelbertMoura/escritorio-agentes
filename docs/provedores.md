@@ -4,7 +4,7 @@ Um provedor é um programa ou serviço cujos agentes aparecem no mapa pela ponte
 
 ## 1. Na ponte (Go)
 
-1. **Uma pasta por fonte:** `ponte/internal/fontes/<nome>/`, com o mesmo corte do `fontes/tucano/`:
+1. **Uma pasta por fonte:** `ponte/internal/fontes/<nome>/`, com o mesmo corte do `fontes/tucano/` (outros dois exemplos: `fontes/openbot/` e `fontes/mausbot/`):
    - `config.go`: o arquivo de config na pasta da ponte (`<nome>.json`, 0600). Sem arquivo válido, a fonte fica desligada: não conecta e não registra nada no log. Arquivo aberto a outros usuários também conta como desligado.
    - `cliente.go`: só as chamadas de leitura, com prazo, teto de resposta e campos explícitos. O que não vai ao mapa (instruções, conversas, custos, texto de erro) nem é decodificado.
    - `mapa.go`: uma função pura que monta os moradores do contrato v1 (`mundo.Morador`) e o workspace.
@@ -27,7 +27,7 @@ Sem família própria, o agente sai como terminalzinho, na cor do programa. Para
 ## 4. Testes
 
 - **Go:** um servidor falso como o `fontes/tucano/falso_test.go`, com testes para config ausente ou aberta a outros (desligado), nível errado, falhas com recuo, tetos e a chave que nunca aparece em log, WebSocket ou espelho.
-- **JS:** um teste como o `test_sprites_tucano.js` (a família desenha em todas as ações e cabe na miniatura de 22 px) e outro como o `test_tucano.js` (o provedor chega do `ponte.js` à ficha e ao mapa). Rode a suíte inteira: `test_sprites_tucano.js`, `test_tucano.js` e `test_marcador_espera.js` precisam seguir verdes.
+- **JS:** um teste como o `test_sprites_tucano.js` (a família desenha em todas as ações e cabe na miniatura de 22 px) e outro como o `test_tucano.js` (o provedor chega do `ponte.js` à ficha e ao mapa; `test_openbot.js` e `test_mausbot.js` seguem o mesmo molde). Rode a suíte inteira: `test_sprites_tucano.js`, `test_tucano.js`, `test_openbot.js`, `test_mausbot.js` e `test_marcador_espera.js` precisam seguir verdes.
 
 ## 5. A regra de arte
 

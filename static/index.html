@@ -736,7 +736,7 @@
           <h2 class="faq-grupo">Usar o escritório</h2>
           <div class="cartao faq-lista">
             <details><summary>O que é este escritório?</summary><p>Uma visão ao vivo do seu time de agentes de IA, desenhada como um escritório em pixel art. Os agentes chegam das fontes que você ligar (veja “Quais fontes de agentes existem?”). Cada agente tem uma mesa na sala do seu time; quando recebe uma tarefa, vai para a mesa e digita; quando fica livre, vai para a sala comunal jogar, conversar ou tomar café.</p></details>
-            <details><summary>Quais fontes de agentes existem?</summary><p>Três, e dá para ligar uma, várias ou nenhuma: o <strong>agentes.chat</strong> (os bichinhos de feltro do seu workspace), a <strong>ponte local</strong> (os terminalzinhos do Maestri, Claude Code, Codex, agy, OpenCode e MiniMax deste computador, ou de outra máquina pelo espelho) e o <strong>Tucano</strong> (os tucaninhos, pela ponte, na sala Ninho). MausBot e OpenBot vêm em breve. Cada fonte tem um guia curto no assistente de instalação: Personalizar &gt; Assistente de instalação, no passo das fontes. O estado de cada uma fica em Personalizar &gt; Fontes de agentes.</p></details>
+            <details><summary>Quais fontes de agentes existem?</summary><p>Cinco, e dá para ligar uma, várias ou nenhuma: o <strong>agentes.chat</strong> (os bichinhos de feltro do seu workspace), a <strong>ponte local</strong> (os terminalzinhos do Maestri, Claude Code, Codex, agy, OpenCode e MiniMax deste computador, ou de outra máquina pelo espelho), o <strong>Tucano</strong> (os tucaninhos, pela ponte, na sala Ninho), o <strong>MausBot</strong> (os bots do OpenMausBot, pela ponte) e o <strong>OpenBot</strong> (os donos das tarefas da fila, pela ponte). Cada fonte tem um guia curto no assistente de instalação: Personalizar &gt; Assistente de instalação, no passo das fontes. O estado de cada uma fica em Personalizar &gt; Fontes de agentes.</p></details>
             <details><summary>O que significam o “!” e o “?”?</summary><p>“!” (âmbar, com a mão levantada): o agente espera a sua aprovação. “?” (azul): ele tem uma pergunta para você. Tocar no selo abre o pedido certo: no agentes.chat, para os bichinhos; na ficha, para os terminalzinhos e os tucaninhos; os mesmos pedidos aparecem em “Esperando você”, com há quanto tempo cada um espera.</p></details>
             <details><summary>Dá para ler as conversas dos agentes por aqui?</summary><p>Dá, se quem instalou ligou as conversas (<code>"conversas": "ler"</code> no <code>times.json</code>; vem desligado). Aí a página Conversas mostra a lista do dia: primeiro o que espera você, depois as tarefas em andamento e as que terminaram hoje, até a meia-noite de Brasília. A ficha do agente ganha “Ver conversa”. Aparecem as 20 mensagens mais recentes de cada conversa, lidas só quando você abre; numa tarefa que já terminou, só até o fim dela. Os nomes das pessoas e os anexos não aparecem (só a contagem). Quem tem a senha, ou vê uma tela logada, lê o que a conta conectada ao agentes.chat lê. A lista fica só na memória: some à meia-noite e quando o serviço reinicia. Com <code>"conversas": "responder"</code> (e a conexão com o agentes.chat com permissão de escrita), dá também para mandar mensagens nas conversas diretas de hoje que esperam sua resposta ou já terminaram (em canal, por enquanto, responda no agentes.chat): o primeiro envio pede a senha do escritório e abre o modo resposta por 1 hora neste navegador, renovado a cada envio e fechado de vez em 8 horas ou no “Fechar agora” do selo. A mensagem sai como a conta conectada, marcada “via Firmópolis”, e pode começar uma tarefa nova do agente. Imagens e arquivos continuam no agentes.chat. Não abra o modo numa tela que outras pessoas usam. Na demonstração e na Simulação, as conversas não aparecem.</p></details>
             <details><summary>Como vejo a próxima pendência?</summary><p>Abra Pendências no mapa e, se quiser, escolha uma origem e um tipo. Próxima pendência abre a ficha mais antiga da lista. Volte ao painel para avançar. Cada terminal conta uma vez, e a ficha reúne os pedidos dele. Os horários desconhecidos ficam no fim. Para responder ou revisar, use as ações da ficha.</p></details>
@@ -770,7 +770,7 @@
           </div>
           <h2 class="faq-grupo">Segurança e instalação</h2>
           <div class="cartao faq-lista">
-            <details><summary>Isso gasta tokens ou usa IA?</summary><p>Não. Com o agentes.chat ligado, o servidor só o lê a cada 30 segundos pelo conector de apps externos (MCP), com permissão só de leitura (escrita só no modo <code>"responder"</code>, se ligado). A ponte local só recebe os avisos dos programas e lê o Tucano, sem chamar modelo. Tudo o que você vê (animações, conversas, sons) é desenhado no seu navegador, sem modelo de IA.</p></details>
+            <details><summary>Isso gasta tokens ou usa IA?</summary><p>Não. Com o agentes.chat ligado, o servidor só o lê a cada 30 segundos pelo conector de apps externos (MCP), com permissão só de leitura (escrita só no modo <code>"responder"</code>, se ligado). A ponte local só recebe os avisos dos programas e lê o Tucano, o MausBot e o OpenBot, sem chamar modelo. Tudo o que você vê (animações, conversas, sons) é desenhado no seu navegador, sem modelo de IA.</p></details>
             <details><summary>Quem consegue abrir o escritório?</summary><p>Quem chega ao endereço e tem usuário e senha. Instalado com o <code>instalar.sh</code>, o escritório fica só na sua rede Tailscale: no celular, basta ligar o app da Tailscale e abrir o endereço.</p><p>Num endereço público (Docker ou Coolify), qualquer pessoa vê a tela de entrar, com o nome e o logo, e a senha passa a ser a única barreira. Use uma senha longa (14 caracteres ou mais, ou uma frase) e crie o usuário logo depois de instalar. Se puder, ponha uma camada na frente, como Cloudflare Access, Tailscale ou uma lista de IPs no proxy. Os detalhes estão na seção Segurança do README.</p></details>
             <details><summary>Esqueci a senha. E agora?</summary><p>Apague o usuário e as sessões, reinicie o serviço e leia o novo código de primeiro acesso para criar o usuário de novo.</p><p>Instalado com o <code>instalar.sh</code>:</p><p class="comandos"><code class="cmd">sudo rm /var/lib/escritorio/usuarios.json /var/lib/escritorio/sessoes.json</code> <code class="cmd">sudo systemctl restart escritorio</code> <code class="cmd">sudo cat /var/lib/escritorio/codigo-primeiro-acesso.txt</code></p><p>No Docker, troque <code>&lt;container&gt;</code> pelo nome que aparece em <code>docker ps</code> (no Coolify, rode no Terminal do serviço só o que vem depois de <code>&lt;container&gt;</code> e reinicie pelo painel):</p><p class="comandos"><code class="cmd">docker exec &lt;container&gt; rm /dados/usuarios.json /dados/sessoes.json</code> <code class="cmd">docker restart &lt;container&gt;</code> <code class="cmd">docker exec -it &lt;container&gt; python3 -I -B escritorio.py codigo</code></p></details>
             <details><summary>Como conecto (ou reconecto) ao agentes.chat?</summary><p>O agentes.chat é uma das fontes, e não é obrigatório. Para ligar, abra o assistente de instalação (Personalizar &gt; Assistente de instalação, ou “Conectar uma fonte” na faixa acima do mapa, que aparece enquanto nenhuma fonte está ligada) e, no passo das fontes, o guia do agentes.chat. O link também está aqui: <a href="/oauth/conectar" data-conectar>Conectar ao agentes.chat</a>. Autorize com uma conta da organização do escritório; na volta, a primeira leitura sai na hora. Se o guia disser que o agentes.chat está indisponível, o servidor está sem a <code>AGENTES_ORG</code>: quem administra define a variável e reinicia o serviço. “Copiar o link”, no guia, serve para abrir a conexão em outra aba ou navegador.</p><p>Se o agentes.chat recusar a leitura (HTTP 401, 402 ou 403), o guia e Personalizar &gt; Fontes de agentes mostram “Recusou a leitura”: confira se a conta conectada é da organização e se o plano permite apps externos, e use “Reconectar”. O endereço que você abre precisa ser o mesmo de <code>ESCRITORIO_BASE</code>, porque é para lá que o agentes.chat devolve você; se não for, o guia avisa.</p><p>Com as conversas desligadas ou em <code>"ler"</code>, o escritório só pede leitura; se o agentes.chat conceder mais que isso, a conexão é recusada. Com <code>"responder"</code>, ele pede também escrita (“Lê e manda tarefas”, na tela de autorização), para mandar as mensagens que você escrever na página Conversas; permissão de administrar é recusada sempre. Trocar de modo pede uma conexão nova. Os detalhes estão na seção Segurança do README.</p></details>
@@ -850,15 +850,15 @@
             <div class="as-fonte-txt"><h3 id="as-n-tucano">Tucano</h3><p>Os tucaninhos do seu Tucano, pela ponte, na sala Ninho.</p><p class="as-fonte-estado" id="as-e-tucano"></p></div>
             <button class="botao secundario" type="button" data-guia="tucano" aria-describedby="as-n-tucano as-e-tucano">Como ligar</button>
           </li>
-          <li class="as-fonte as-breve" data-fonte="mausbot">
+          <li class="as-fonte" data-fonte="mausbot">
             <canvas class="as-fonte-sprite" width="44" height="44" aria-hidden="true"></canvas>
-            <div class="as-fonte-txt"><h3>MausBot</h3><p class="as-fonte-estado" id="as-e-mausbot"></p></div>
-            <span class="as-selo-breve" aria-hidden="true">Em breve</span>
+            <div class="as-fonte-txt"><h3 id="as-n-mausbot">MausBot</h3><p>Os bots do seu OpenMausBot, pela ponte, na sala do time de cada um.</p><p class="as-fonte-estado" id="as-e-mausbot"></p></div>
+            <button class="botao secundario" type="button" data-guia="mausbot" aria-describedby="as-n-mausbot as-e-mausbot">Como ligar</button>
           </li>
-          <li class="as-fonte as-breve" data-fonte="openbot">
+          <li class="as-fonte" data-fonte="openbot">
             <canvas class="as-fonte-sprite" width="44" height="44" aria-hidden="true"></canvas>
-            <div class="as-fonte-txt"><h3>OpenBot</h3><p class="as-fonte-estado" id="as-e-openbot"></p></div>
-            <span class="as-selo-breve" aria-hidden="true">Em breve</span>
+            <div class="as-fonte-txt"><h3 id="as-n-openbot">OpenBot</h3><p>Os donos das tarefas da fila do OpenBot, pela ponte.</p><p class="as-fonte-estado" id="as-e-openbot"></p></div>
+            <button class="botao secundario" type="button" data-guia="openbot" aria-describedby="as-n-openbot as-e-openbot">Como ligar</button>
           </li>
         </ul>
       </div>
@@ -909,6 +909,30 @@
         </ol>
         <p id="as-tc-estado" class="as-status" role="status"></p>
         <p class="ajuda">Responder aos tucaninhos por aqui é opcional: usa outra chave, de nível <strong>Falar</strong>, e o relé do servidor. Veja <a id="as-tc-guia" href="https://github.com/HelbertMoura/escritorio-agentes/blob/main/ponte/README.md#responder-pelo-firmópolis-opcional" target="_blank" rel="noopener noreferrer">o guia da ponte (abre em nova aba)</a>.</p>
+      </div>
+      <div id="as-guia-mausbot" class="as-guia" data-guia-de="mausbot" hidden>
+        <h3 class="as-guia-titulo" tabindex="-1">MausBot</h3>
+        <p class="ajuda">Os bots do OpenMausBot chegam pela ponte local: ligue a ponte primeiro. A ponte só lê o nome, o time e o estado de cada bot; a conversa fica no MausBot.</p>
+        <ol class="as-guia-passos">
+          <li>No OpenMausBot, pegue o token de uma sessão pareada (começa com <code>omb_sess_</code>). Sem token, a ponte tenta ler sem sessão e o OpenMausBot pode recusar; nesse caso, use o token.</li>
+          <li>Guarde o token num arquivo só seu (cole e aperte Ctrl+D):
+            <div class="as-cmd"><code id="as-cmd-mausbot-token">umask 077; cat &gt; ~/mausbot-token.txt</code><button class="botao secundario" type="button" data-copiar="as-cmd-mausbot-token" aria-label="Copiar o comando de guardar o token">Copiar</button></div></li>
+          <li>Ligue o MausBot na ponte, com o endereço do seu OpenMausBot, e apague o arquivo:
+            <div class="as-cmd"><code id="as-cmd-mausbot">ponte setup --aplicar --mausbot http://127.0.0.1:8799 --mausbot-token-arquivo ~/mausbot-token.txt &amp;&amp; rm ~/mausbot-token.txt</code><button class="botao secundario" type="button" data-copiar="as-cmd-mausbot" aria-label="Copiar o comando de ligar o MausBot">Copiar</button></div></li>
+        </ol>
+        <p id="as-mb-estado" class="as-status" role="status"></p>
+      </div>
+      <div id="as-guia-openbot" class="as-guia" data-guia-de="openbot" hidden>
+        <h3 class="as-guia-titulo" tabindex="-1">OpenBot</h3>
+        <p class="ajuda">Os donos das tarefas da fila do OpenBot chegam pela ponte local: ligue a ponte primeiro. A ponte só lê o quadro (dono, projeto, estado e hora); resolver é no OpenBot.</p>
+        <ol class="as-guia-passos">
+          <li>No OpenBot, emita um token da fila para a ponte (começa com <code>dmf_</code>).</li>
+          <li>Guarde o token num arquivo só seu (cole e aperte Ctrl+D):
+            <div class="as-cmd"><code id="as-cmd-openbot-token">umask 077; cat &gt; ~/openbot-token.txt</code><button class="botao secundario" type="button" data-copiar="as-cmd-openbot-token" aria-label="Copiar o comando de guardar o token">Copiar</button></div></li>
+          <li>Ligue o OpenBot na ponte, com o endereço do MCP da fila, e apague o arquivo:
+            <div class="as-cmd"><code id="as-cmd-openbot">ponte setup --aplicar --openbot http://127.0.0.1:7410/mcp --openbot-token-arquivo ~/openbot-token.txt &amp;&amp; rm ~/openbot-token.txt</code><button class="botao secundario" type="button" data-copiar="as-cmd-openbot" aria-label="Copiar o comando de ligar o OpenBot">Copiar</button></div></li>
+        </ol>
+        <p id="as-ob-estado" class="as-status" role="status"></p>
       </div>
       <div class="acoes"><button id="as-voltar" class="botao secundario" type="button" hidden>Voltar às fontes</button><button class="botao fantasma" type="button" data-seguir>Pular</button></div>
     </section>

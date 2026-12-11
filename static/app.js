@@ -1887,6 +1887,10 @@ addEventListener("acesso:suspender", () => {
 const ESPERA_TERM = { aprovacao: "pede aprovação", pergunta: "tem uma pergunta", erro: "parou com um erro" };
 const terminaisDaPonte = () => (window.Ponte && window.Sprites ? Ponte.terminais() : []);
 const situacaoTerminal = d => (d.estado === "ocupado" ? "trab" : Object.hasOwn(ESPERA_TERM, d.estado) ? "esp" : "livres");
+// as fontes que a ponte lê de fora (Tucano, OpenBot e MausBot): o widget e a ficha dizem onde resolver, sem prometer resposta por aqui
+const FONTES_DA_PONTE = new Set(["Tucano", "OpenBot", "MausBot"]);
+const fontePonte = d => (FONTES_DA_PONTE.has(d.provedor) ? d.provedor : "");
+const esperaDe = d => (d.provedor === "OpenBot" && d.estado === "erro" ? "tem uma tarefa bloqueada" : ESPERA_TERM[d.estado]);
 const ehTucano = d => d.provedor === "Tucano";
 const acaoEspera = d => (ehTucano(d) && d.estado === "erro" ? "erro" : "esperar");   // o sprite do tucaninho tem a pose do erro
 function miniTerminal(d, espera) {
@@ -1906,11 +1910,12 @@ function focarTerminal(d) {
 function linhaTerminal(d, espera, navegar) {
   const nome = d.nome === d.provedor ? d.nome : `${d.nome} · ${d.provedor}`;
   const ir = elem("button", "linha-ir" + (espera ? "" : " linha-widget")), txt = elem("span", "txt"), quem = elem("span", "quem"); ir.type = "button";
-  quem.append(elem("strong", null, nome), espera ? ` ${ESPERA_TERM[d.estado]}` : "");
-  const onde = ehTucano(d) ? "Tucano" : "terminal", pede = ehTucano(d) && d.estado === "aprovacao" ? "Aprove" : "Responda";
+  quem.append(elem("strong", null, nome), espera ? ` ${esperaDe(d)}` : "");
+  const fonte = fontePonte(d), onde = fonte || "terminal";
+  const pede = ehTucano(d) && d.estado === "aprovacao" ? "Aprove" : fonte && fonte !== "Tucano" && d.estado !== "pergunta" ? "Veja" : "Responda";
   const sub = espera ? `${pede} no ${onde}${d.projeto ? ` · ${d.projeto}` : ""}` : [d.projeto, d.atividade].filter(Boolean).join(" · ") || `Trabalhando no ${onde}`;
   txt.append(quem, elem("span", "sub", sub)); ir.append(miniTerminal(d, espera), txt);
-  ir.setAttribute("aria-label", `${nome} ${espera ? ESPERA_TERM[d.estado] : "trabalhando"}: ${sub}. Ver no mapa`);
+  ir.setAttribute("aria-label", `${nome} ${espera ? esperaDe(d) : "trabalhando"}: ${sub}. Ver no mapa`);
   ir.addEventListener("click", navegar || (() => focarTerminal(d)));
   if (!espera) return ir;
   const linha = elem("div", "linha-widget"); linha.append(ir);
@@ -2383,12 +2388,15 @@ function renderFichaTerminal() {
   const acrescentar = (destino, rot, conteudo) => { const dd = elem("dd"); dd.append(...conteudo); destino.append(elem("dt", null, rot), dd); };
   const linha = (rot, ...conteudo) => acrescentar(dl, rot, conteudo);
   const linhaDetalhe = detalhe ? (rot, ...conteudo) => acrescentar(detalhe, rot, conteudo) : linha;
-  linha("Estado", elem("span", `chip ${CLASSE_TERM[d.estado] || "livre"}`, TEXTO_TERM[d.estado] || "Livre"), ...(d.gerente ? [document.createTextNode(" "), elem("span", "chip hora-extra", ehTucano(d) ? "Chefe de setor" : "Maestro")] : []));
+  // no OpenBot o erro é a tarefa bloqueada do dono (a ponte só lê o quadro): a ficha não diz que ele "parou com um erro"
+  const textoEstado = d.provedor === "OpenBot" && d.estado === "erro" ? "Tarefa bloqueada" : TEXTO_TERM[d.estado] || "Livre";
+  const textoDia = e => (d.provedor === "OpenBot" && e.estado === "erro" ? "tarefa bloqueada" : (TEXTO_TERM[e.estado] || "").toLowerCase());
+  linha("Estado", elem("span", `chip ${CLASSE_TERM[d.estado] || "livre"}`, textoEstado), ...(d.gerente ? [document.createTextNode(" "), elem("span", "chip hora-extra", ehTucano(d) ? "Chefe de setor" : "Maestro")] : []));
   if (d.projeto) linha("Projeto", document.createTextNode(d.projeto));
   if (d.atividade) linha("Fazendo", document.createTextNode(d.atividade));
   const onde = [Ponte.workspace(d.workspace), Ponte.band(d.workspace, d.band)].filter(Boolean).join(" · ");
   if (onde) linha("Workspace", document.createTextNode(onde));
-  if (!ehTucano(d)) linha("Ajudantes", document.createTextNode(d.ajudantes ? String(d.ajudantes) : "Nenhum"));
+  if (!fontePonte(d)) linha("Ajudantes", document.createTextNode(d.ajudantes ? String(d.ajudantes) : "Nenhum"));
   if (d.desde) linha("Desde", document.createTextNode(horaMin(Date.parse(d.desde))));
   if (nec) {
     const barras = elem("div", "term-necs");
@@ -2403,7 +2411,7 @@ function renderFichaTerminal() {
   }
   const lista = (itens, vazio) => { if (!itens.length) return elem("span", "suave", vazio); const ul = elem("ul", "term-lista"); ul.append(...itens.map(t => elem("li", null, t))); return ul; };
   linhaDetalhe("Amizades", lista(amz.map(a => `${a.nome} · ${a.valor}`), "Nenhuma ainda"));
-  linhaDetalhe("Hoje", lista(dia.map(e => `${horaMin(e.ts)} ${(TEXTO_TERM[e.estado] || "").toLowerCase()}${e.ferramenta ? ` · ${e.ferramenta}` : ""}`), "Nada ainda hoje"));
+  linhaDetalhe("Hoje", lista(dia.map(e => `${horaMin(e.ts)} ${textoDia(e)}${e.ferramenta ? ` · ${e.ferramenta}` : ""}`), "Nada ainda hoje"));
   const acoes = elem("div", "acoes");
   const seg = elem("button", "botao fantasma seguir"); seg.type = "button"; seg.setAttribute("aria-pressed", String(seguir === sid));
   const ic = elem("span", "ic"); ic.append(iconeSvg("alvo")); seg.append(ic, document.createTextNode(seguir === sid ? "Seguindo" : "Seguir"));
@@ -2417,7 +2425,10 @@ function renderFichaTerminal() {
   if (!ehTucano(d)) fecharFichaTucano();
   const decisao = ehTucano(d) ? fichaTucano(d) : blocoDecisao(d, false);
   const focoTucano = ehTucano(d) && decisao.contains(document.activeElement) ? document.activeElement : null;
-  f.replaceChildren(topo, dl, decisao || elem("p", "term-ajuda", "Responder é no próprio terminal."), acoes,
+  // o que a ponte lê de cada fonte: só leitura, e resolver é lá (a ficha não promete o que não faz)
+  const ajuda = d.provedor === "OpenBot" ? "A ponte só lê o quadro de tarefas da fila: o dono, o projeto liberado, o estado e a hora. Não é presença ao vivo, e resolver é no OpenBot."
+    : d.provedor === "MausBot" ? "A ponte só lê o nome, o time e o estado dos bots. A conversa é no MausBot." : "Responder é no próprio terminal.";
+  f.replaceChildren(topo, dl, decisao || elem("p", "term-ajuda", ajuda), acoes,
     ...(detalhe && detalhe.childNodes.length ? [detalhe] : []));
   if (focoTucano) focoTucano.focus({ preventScroll: true });   // decisão e ações junto do resumo; o resto depois
   requestAnimationFrame(marcarRolavel);
