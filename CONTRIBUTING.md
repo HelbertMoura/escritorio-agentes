@@ -29,6 +29,10 @@ ESCRITORIO_TIMES=times.exemplo.json python ferramentas/previa.py ferramentas/pre
 
 ### Before opening a pull request
 
+Each new CI run supersedes older runs for the same PR. Runs on `main` are independent.
+JavaScript runs first, with the climate simulation alongside the other tests.
+When editing the workflow, run `actionlint .github/workflows/imagem.yml` from the repository root.
+
 ```bash
 python -B -I -m unittest discover -p "test_*.py"   # every test (test_escritorio and test_planta)
 python -B ferramentas/checar_seguranca.py .
@@ -71,6 +75,10 @@ ESCRITORIO_TIMES=times.exemplo.json python ferramentas/previa.py ferramentas/pre
 O `ferramentas/previa.exemplo.json` traz respostas do MCP (`agents` e `tasks`) com dados fictícios. Para testar com o seu workspace, copie as respostas dele para `dados.json`, que o git ignora. Veja o [README](./README.pt-BR.md#desenvolvimento).
 
 ### Antes de abrir um pull request
+
+Cada nova execução da CI substitui as anteriores do mesmo PR. As execuções na `main` são independentes.
+O JavaScript roda primeiro, com a simulação de clima em paralelo aos outros testes de JavaScript.
+Ao editar o fluxo, rode `actionlint .github/workflows/imagem.yml` na raiz do repositório.
 
 ```bash
 python -B -I -m unittest discover -p "test_*.py"   # todos os testes (test_escritorio e test_planta)
