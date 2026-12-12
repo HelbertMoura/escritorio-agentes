@@ -22,6 +22,7 @@ const usoSetup = `uso: ponte setup --plano | --aplicar | --desfazer [--autostart
      ponte setup --plano | --aplicar --decidir-remoto | --sem-decidir-remoto
      ponte setup --plano | --aplicar --tucano URL --tucano-chave-arquivo ARQUIVO | --sem-tucano
      ponte setup --plano | --aplicar --openbot URL --openbot-token-arquivo ARQUIVO | --sem-openbot
+     ponte setup --plano | --aplicar --acoes-bots-arquivo ARQUIVO | --sem-acoes-bots
      ponte setup --plano | --aplicar --mausbot URL [--mausbot-token-arquivo ARQUIVO] | --sem-mausbot
 
   --plano      mostra o que muda em cada arquivo, sem mudar nada
@@ -68,13 +69,17 @@ const usoSetup = `uso: ponte setup --plano | --aplicar | --desfazer [--autostart
                (dmf_…) vem na 1ª linha do --openbot-token-arquivo (privado, 0600). Com
                --aplicar, a ponte confere a leitura e grava em openbot.json (só você lê);
                apague o arquivo do token.
-  --sem-openbot desliga a integração do OpenBot
+  --sem-openbot desliga a presença do OpenBot no mapa
+
+  --acoes-bots-arquivo   lista privada de destinos da Bot API do MausBot e de rotinas
+               do OpenBot e modelo_local opcional do Ollama. Substitui a configuração de ações.
+  --sem-acoes-bots       desliga os envios e os debates com IA deste usuário
 
   --mausbot    o endereço do OpenMausBot (como http://127.0.0.1:8799; fora do PC, só https),
                para os bots dele aparecerem no mapa. Sem token, a ponte lê sem Authorization; se o
                OpenMausBot recusar (403, sessão pareada exigida), a 1ª linha do
                --mausbot-token-arquivo traz o token de sessão (omb_sess_…).
-  --sem-mausbot desliga a integração do MausBot
+  --sem-mausbot desliga a presença do MausBot no mapa
 
 Para fazer tudo de uma vez (hooks, espelho e teste): ponte conectar URL CHAVE
 `
@@ -115,7 +120,25 @@ func setup(args []string, saida io.Writer) error {
 	semResponderTucano := fs.Bool("sem-tucano-responder", false, "")
 	arquivoTalk := fs.String("tucano-talk-chave-arquivo", "", "")
 	arquivoRele := fs.String("tucano-rele-chave-arquivo", "", "")
+	arqBots := fs.String("acoes-bots-arquivo", "", "")
+	semBots := fs.Bool("sem-acoes-bots", false, "")
 	err := fs.Parse(args)
+	temBots := false
+	fs.Visit(func(f *flag.Flag) { temBots = temBots || f.Name == "acoes-bots-arquivo" || f.Name == "sem-acoes-bots" })
+	if err == nil && temBots {
+		outras := false
+		fs.Visit(func(f *flag.Flag) {
+			outras = outras || !slices.Contains([]string{"plano", "aplicar", "acoes-bots-arquivo", "sem-acoes-bots"}, f.Name)
+		})
+		if fs.NArg() != 0 || contar(*plano, *aplicar) != 1 || outras || *semBots == (*arqBots != "") {
+			return errors.New(usoSetup)
+		}
+		dir, e := servidor.DirConfig()
+		if e != nil {
+			return e
+		}
+		return setupAcoesBots(dir, *arqBots, *aplicar, saida)
+	}
 	if err == nil && (*responderTucano || *semResponderTucano || *arquivoTalk != "" || *arquivoRele != "") {
 		outras := false
 		fs.Visit(func(f *flag.Flag) {

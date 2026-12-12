@@ -44,7 +44,7 @@ O Firmópolis é uma página web pequena, que você mesmo hospeda, e que transfo
 
 Com a [ponte local](#ponte-local-os-terminais-deste-computador), opcional, o mapa mostra também os terminais do seu computador (Claude Code, Codex, agy, OpenCode, MiniMax e Maestri), sem que esses dados passem pelo servidor. No prédio vivem três espécies: os **bichinhos de feltro** são os agentes do agentes.chat, os **terminaizinhos** são os terminais deste computador e a **gente** são você e as visitas.
 
-Ele **não chama nenhum modelo de IA** e não gasta tokens. Aprovar é sempre no agentes.chat; responder também, fora do modo opcional `"responder"`. No resto, o escritório só mostra o que está acontecendo e leva você até lá.
+Ver o mapa **não chama nenhum modelo de IA** e não gasta tokens. Os envios opcionais ao MausBot e ao OpenBot podem consumir créditos no provedor. Na integração com o agentes.chat, você aprova no próprio serviço e pode responder pelo escritório se ativar o modo `"responder"`.
 
 **Para quem é:** times e empresas que rodam agentes no [agentes.chat](https://agentes.chat) e querem uma visão rápida e divertida do time: numa TV na parede, num segundo monitor ou no celular. É white-label: qualquer empresa instala a sua cópia e põe a própria marca.
 
@@ -192,13 +192,13 @@ Todas as capturas saem do **modo demonstração** ou de uma prévia com **dados 
 
 **Para o seu time, em 4 passos** (Linux com systemd, Python 3.10+ com `venv` e [Tailscale](https://tailscale.com) com MagicDNS e HTTPS ligados; sem Tailscale, veja [Docker e Coolify](#docker-e-coolify)):
 
-1. **Com o agentes.chat (opcional), pegue o id da organização:** é o que vem depois de `/org/` no endereço do agentes.chat. Sem ele, o escritório mostra só a ponte local e o Tucano.
+1. **Com o agentes.chat (opcional), pegue o id da organização:** é o que vem depois de `/org/` no endereço do agentes.chat. Sem ele, o escritório mostra os moradores da ponte local.
 2. **Rode o instalador** na pasta do repositório (sem o agentes.chat, tire o `AGENTES_ORG=...`):
    ```bash
    sudo AGENTES_ORG=<id da sua organização> bash instalar.sh
    ```
 3. **Crie a sua conta:** abra `https://<sua-máquina>.<sua-tailnet>.ts.net/` e use o **código de primeiro acesso** que o instalador mostrou no fim (para ver de novo: `sudo escritorio-codigo`). No celular, basta o app da Tailscale ligado.
-4. **Ligue as fontes:** o assistente de instalação abre no passo **De onde vêm os seus agentes?**, com um cartão e um guia curto por fonte: agentes.chat, ponte local e Tucano (MausBot e OpenBot em breve). No guia do agentes.chat, use **Conectar ao agentes.chat** e autorize a leitura; os agentes aparecem na hora. O instalador já configura o endereço de volta (`ESCRITORIO_BASE`).
+4. **Ligue as fontes:** o assistente de instalação abre no passo **De onde vêm os seus agentes?**, com um cartão e um guia curto por fonte: agentes.chat, ponte local, Tucano, MausBot e OpenBot. No mapa, cada bot do MausBot aparece como um ratinho de lenço verde e cada dono de tarefa do OpenBot como um robô cor de cobre. No guia do agentes.chat, use **Conectar ao agentes.chat** e autorize a leitura; os agentes aparecem na hora. O instalador já configura o endereço de volta (`ESCRITORIO_BASE`).
 
 Pronto. O resto (marca, cidade, times, rádio, andares) se ajusta pela tela **Personalizar**, sem mexer em arquivo. Para ver também os terminais do seu computador, siga a [Ponte local](#ponte-local-os-terminais-deste-computador). Os detalhes do instalador estão abaixo; só precisa deles se algo sair do comum.
 
@@ -289,6 +289,8 @@ No mapa, cada pessoa conectada aparece com o próprio nome e boneco, e cada sala
 - **Anexos de até 25 MB, ZIP incluído** (5 GB por empresa). O tipo sai do conteúdo, a foto perde a localização (GPS), e o ZIP é conferido sem nunca ser aberto no servidor. Não há antivírus.
 - **O admin do prédio lê o geral, as salas, o mural e os anexos de toda empresa, sem escrever neles** (a DM, não). Moderar (apagar mensagem de outra pessoa, tirar aviso do mural) e mudar a retenção é só de quem administra cada empresa; no saguão, do admin do prédio.
 - **Reuniões:** cada sala pode ter um link fixo de Meet, Zoom, Jitsi, Teams ou Whereby (o admin da empresa cola; só https e sem senha no endereço), e a agenda do andar guarda título, sala, horário e convidados pela mesma retenção, com aviso 5 minutos antes e o `.ics` para a agenda de cada um. A voz e o vídeo ficam no serviço do link, fora do escritório.
+- **Mesa de agentes** no menu ⋯ do mapa ou em **Reuniões**. Lia organiza a ata e Bento ordena as tarefas por prazo, destaca pendências e permite editar responsáveis ou concluir tarefas. Os dois usam regras locais, sem IA, instalação de bots ou créditos. Minimize para vê-los na sala de reunião. Para incluir um bot externo, escreva o trecho em **Novo registro**, abra **Consultar bot ou enviar tarefa**, revise e envie ao [destino configurado](ponte/README.md#acoes-bots). Use **Levar à mesa** para anexar a pergunta e a resposta do MausBot ou o recibo do OpenBot. A mesa é privada nesta aba. Baixe o arquivo de texto antes de encerrar, recarregar, trocar de andar, entrar em apresentação ou bloquear a sessão.
+- **Debater** revisa a última decisão e identifica prazos vencidos, entregas simultâneas e tarefas sem responsável. Com um [modelo local opcional](ponte/README.md#debate), Lia propõe uma solução e Bento apresenta um contraponto. Na segunda rodada opcional, Lia responde e Bento revisa a resposta antes da síntese final. Você escolhe a pergunta e decide se salva a rodada na ata. Use **Ver no mapa** para acompanhar a rodada nesta aba. Para associar clientes oficiais ou APIs a cada personagem, consulte a [configuração da ponte](ponte/README.md#debate). O envio externo é opcional e pode gerar custos.
 - O banco não é cifrado: quem opera o servidor lê tudo.
 
 No dia a dia: o **@login** menciona alguém do andar, as mensagens recebem reações e a busca procura no geral, nas salas e nas suas DMs. Cada sala tem um mural na parede (até 10 avisos), e cada pessoa escolhe um status (disponível, ocupado, em reunião, ausente) com um recado curto, que aparece no boneco. A lista do andar mostra quem está e onde, com **Ir até**, **Acenar**, **Bater na porta** e **Mensagem direta** (quem está ocupado não recebe aceno). Na agenda, quem administra a empresa também chama a equipe para uma **reunião geral**: chega o aviso a cada pessoa do andar, e o mapa leva o boneco até a sala. Quem está na sala de uma reunião em andamento e não pôs status aparece "em reunião", e a porta ganha a placa. Quem volta a um andar depois de mais de 1 hora vê no topo **Enquanto você esteve fora**, com as tarefas concluídas e as esperas de aprovação ou resposta dos agentes, e o cartão de cada agente mostra a linha do tempo de hoje.
@@ -598,6 +600,8 @@ Quem só instala não precisa de nada disto: os arquivos de `static/mundo/` já 
 - **Remontar:** `python ferramentas/montar_mundo.py` regrava `static/mundo/` em cerca de um minuto. Precisa do [Pillow](https://python-pillow.org) na sua máquina; o servidor nunca roda essa ferramenta.
 
 ## Ponte local: os terminais deste computador
+
+Em **Personalizar → Ponte local → Ações dos bots**, você pode conversar com o MausBot e enviar tarefas para rotinas do OpenBot. Os [envios opcionais](ponte/README.md#acoes-bots) usam chaves próprias e funcionam sem a fila da DM.
 
 A ponte (`ponte/`, em Go) lê os terminais de IA desta máquina (Claude Code, Codex, agy, OpenCode, MiniMax e Maestri) e os entrega ao mapa. Quem lê é o seu navegador, direto em `ws://127.0.0.1:47820`, e nada passa pelo servidor do Firmópolis.
 

@@ -53,7 +53,7 @@ const ler = f => fs.readFileSync(f, "utf8");
   const textos = n => (typeof n === "string" ? [n] : [n.textContent, ...(n.filhos || []).flatMap(textos)].filter(Boolean));
   const desenhos = [], ficha = elem("div");
   let lista = [];
-  const contexto = { elem, document: { createElement: elem, createTextNode: s => s }, Sprites: { terminal: (...a) => desenhos.push([a[7], a[8]]), balao() {} },
+  const contexto = { elem, document: { createElement: elem, createTextNode: s => s }, Sprites: { terminal: (...a) => desenhos.push([a[7], a[8], a[2]]), balao() {} },
     Avatar: { semente: () => 1 }, window: {}, Ponte: { terminais: () => lista, workspace: () => "MausBot", band: () => "Design", dia: () => [] },
     Vida: { terminais: () => [], necessidades: () => null, afinidades: () => [] }, ctx: { save() {}, restore() {}, scale() {} }, escala: 1, combina: () => true,
     performance: { now: () => 0 }, Math, Date, $: () => ficha, fecharFicha() {}, blocoDecisao: () => null, requestAnimationFrame() {}, marcarRolavel() {},
@@ -67,6 +67,8 @@ const ler = f => fs.readFileSync(f, "utf8");
   const d = (estado, provedor = "MausBot", extra = {}) => ({ id: "t", nome: "Pixel", provedor, papel: "bot", estado, projeto: "", atividade: "",
     gerente: false, workspace: "mausbot", band: "b", ajudantes: 0, desde: "", ...extra });
   const mini = (dado, espera) => { desenhos.length = 0; contexto.t.miniTerminal(dado, espera); return desenhos[0][0]; };
+  assert.equal(mini(d("livre"), false), "ficar", "o retrato livre não aparece trabalhando");
+  assert.equal(desenhos[0][2], 20, "o contorno e a sombra cabem na miniatura");
   assert.deepEqual([mini(d("pergunta"), true), mini(d("ocupado"), false)], ["esperar", "parar"]);
   assert.equal(mini(d("pergunta", "Tucano"), true), "esperar", "o tucaninho com pergunta segue como antes");
 

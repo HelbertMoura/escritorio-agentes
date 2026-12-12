@@ -9,6 +9,7 @@
 //	ponte setup --plano | --aplicar --tucano URL --tucano-chave-arquivo ARQUIVO | --sem-tucano
 //	ponte setup --plano | --aplicar --openbot URL --openbot-token-arquivo ARQUIVO | --sem-openbot
 //	ponte setup --plano | --aplicar --mausbot URL [--mausbot-token-arquivo ARQUIVO] | --sem-mausbot
+//	ponte setup --plano | --aplicar --acoes-bots-arquivo ARQUIVO | --sem-acoes-bots
 //	ponte conectar URL CHAVE [--servico]
 //	ponte hook <claude|agy|codex|mcode>
 //	ponte decidir <claude|codex>
@@ -37,6 +38,7 @@ import (
 	"strings"
 	"syscall"
 
+	"firmopolis/ponte/internal/acoesbots"
 	"firmopolis/ponte/internal/clima"
 	"firmopolis/ponte/internal/fontes/mausbot"
 	"firmopolis/ponte/internal/fontes/openbot"
@@ -64,6 +66,12 @@ func main() {
 		case "conectar":
 			if err := conectar(os.Args[2:], os.Stdout); err != nil {
 				fmt.Fprintln(os.Stderr, "\nponte conectar:", err)
+				os.Exit(1)
+			}
+			return
+		case "debate":
+			if err := configurarDebate(os.Args[2:], os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, "ponte debate:", err)
 				os.Exit(1)
 			}
 			return
@@ -170,6 +178,7 @@ func rodar(porta int, demo bool) error {
 			log.Printf("tucano: ligado em %s (ponte setup --sem-tucano desliga)", c.URL) // nunca a chave
 		}
 		op.OpenBot = func() (openbot.Config, bool) { return openbot.LerConfig(config) }
+		op.AcoesBots = func() string { return filepath.Join(config, acoesbots.Arquivo) }
 		op.MausBot = func() (mausbot.Config, bool) { return mausbot.LerConfig(config) }
 		if c, ok := openbot.LerConfig(config); ok {
 			log.Printf("openbot: ligado em %s (ponte setup --sem-openbot desliga)", c.URL) // nunca o token

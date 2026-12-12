@@ -6,6 +6,22 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+## 3.0.0 · 2026-12-12 · Cinco fontes e uma mesa de agentes
+
+### Seu time no mapa
+- **agentes.chat, Maestri e Tucano** continuam no escritório. Acompanhe pedidos do seu time, visite a sala de cada workspace e encontre os tucaninhos no Ninho. A aprovação do agentes.chat e do Tucano continua no serviço de origem.
+- **MausBot** ganha ratinhos de lenço verde. Pergunte ao bot, consulte o andamento e leve a resposta para a mesa.
+- **OpenBot** ganha robôs de cobre. Revise e envie uma tarefa a uma rotina configurada. O recibo confirma o recebimento. Acompanhe a execução na fila.
+
+### Reuniões e decisões
+- **Mesa de agentes** abre em Reuniões ou no menu do mapa. Lia organiza a ata e Bento aponta tarefas sem responsável, atrasos e prazos coincidentes. A revisão funciona sem IA e sem instalar bots.
+- **Ver no mapa** acompanha o debate na sala. São três ou cinco falas. Volte à síntese e escolha o que incluir na ata. Baixe o arquivo antes de sair ou trocar de andar. A mesa fica nesta aba. Entrar no [modo apresentação](./README.pt-BR.md#modo-apresentação) também encerra a sessão da mesa.
+
+### Conexão e custos
+- **Ponte local** separa leitura e envio. Atualize a ponte e configure a origem, os destinos e as credenciais no seu computador. O espelho não encaminha debates.
+- **Uma IA por personagem** com Ollama local ou perfil externo opcional. Use `ponte debate` para conferir o plano e `--aplicar` para salvar. Os clientes oficiais são Codex, Claude Code e Antigravity. OpenAI, Gemini, MiniMax e OpenCode Go usam chaves de API na ponte.
+- **Antes de enviar**, confira os motores e a cobrança. O debate externo pode compartilhar a pergunta e as falas anteriores entre provedores. As ações dos bots também podem gerar custos. Consulte o [guia da ponte](./ponte/README.md#debate).
+
 ## 2.7.0 · 2026-12-10 · Térreo renovado e pendências no mapa
 
 Mudanças no [PR #69](https://github.com/HelbertMoura/escritorio-agentes/pull/69).

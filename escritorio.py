@@ -75,7 +75,7 @@ import tucano_respostas as tucano  # noqa: E402
 from voz import Fora as ForaVoz, Limite as LimiteVoz, Voz  # noqa: E402
 from temas import TemaInvalido, Temas  # noqa: E402
 
-VERSAO = "2.7.0"
+VERSAO = "3.0.0"
 AGENTES_PADRAO = "https://app.agentes.chat"
 # a nuvem ou a sua instalação self-host (o PUBLIC_URL dela): o main() confere (erro_agentes)
 AGENTES = os.environ.get("AGENTES_URL", "").strip().rstrip("/") or AGENTES_PADRAO
@@ -225,6 +225,10 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "voz.js": "text/javascript; charset=utf-8",
     "radio.js": "text/javascript; charset=utf-8",
     "sprites.js": "text/javascript; charset=utf-8", "ponte.js": "text/javascript; charset=utf-8",
+    "sala_mesa.js": "text/javascript; charset=utf-8",
+    "debate.js": "text/javascript; charset=utf-8",
+    "mesa.js": "text/javascript; charset=utf-8",
+    "acoes_bots.js": "text/javascript; charset=utf-8",
     "ceu.js": "text/javascript; charset=utf-8", "clima.js": "text/javascript; charset=utf-8",
     "festas.js": "text/javascript; charset=utf-8", "efeitos.js": "text/javascript; charset=utf-8",
     "estilo.css": "text/css; charset=utf-8", "tema/atlas.png": "image/png", "tema/atlas.json": "application/json",

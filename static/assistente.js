@@ -109,11 +109,14 @@ const Assistente = (() => {
     if (f) $(`as-guia-${f}`).querySelector(".as-guia-titulo").focus();
     else if (antes) { const bt = document.querySelector(`#assistente [data-guia="${antes}"]`); if (bt) bt.focus(); }
   }
-  // as famílias fiéis de cada fonte, na mesma cara do mapa (sprites.js); OpenBot e MausBot saem como terminalzinho na cor da fonte
+  // O mesmo provedor do mapa escolhe o avatar no cartão.
+  function cartaoTerminal(provedor, cor) {
+    const quem = { provedor, nome: provedor };
+    return c => Sprites.terminal(c, 4, 20, 0, false, cor, 0, "acenar", quem);
+  }
   const FAMILIA = { agenteschat: c => Sprites.bichinho(c, 0, 21, 0, false, 2, 0, "acenar"),
-    ponte: c => Sprites.terminal(c, 4, 20, 0, false, 1, 0, "acenar", { provedor: "Claude Code", nome: "Claude Code" }),
-    tucano: c => Sprites.terminal(c, 4, 20, 0, false, 1, 0, "acenar", { provedor: "Tucano", nome: "Tucano", setor: "" }),
-    mausbot: c => Sprites.terminal(c, 4, 20, 0, false, 3, 0, "acenar"), openbot: c => Sprites.terminal(c, 4, 20, 0, false, 4, 0, "acenar") };
+    ponte: cartaoTerminal("Claude Code", 1), tucano: cartaoTerminal("Tucano", 1),
+    mausbot: cartaoTerminal("MausBot", 3), openbot: cartaoTerminal("OpenBot", 4) };
   function desenharFamilias() {
     if (!window.Sprites) return;
     for (const li of document.querySelectorAll("#assistente .as-fonte")) {

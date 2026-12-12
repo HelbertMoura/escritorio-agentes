@@ -173,6 +173,9 @@ function criarPonte(respostaSrv, tokenSalvo) {
     dialogo.showModal = () => { dialogo.open = true; dialogo.aberturas = (dialogo.aberturas || 0) + 1; };
     const passos = ["fontes", "cidade", "marca", "times", "pronto"].map(p => { const s = el({ dataset: { passo: p } }); const b = el(); s.querySelector = () => b; return s; });
     const guias = ["agenteschat", "ponte", "tucano", "mausbot", "openbot"].map(g => { const d = el({ dataset: { guiaDe: g } }); d.querySelector = () => el(); return d; });
+    const retratos = {};
+    const cartoes = ["mausbot", "openbot"].map(fonte => el({ dataset: { fonte },
+      querySelector: () => ({ getContext: () => ({ fonte, setTransform() {}, clearRect() {}, scale() {} }) }) }));
     const botoesGuia = Object.fromEntries(["agenteschat", "ponte", "tucano", "mausbot", "openbot"].map(f => { const li = el(); return [f, el({ dataset: { guia: f }, closest: () => li, li })]; }));
     dialogo.querySelectorAll = sel => (sel === "[data-guia]" ? Object.values(botoesGuia) : []);
     const ctx = {
@@ -183,7 +186,7 @@ function criarPonte(respostaSrv, tokenSalvo) {
           m = sel.match(/data-guia="(\w+)"/); if (m) return botoesGuia[m[1]];
           return el();
         },
-        querySelectorAll: sel => (sel.includes(".as-passo") ? passos : sel.includes(".as-guia") ? guias : []),
+        querySelectorAll: sel => (sel.includes(".as-passo") ? passos : sel.includes(".as-guia") ? guias : sel === "#assistente .as-fonte" ? cartoes : []),
         createRange: () => ({ selectNodeContents() {} }),
       },
       sessionStorage: { getItem: k => sessao.get(k) ?? null, setItem: (k, v) => sessao.set(k, v), removeItem: k => sessao.delete(k) },
@@ -192,18 +195,20 @@ function criarPonte(respostaSrv, tokenSalvo) {
       Ajustes: { ligarBusca: () => () => {}, andarExtra: () => false }, Personalizar: { montarPaleta() {}, PALETA: [["#f5b83d"]] },
       Brincar: { demo: false }, aplicarCor() {}, linkConectar: () => "https://escritorio.exemplo.com/oauth/conectar", enderecoTrocado: () => "",
     };
-    ctx.window = { Ponte: ponte, Brincar: { demo: false }, Fontes };
+    ctx.Sprites = { terminal(c, x, y, f, esq, v, t, acao, quem) { retratos[c.fonte] = quem.provedor; } };
+    ctx.window = { Ponte: ponte, Brincar: { demo: false }, Fontes, Sprites: ctx.Sprites };
     vm.runInNewContext(fs.readFileSync("static/assistente.js", "utf8"), ctx);
     const A = ctx.window.Assistente;
     A.talvez(() => ({ cfg: true }), () => estado);
-    return { A, $, dialogo, botoesGuia, guias, sessao, passos };
+    return { A, $, dialogo, botoesGuia, guias, sessao, passos, retratos };
   }
   const ponteFalsa = (o = {}) => ({ ativa: () => !!o.ativa, conferida: () => o.conferida !== false, situacao: () => o.situacao || "desligada",
     terminais: () => o.terminais || [], usarToken: t => { ponteFalsa.ultimo = t; return t === TOKEN ? "" : "O token tem 64 letras"; } });
 
   {   // nenhuma fonte: abre sozinho no passo das fontes, uma vez por sessão, com o estado de cada fonte por extenso
-    const { $, dialogo, sessao } = criarAssistente({ estado: { conexao: "sem_conexao" }, ponte: ponteFalsa() });
+    const { $, dialogo, sessao, retratos } = criarAssistente({ estado: { conexao: "sem_conexao" }, ponte: ponteFalsa() });
     assert.equal(dialogo.aberturas, 1);
+    assert.deepEqual(retratos, { mausbot: "MausBot", openbot: "OpenBot" });
     assert.equal($("as-titulo").textContent, "De onde vêm os seus agentes?");
     assert.equal($("as-progresso").textContent, "Passo 1 de 4");
     assert.equal($("as-e-agenteschat").textContent, "Desligada");

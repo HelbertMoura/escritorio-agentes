@@ -44,7 +44,7 @@ Firmópolis (formerly Escritório de agentes, "agents' office") is a small self-
 
 With the optional [local bridge](#local-bridge-the-terminals-on-this-computer), the map also shows the terminals on your computer (Claude Code, Codex, agy, OpenCode, MiniMax and Maestri), and that data never goes through the server. Three species live in the building: the **felt critters** are the agentes.chat agents, the **little terminals** are the terminals on this computer, and the **people** are you and your visitors.
 
-It **does not call any AI model** and does not spend tokens. Approving always happens in agentes.chat; answering too, except in the optional `"responder"` mode. Otherwise, the office only shows what is going on and links you there.
+Viewing the map **does not call any AI model** or spend tokens. Optional messages to MausBot and tasks sent to OpenBot may use provider credits. The agentes.chat integration handles approvals in agentes.chat and only accepts replies here in the optional `"responder"` mode.
 
 **Who it is for:** teams and companies that run agents on [agentes.chat](https://agentes.chat) and want a glanceable, fun view of the team: on a wall screen, a second monitor or a phone. It is white-label: any company can install its own copy and brand it.
 
@@ -192,13 +192,13 @@ All screenshots come from **demo mode** or from a preview with **fictional data*
 
 **For your team, in 4 steps** (Linux with systemd, Python 3.10+ and [Tailscale](https://tailscale.com) with MagicDNS and HTTPS enabled; without Tailscale, see [Docker and Coolify](#docker-and-coolify)):
 
-1. **With agentes.chat (optional), get your organization id:** it is what comes after `/org/` in your agentes.chat address. Without it, the office shows only the local bridge and Tucano.
+1. **With agentes.chat (optional), get your organization id:** it is what comes after `/org/` in your agentes.chat address. Without it, the office shows residents from the local bridge.
 2. **Run the installer** from the repository folder (without agentes.chat, drop the `AGENTES_ORG=...`):
    ```bash
    sudo AGENTES_ORG=<your organization id> bash instalar.sh
    ```
 3. **Create your account:** open `https://<your-machine>.<your-tailnet>.ts.net/` and use the **first-access code** the installer printed at the end (to see it again: `sudo escritorio-codigo`). On a phone, the Tailscale app turned on is all you need.
-4. **Turn on your sources:** the setup wizard opens on **De onde vêm os seus agentes?** (where do your agents come from?), with a card and a short guide per source: agentes.chat, the local bridge and Tucano (MausBot and OpenBot coming soon). In the agentes.chat guide, use **Conectar ao agentes.chat** (connect) and authorize read access; the agents show up right away. The installer already sets the return address (`ESCRITORIO_BASE`).
+4. **Turn on your sources:** the setup wizard opens on **De onde vêm os seus agentes?** (where do your agents come from?), with a card and a short guide per source: agentes.chat, the local bridge, Tucano, MausBot and OpenBot. Each MausBot bot appears as a mouse with a green scarf on the map. Each OpenBot task owner appears as a copper robot. In the agentes.chat guide, use **Conectar ao agentes.chat** (connect) and authorize read access; the agents show up right away. The installer already sets the return address (`ESCRITORIO_BASE`).
 
 That's it. Everything else (brand, city, teams, radio, floors) is set from the **Personalizar** (customize) screen, with no files to edit. To also see the terminals on your computer, follow [Local bridge](#local-bridge-the-terminals-on-this-computer). The installer details are below; you only need them if something is out of the ordinary.
 
@@ -289,6 +289,8 @@ On the map, each signed-in person shows up with their own name and character, an
 - **Attachments up to 25 MB, ZIP included** (5 GB per company). The type comes from the content, photos lose their location (GPS), and ZIP files are checked without ever being opened on the server. There is no antivirus.
 - **The building admin reads the general chat, the rooms, the board and the attachments of every company, without writing in them** (not DMs). Moderating (deleting someone else's message, taking a notice off the board) and changing the retention belong only to whoever runs each company; in the lobby, to the building admin.
 - **Meetings:** each room can have a fixed Meet, Zoom, Jitsi, Teams or Whereby link (the company admin pastes it; https only, no password in the address), and the floor's agenda keeps title, room, time and invitees under the same retention, with an alert 5 minutes before and an `.ics` file for each person's calendar. Voice and video stay with the link's service, outside the office.
+- **Mesa de agentes** in the map’s ⋯ menu or **Reuniões** opens a private working session. Lia organizes the minutes and Bento tracks tasks, owners and due dates. Both run locally without AI or a bridge. Minimize the panel to see them in the meeting room. To involve an [external bot](ponte/README.md#acoes-bots), draft a specific message, review it and send it manually. **Levar à mesa** adds the question and MausBot reply or OpenBot receipt. Download the text file before ending the session, reloading, switching floors, entering presentation mode or locking the session.
+- **Debater** checks the latest decision, overdue tasks, overlapping deadlines and missing owners. With an [optional local model](ponte/README.md#debate), Lia proposes an approach and Bento challenges it. In the optional second round, Lia responds and Bento reviews her answer before the final summary. You choose the question and whether to add the exchange to the minutes. Choose **Ver no mapa** to follow the exchange in this tab. The [bridge setup](ponte/README.md#debate) lets you assign an official client or API to each character. External requests are optional and may incur charges.
 - The database is not encrypted: whoever runs the server can read everything.
 
 Day to day: **@login** mentions someone on the floor, messages take reactions, and search looks through the general chat, the rooms and your own DMs. Each room has a board on the wall (up to 10 notes), and each person picks a status (available, busy, in a meeting, away) with a short note, shown on their character. The floor list shows who is here and where, with **Go to**, **Wave**, **Knock on the door** and **Direct message** (busy people do not get waves). From the calendar, the company admin can also call the team to an **all-hands**: everyone on the floor gets the alert, and the map walks their character to the room. Anyone in the room of a meeting in progress who has not set a status shows as "in a meeting", and the door gets the sign. Coming back to a floor after more than 1 hour shows **While you were away** at the top (Enquanto você esteve fora), with the agents' finished tasks and waits for approval or an answer, and each agent's card shows today's timeline.
@@ -598,6 +600,8 @@ If you only install the office you need none of this: the files in `static/mundo
 - **Rebuild:** `python ferramentas/montar_mundo.py` rewrites `static/mundo/` in about a minute. It needs [Pillow](https://python-pillow.org) on your machine; the server never runs this tool.
 
 ## Local bridge: the terminals on this computer
+
+In **Personalizar → Ponte local → Ações dos bots**, you can chat with a MausBot bot and send tasks to OpenBot routines. These [optional actions](ponte/README.md#acoes-bots) use separate credentials and work without the DM queue.
 
 The bridge (`ponte/`, written in Go) reads the AI terminals on this machine (Claude Code, Codex, agy, OpenCode, MiniMax and Maestri) and hands them to the map. Your browser reads it directly at `ws://127.0.0.1:47820`, and nothing goes through the Firmópolis server.
 
