@@ -310,6 +310,23 @@ function enquadrar(s, ja) {
   seguir = null;
   moverCamera({ x: s.px + s.pw / 2, y: s.py + s.ph / 2 - 6, k: kInteiro }, ja);
 }
+// Somente o botão explícito muda a câmera. O usuário continua livre para arrastar.
+window.focarDebate = function () {
+  irParaEscritorio();
+  fecharFicha();
+  requestAnimationFrame(() => {
+    if (!predio || !Debate.noMapa()) return;
+    const s = [...predio.salas, ...predio.baixo].find(s => s.chave === "reuniao");
+    const dupla = Vida.terminais().filter(t => t.dado?.nativo && t.salaT === s);
+    if (dupla.length === 2) {
+      const [a, b] = dupla;
+      const zoom = Math.max(1, Math.floor(Math.min(vw / (Math.abs(a.x-b.x) + 64), (vh-90)/82, 5)));
+      seguir = null;
+      moverCamera({ x: (a.x+b.x)/2, y: (a.y+b.y)/2 + 5, k: zoom*dpr }, menosMovimento.matches);
+    } else if (s) enquadrar(s, menosMovimento.matches);
+    $("palco").scrollIntoView({ block: "center", behavior: menosMovimento.matches ? "instant" : "smooth" });
+  });
+};
 function focarSala(s) { enquadrar(s); marcarSala(s); }
 
 // ---------- resumo compacto da sala ------------------------------------------------------
@@ -868,12 +885,14 @@ function anelDeSelecao(b, t, fora) {
 // a tela apagada). A cor é a do programa e o papel ganha um acessório (sprites.js: coroa, óculos ou capacete). t: o relógio dos objetos
 function desenharTerminal(k, t) {
   const d = k.dado, f = Math.floor(k.anda / 4) % 4;
-  const acao = k.rota.length ? "andar" : k.dorme ? "dormir" : k.balao === "oi" || k.feliz || k.danca > performance.now() / 1000 ? "acenar" : d.estado === "ocupado" ? "parar" : d.estado === "livre" ? "ficar" : acaoEspera(d);
+  const fala = d.nativo && window.Debate?.falando() === d.nome;
+  const acao = fala ? (d.nome === "Lia" ? "acenar" : "revisar") : k.rota.length ? "andar" : k.dorme ? "dormir" : k.balao === "oi" || k.feliz || k.danca > performance.now() / 1000 ? "acenar" : d.estado === "ocupado" ? "parar" : d.estado === "livre" ? "ficar" : acaoEspera(d);
   ctx.globalAlpha = combina(k) ? 1 : 0.3;
   if (escala !== 1) { ctx.save(); ctx.scale(escala, escala); }
   Sprites.terminal(ctx, Math.round(k.x - 6), Math.round(k.y), f, k.lado < 0, k.cor, t, acao, d);   // cor do programa e acessório do papel
   // vida.js, onda 4: o café e o papo, no balãozinho do lado de trás (em cima, a etiqueta do nome o cobriria)
-  if (k.balao && (!k.rota.length || k.reacao)) Sprites.balao(ctx, k.balao, Math.round(k.x) + (k.lado < 0 ? 7 : -16), Math.round(k.y) - 19);
+  if (fala) Sprites.balao(ctx, "debate", Math.round(k.x) + (k.lado < 0 ? 8 : -17), Math.round(k.y) - 18);
+  else if (k.balao && (!k.rota.length || k.reacao)) Sprites.balao(ctx, k.balao, Math.round(k.x) + (k.lado < 0 ? 7 : -16), Math.round(k.y) - 19);
   if (escala !== 1) ctx.restore();
   ctx.globalAlpha = 1;
 }
@@ -1896,7 +1915,7 @@ const acaoEspera = d => (ehTucano(d) && d.estado === "erro" ? "erro" : "esperar"
 function miniTerminal(d, espera) {
   const cv = document.createElement("canvas"); cv.width = cv.height = 44; cv.className = "mini"; cv.setAttribute("aria-hidden", "true");
   const c = cv.getContext("2d"); c.imageSmoothingEnabled = false; c.scale(2, 2);
-  const bot = d.provedor === "MausBot" || d.provedor === "OpenBot";
+  const bot = d.nativo || d.provedor === "MausBot" || d.provedor === "OpenBot";
   const acao = espera ? acaoEspera(d) : bot && d.estado === "livre" ? "ficar" : "parar";
   // Os bots cabem inteiros com a sombra nos dois últimos pixels, como no assistente.
   Sprites.terminal(c, 5, bot ? 20 : 22, 0, false, Avatar.semente(d.id), 0, acao, d);
@@ -2371,7 +2390,7 @@ function fichaTucano(dado) {
 }
 
 function renderFichaTerminal() {
-  const f = $("ficha"), d = terminaisDaPonte().find(x => x.id === fichaTerm), sid = "terminal:" + fichaTerm;
+  const f = $("ficha"), d = terminaisDaPonte().concat(window.Mesa?.agentes() || []).find(x => x.id === fichaTerm), sid = "terminal:" + fichaTerm;
   if (!d) { fecharFicha(); return; }   // o terminal fechou ou a ponte caiu
   const k = Vida.terminais().find(t => t.id === sid), nec = Vida.necessidades(k), amz = Vida.afinidades(d.id), dia = Ponte.dia(d.id).slice(-8).reverse();
   const pend = typeof Ponte.pendentes === "function" ? Ponte.pendentes(d.id) : [];
@@ -2424,12 +2443,24 @@ function renderFichaTerminal() {
     if ($("ficha").classList.contains("ficha-recepc")) fecharFichaDoAtalho();
     else { fecharFicha(); focoNoMapa(); }
   });
+  if (d.nativo) {
+    const mesa = elem("button", "botao secundario", "Voltar à mesa");
+    mesa.type = "button"; mesa.setAttribute("aria-haspopup", "dialog");
+    mesa.addEventListener("click", () => Mesa.abrir(d.nome));
+    acoes.append(mesa);
+  }
+  if ((d.provedor === "OpenBot" || d.provedor === "MausBot") && window.AcoesBots) {
+    const bot = elem("button", "botao secundario", "Ações do " + d.provedor);
+    bot.type = "button"; bot.setAttribute("aria-haspopup", "dialog");
+    bot.addEventListener("click", () => AcoesBots.abrir(d.provedor));
+    acoes.append(bot);
+  }
   acoes.append(seg, fe);
   if (!ehTucano(d)) fecharFichaTucano();
   const decisao = ehTucano(d) ? fichaTucano(d) : blocoDecisao(d, false);
   const focoTucano = ehTucano(d) && decisao.contains(document.activeElement) ? document.activeElement : null;
   // o que a ponte lê de cada fonte: só leitura, e resolver é lá (a ficha não promete o que não faz)
-  const ajuda = d.provedor === "OpenBot" ? "A ponte só lê o quadro de tarefas da fila: o dono, o projeto liberado, o estado e a hora. Não é presença ao vivo, e resolver é no OpenBot."
+  const ajuda = d.nativo ? "Agente local desta reunião. Seus registros ficam nesta aba." : d.provedor === "OpenBot" ? "A ponte só lê o quadro de tarefas da fila: o dono, o projeto liberado, o estado e a hora. Não é presença ao vivo, e resolver é no OpenBot."
     : d.provedor === "MausBot" ? "A ponte só lê o nome, o time e o estado dos bots. A conversa é no MausBot." : "Responder é no próprio terminal.";
   f.replaceChildren(topo, dl, decisao || elem("p", "term-ajuda", ajuda), acoes,
     ...(detalhe && detalhe.childNodes.length ? [detalhe] : []));
@@ -3797,7 +3828,7 @@ tela.addEventListener("pointerdown", () => {
 document.addEventListener("keydown", ev => {
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "k") { ev.preventDefault(); irParaBusca(); return; }
   if (ev.key === "Escape") {
-    if ($("dlg-senha").open || $("dlg-ringue").open || $("dlg-placar").open) return;   // o próprio <dialog> fecha com o Esc
+    if ($("dlg-mesa")?.open || $("dlg-bots")?.open || $("dlg-senha").open || $("dlg-ringue").open || $("dlg-placar").open) return;   // o próprio <dialog> fecha com o Esc
     if (!$("painel-som").hidden) { fecharPainelSom(true); return; }
     if (gavetaAberta()) { fecharGaveta(true); return; }
     if (!$("conversa").hidden) { fecharConversa(true); return; }
@@ -4236,6 +4267,8 @@ async function trocarAndar(id, aviso) {
   const anterior = Andar.atual;
   if (id === anterior) { mostrarElevador(); return; }
   trocando = true;
+  window.Mesa?.encerrar();
+  window.AcoesBots?.fechar();
   Andar.definir(id);
   limparFilaRecepcao();   // a fila antiga some já na troca, sem esperar a leitura do andar novo
   if (fichaPendencia) fecharFicha();

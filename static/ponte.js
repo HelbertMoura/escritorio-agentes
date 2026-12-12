@@ -424,6 +424,11 @@ const Ponte = (() => {
     // com token, a conferência espera também a 1ª saída do WebSocket local (ligou ou falhou), senão a faixa piscaria
     ativa: () => st.situacao === "ligada" || espelhoAtual(), conferida: () => st.conferida && st.situacao !== "conectando", usarToken, reconectar,
     atualizarEspelho: lerServidor,
+    // Canal próprio por diálogo. A conversa termina com ele e não bloqueia os pedidos do mapa.
+    canalBots() {
+      if (!podeDireto() || coberta() || window.Brincar?.demo || !st.token || st.ws?.readyState !== 1 || st.situacao !== "ligada") return null;
+      return new WebSocket(URL_PONTE, [PROTOCOLO, "token." + st.token]);
+    },
     leituraDireta: () => st.situacao !== "ligada" ? null : !st.snapshotDireto ? "carregando" : st.moradores.size < MAX ? "pronto" : "parcial",
     texto: () => (SITUACOES[situacao()] || SITUACOES.desligada)[0],
     // responder pelo escritório: os pedidos ainda no prazo de um terminal, se quem está aqui decide

@@ -54,6 +54,7 @@ type Opcoes struct {
 	// Origens são os endereços do Firmópolis que leem o /ws pelo navegador (origens.txt,
 	// relido a cada pedido: o setup não pede reiniciar). nil: nenhum.
 	Origens    func() []string
+	AcoesBots  func() string        // arquivo privado, relido antes de cada ação local
 	Historico  *historico.Historico // nil: não grava
 	DirClaude  string               // ~/.claude/sessions
 	DirCodex   string               // ~/.codex/sessions
@@ -126,9 +127,11 @@ type Servidor struct {
 	espMudou    chan struct{} // avisa o laço do espelho (espelho.go) de que algo mudou
 	espPendente chan struct{} // pedido de permissão novo: o espelho manda já (sem juntar)
 
-	dec         *decisao.Registro // os pedidos de permissão esperando (decisoes.go)
-	atendLocal  atomic.Int64      // UnixNano do último "atender" de um cliente do /ws
-	atendRemoto atomic.Int64      // UnixNano do último long-poll em que o servidor disse "atendendo"
+	dec           *decisao.Registro // os pedidos de permissão esperando (decisoes.go)
+	ultimaAcaoBot atomic.Int64
+	debateAtivo   atomic.Bool
+	atendLocal    atomic.Int64 // UnixNano do último "atender" de um cliente do /ws
+	atendRemoto   atomic.Int64 // UnixNano do último long-poll em que o servidor disse "atendendo"
 
 	muResp      sync.Mutex                // respostas.go
 	perguntando map[string]bool           // moradores com a pergunta do Maestri aberta

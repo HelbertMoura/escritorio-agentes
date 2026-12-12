@@ -2,6 +2,10 @@
 
 Um provedor é um programa ou serviço cujos agentes aparecem no mapa pela ponte local, como o Claude Code, o Codex ou o Tucano. A integração de leitura do Tucano serve de modelo para bots que rodam fora deste computador. Cada fonte tem uma pasta própria e fica desligada sem configuração. O Tucano tem também um [fluxo opcional de escrita](#escrita-para-tucaninhos), com credencial separada.
 
+O MausBot e o OpenBot também têm [ações opcionais pela ponte local](../ponte/README.md#acoes-bots). A configuração e os clientes HTTP ficam em `ponte/internal/acoesbots`. O diálogo `static/acoes_bots.js` usa um WebSocket próprio. Os comandos `bots_listar`, `bots_enviar`, `bots_consultar` e `bots_nova` recebem `bots_resultado` apenas nessa conexão. A lista fornece identificadores temporários. Uma ficha pode filtrar o provedor, mas é a pessoa quem seleciona o destino. Não use um nome ou id do mapa para endereçar uma ação.
+
+Para verificar o fluxo sem credenciais, rode `go test ./...` em `ponte/` e, na raiz, `node ferramentas/checar_acoes_bots.mjs` com Playwright e Chromium disponíveis. O teste do navegador aceita o caminho do executável em `CHROMIUM`.
+
 ## 1. Na ponte (Go)
 
 1. **Uma pasta por fonte:** `ponte/internal/fontes/<nome>/`, com o mesmo corte do `fontes/tucano/` (outros dois exemplos: `fontes/openbot/` e `fontes/mausbot/`):

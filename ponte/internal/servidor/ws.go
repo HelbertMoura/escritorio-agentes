@@ -121,7 +121,7 @@ func (s *Servidor) ws(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	defer s.desinscrever(cl)
 
-	go s.lerComandos(ctx, c, cl)
+	go s.lerComandos(ctx, c, cl, origem)
 	for {
 		select {
 		case <-ctx.Done():
