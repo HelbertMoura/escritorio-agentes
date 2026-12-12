@@ -121,7 +121,7 @@
         <p>Acompanhe seus agentes ao vivo em um escritório virtual. Veja quem trabalha, quem joga sinuca e quem espera sua aprovação.</p>
         <div class="convites">
           <a class="botao" href="#instalar">Instalar grátis <span aria-hidden="true">→</span></a>
-          <a class="assistir" href="#tv"><span aria-hidden="true"></span> Ver tour <small>40 s</small></a>
+          <a class="assistir" href="#tv"><span aria-hidden="true"></span> Ver trailer <small>55 s</small></a>
         </div>
       </div>
     </section>
@@ -370,18 +370,22 @@
     </section>
     <section id="tv" class="faixa espaco dupla" aria-labelledby="titulo-tv">
       <div>
-        <h2 id="titulo-tv">A firma em 40 segundos</h2>
-        <p>Veja como os terminais viram personagens e como os workspaces se organizam no mapa.</p>
-        <a href="novidades.html#video-novidades">Ver também o vídeo das novidades →</a>
+        <h2 id="titulo-tv">Cinco fontes, uma firma</h2>
+        <p>Em 55 segundos, conheça os cinco moradores e veja Lia e Bento debaterem com o Gemma local.</p>
+        <a href="novidades.html#video-novidades">Ver as notas da versão →</a>
+        <details id="tour">
+          <summary>Assistir ao tour narrado de 40 segundos</summary>
+          <video controls preload="none" playsinline poster="./midia/tour-firmopolis-poster.webp" aria-label="Tour narrado do escritório">
+            <track kind="captions" src="./midia/tour-firmopolis.vtt?v=20" srclang="pt-BR" label="Português (Brasil)" default>
+            <source src="./midia/tour-firmopolis.mp4" type="video/mp4">
+          </video>
+        </details>
       </div>
-      <video class="tv-video" controls preload="metadata" playsinline
-                   poster="./midia/tour-firmopolis-poster.webp"
-                   aria-label="Tour completo da nova Firmópolis: quarenta segundos mostrando o prédio inteiro funcionando, com a ponte local e o mascote, narrado em português.">
-              <!-- mantenha a versão das legendas igual à dos demais recursos da página -->
-              <track kind="captions" src="./midia/tour-firmopolis.vtt?v=20" srclang="pt-BR" label="Português (Brasil)" default>
-              <source src="./midia/tour-firmopolis.mp4" type="video/mp4">
-              Seu navegador não reproduz vídeo. <a href="./midia/tour-firmopolis.mp4">Baixe o tour em MP4</a>.
-            </video>
+      <video class="tv-video" controls preload="none" playsinline poster="./midia/cinco-fontes.webp" aria-label="As cinco integrações e a mesa de agentes">
+        <track kind="captions" src="./midia/cinco-fontes.vtt" srclang="pt-BR" label="Português (Brasil)">
+        <source src="./midia/cinco-fontes.mp4" type="video/mp4">
+        <a href="./midia/cinco-fontes.mp4">Baixe o trailer em MP4</a>
+      </video>
     </section>
     <section id="cidade" class="faixa espaco" aria-labelledby="titulo-cidade">
       <div class="cabecalho">
