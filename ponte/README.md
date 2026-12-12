@@ -248,7 +248,7 @@ O texto digitado passa pelo Firmópolis em HTTPS e aguarda em RAM por até 45 s.
 Para desligar as respostas, rode `ponte setup --aplicar --sem-tucano-responder`. Para desligar também a leitura, use `--sem-tucano`. Antes de liberar, homologue a imagem instalada com um tucaninho de teste. Confira uma resposta única em DM, aprovação e espera em canal no Tucano, e o acesso ao link privado no computador e no celular.
 
 ## 8. OpenBot: os donos das tarefas da fila no mapa (opcional)
-A ponte lê o quadro de tarefas da fila do OpenBot (dm-fila, `POST /mcp`) e mostra no mapa, como a sala **OpenBot**, um morador por dono de tarefa. É só leitura: a ponte nunca escreve na fila, não responde nem aprova nada e não chama `dm-runner` nem `jev`.
+A ponte lê o quadro de tarefas da fila do OpenBot (dm-fila, `POST /mcp`) e mostra no mapa, como a sala **OpenBot**, um morador por dono de tarefa. Essa fonte só lê a fila. Ela não responde nem aprova nada e não chama `dm-runner` nem `jev`.
 
 **Vem desligado.** Sem um `openbot.json` válido (endereço do `/mcp` e token no formato `dmf_` mais 43 caracteres), a ponte não tenta conectar, não registra nada no log e a sala OpenBot não existe no mapa. Arquivo aberto a outros usuários também conta como desligado. O arquivo é gravado pelo `ponte setup` na pasta da ponte: `~/.config/Firmopolis/openbot.json` no Linux (ou em `$XDG_CONFIG_HOME`), `%APPDATA%\Firmopolis\openbot.json` no Windows e `~/Library/Application Support/Firmopolis/openbot.json` no macOS.
 
@@ -268,13 +268,13 @@ rm ~/openbot-token.txt
 - **Conferência:** o `setup` só grava depois de ler a fila com o token (prazo de 20 s). A ponte confere que o MCP é o da fila: o `tools/list`, sem paginação, precisa trazer `listar_tarefas`. Com 403, com um texto de recusa por permissão ou com um `tools/list` sem `listar_tarefas`, ela para de chamar e tira a sala do mapa até o `openbot.json` mudar. Detectar não desfaz a exposição: revogue o token errado na fila.
 - **Chamadas:** só `initialize` e `tools/list` (uma vez por cliente) e `listar_tarefas`, sem filtro de estado, a cada 30 s: cerca de 2 por minuto. Sem redirect, 5 s de prazo, resposta de até 4 MiB. `http` só em `127.0.0.1`, `localhost` ou `::1`; fora do PC, `https`. O endereço é exatamente o do `/mcp`, sem usuário, query nem fragmento.
 - **O que sai da ponte** (para o navegador e, pelo espelho, para o servidor e quem é do andar): o dono de cada tarefa (até 40 caracteres), o projeto (só quando liberado na config, até 60), o estado e o horário da última atualização. Título, prazo, versão, data de criação, pareceres, dados externos, custos e texto de erro não são lidos.
-- **No mapa:** um morador por dono com tarefa na fila (até 24, por nome), papel `bot`. O estado é o da tarefa de maior peso e, no empate, da mais recente: em andamento (`spec`, `implementacao`, `revisao`, `deploy_homolog`, `deploy_prod`) conta como ocupado; `bloqueado` ou `vetado` há menos de 10 min conta como erro; o resto é livre. A ficha não oferece ação: o widget mostra **Veja no OpenBot** e, no erro, a ficha diz **Tarefa bloqueada**.
+- **No mapa:** um morador por dono com tarefa na fila (até 24, por nome), papel `bot`. O estado é o da tarefa de maior peso e, no empate, da mais recente: em andamento (`spec`, `implementacao`, `revisao`, `deploy_homolog`, `deploy_prod`) conta como ocupado; `bloqueado` ou `vetado` há menos de 10 min conta como erro; o resto é livre. A ficha abre as [ações configuradas à parte](#acoes-bots). O widget mostra **Veja no OpenBot** e, no erro, a ficha diz **Tarefa bloqueada**.
 - **Bandas:** sem `projetos` no `openbot.json`, todo mundo fica na banda única "Fila" e nenhum nome de projeto sai da ponte. Com a lista (até 32 nomes de 60 caracteres, editada à mão no arquivo), cada projeto liberado vira uma banda; quem não está na lista fica sem banda. A ponte relê o arquivo a cada 60 s.
 - **Falhas:** 429 e 503 esperam o `retry-after` (5 s a 5 min); rede e respostas inesperadas recuam começando em 5 s e dobrando até 5 min (a leitura normal segue a cada 30 s), e depois de 3 min sem resposta boa a sala sai do mapa. Com 401, sai na hora e a ponte só volta a chamar quando o `openbot.json` mudar. O motivo vai para o log, sempre com frases da própria ponte, nunca com o texto da fila.
 - **Ainda não homologado:** não há fila nenhuma em produção hoje. Tudo foi validado contra um servidor falso; a tabela de estados e o texto "Tarefa bloqueada" da ficha são proposta a validar com o Helbert antes de ligar em uma fila de verdade.
 
 ## 9. MausBot: os bots de um OpenMausBot no mapa (opcional)
-A ponte lê a frota de um [OpenMausBot](https://github.com/milind-soni/OpenMausBot) (`GET /api/health`, `GET /api/auth/session` e `GET /api/bots?messages=0`) e mostra no mapa, como a sala **MausBot**, um morador por bot. A ponte só chama essas três rotas de leitura: não envia mensagem, não aprova, não muda estado e não lê mensagem nem transcrição. O token de sessão, porém, tem o escopo `client`, que no app ainda escreve (conversa e aprovações); por isso a ponte recusa qualquer sessão com `admin` e vale a permissão mínima (veja o limite em **Token**).
+A ponte lê a frota de um [OpenMausBot](https://github.com/milind-soni/OpenMausBot) (`GET /api/health`, `GET /api/auth/session` e `GET /api/bots?messages=0`) e mostra no mapa, como a sala **MausBot**, um morador por bot. A fonte de presença só chama essas três rotas de leitura. Ela não envia mensagens, aprova ações ou lê transcrições. O token de sessão, porém, tem o escopo `client`, que no app ainda escreve (conversa e aprovações); por isso a ponte recusa qualquer sessão com `admin` e vale a permissão mínima (veja o limite em **Token**).
 
 **Vem desligado.** Sem um `mausbot.json` válido (endereço base, sem caminho), a ponte não tenta conectar, não registra nada no log e a sala MausBot não existe no mapa. Arquivo aberto a outros usuários também conta como desligado. O arquivo é gravado pelo `ponte setup` na pasta da ponte, no mesmo lugar do `openbot.json`.
 
@@ -295,10 +295,111 @@ rm ~/mausbot-token.txt
 - **Conferência:** o `setup` só grava depois de ler a frota (prazo de 20 s). A sonda pública `GET /api/health` precisa responder `{"app":"openmausbot"}`; a introspecção `GET /api/auth/session` confirma o tipo e os escopos: com token exige `kind:"session"` com o escopo `client` e sem `admin`; sem token exige `kind:"loopback"`. Com 403, com outro app, com outro tipo ou com `admin`, a ponte para de chamar e tira a sala do mapa até o `mausbot.json` mudar.
 - **Chamadas:** só `GET /api/health` e `GET /api/auth/session` (uma vez por cliente) e `GET /api/bots?messages=0` a cada 5 s: cerca de 12 por minuto. Sem redirect, 5 s de prazo, resposta de até 4 MiB. `http` só em `127.0.0.1`, `localhost` ou `::1`; fora do PC, `https`. O endereço é a base, sem caminho, usuário, query nem fragmento.
 - **O que sai da ponte** (para o navegador e, pelo espelho, para o servidor e quem é do andar): o id, o nome (até 40 caracteres), o time (até 60) e os três sinais de presença de cada bot. Título, descrição, tarefas, mensagens, transcrição e o texto da atividade não são repassados; da atividade só sai o booleano "esperando você". Antes de publicar, o token é removido dos campos livres e só então eles são truncados.
-- **No mapa:** um morador por bot (até 24, por nome), papel `bot`, e uma banda por time (`section`; sem time, sem banda). O estado segue a mesma conta do CLI do OpenMausBot: esperando você é pergunta; ocupado ou esperando colegas é ocupado; o resto é livre. A ficha não oferece ação: o widget mostra **Responda no MausBot** quando o bot espera você e **Veja no MausBot** no resto.
+- **No mapa:** um morador por bot (até 24, por nome), papel `bot`, e uma banda por time (`section`; sem time, sem banda). O estado segue a mesma conta do CLI do OpenMausBot: esperando você é pergunta; ocupado ou esperando colegas é ocupado; o resto é livre. A ficha abre as [ações configuradas à parte](#acoes-bots). O widget mostra **Responda no MausBot** quando o bot espera você e **Veja no MausBot** no resto.
 - **Falhas:** 429 e 503 esperam o `retry-after` (5 s a 5 min); rede e respostas inesperadas recuam começando em 5 s e dobrando até 5 min (a leitura normal segue a cada 5 s), e depois de 3 min sem resposta boa a sala sai do mapa. Com 401, sai na hora e a ponte só volta a chamar quando o `mausbot.json` mudar. O motivo vai para o log, sempre com frases da própria ponte, nunca com o texto do servidor.
 - **ACL no Windows:** o `mausbot.json` e o arquivo do token são validados pela ACL (só o seu usuário, SYSTEM e Administrators); no Unix vale 0600. O caminho Windows compila e passa em `GOOS=windows go build ./...` e `GOOS=windows go vet ./...`, mas **não foi executado em Windows real nesta máquina**.
 - **Ainda não homologado:** não há OpenMausBot instalado em lugar nenhum hoje. Tudo foi validado contra um servidor falso; o token de sessão `client` aceito e o `admin` recusado, e a tabela de estados (que não distingue "falhou" nem "pausado", como o CLI) são proposta a validar com o Helbert antes de ligar em um servidor de verdade.
+
+<a id="acoes-bots"></a>
+## 10. Conversar com o MausBot e enviar tarefas ao OpenBot
+
+**Os envios vêm desligados.** Você pode configurar um único bot, várias rotinas ou os dois provedores. As fontes de presença das seções 8 e 9 continuam opcionais. Não é preciso ter a fila da DM para enviar uma tarefa ao OpenBot.
+
+### Preparar os destinos
+
+1. Use uma ponte com a opção `--acoes-bots-arquivo`. [Pareie o navegador com a ponte local](#4-ver-os-terminais-no-firmópolis-navegador). Use o andar da ponte com uma conta que possa decidir por ela (admin do prédio ou alguém em `ESCRITORIO_PONTE_DECISORES`). O modo demonstração, a prévia e o acesso só por espelho não permitem envios. Se o bloqueio de sessão exigir o espelho, a conexão direta fica indisponível.
+2. No **MausBot**, abra as configurações do bot e habilite a [Bot API](https://github.com/milind-soni/OpenMausBot/blob/main/docs/bot-api.md). Copie a URL completa de mensagens e a chave exibida uma vez. Deixe **Acts as me** desmarcado. Não use o token de pareamento da frota. O plano Cloud Starter não inclui a Bot API.
+3. No **OpenBot**, configure uma [rotina com gatilho Webhook](https://github.com/nightly-labs/openbot/blob/main/docs/webhooks.md) e o evento `firmopolis.task`. Defina na instrução o que a rotina deve fazer com `data.message`. Copie o endereço gerado e o segredo próprio da rotina (`whsec_`). Mantenha o host conectado. A ponte usa a assinatura nativa do OpenBot com HMAC-SHA256.
+4. Em uma pasta privada fora do repositório, crie `bots.json`. Use nomes únicos, sem segredos, e a origem exata do escritório, sem caminho. Mantenha apenas os destinos que quiser, até 24. Troque os exemplos pelos valores dos aplicativos. Use HTTPS. HTTP só funciona em loopback.
+
+```json
+{
+  "origem": "https://firma.exemplo",
+  "destinos": [
+    {
+      "nome": "Pesquisa",
+      "provedor": "MausBot",
+      "url": "https://seu-host/hooks/api/bots/ID/messages",
+      "chave": "CHAVE_DA_BOT_API"
+    },
+    {
+      "nome": "Triagem",
+      "provedor": "OpenBot",
+      "url": "https://hooks.openbot.run/v1/webhooks/ID",
+      "chave": "SEGREDO_DA_ROTINA"
+    }
+  ]
+}
+```
+
+Proteja o arquivo antes de inserir as chaves. No Linux ou macOS, use permissão `0600`. No Windows, limite a ACL ao seu usuário, SYSTEM e Administrators. Confira o plano e aplique a lista completa.
+
+```sh
+ponte setup --plano --acoes-bots-arquivo bots.json
+ponte setup --aplicar --acoes-bots-arquivo bots.json
+```
+
+O plano valida o formato e a origem localmente. Aplicar substitui a lista em `acoes-bots.json` na pasta da ponte. Nenhum dos comandos testa as credenciais com um envio. Proteja as duas cópias. Quem tem o token da ponte e acesso à origem liberada pode usar os destinos. Use apenas um computador e uma origem de confiança.
+
+### Usar e desligar
+
+Abra **Personalizar → Ponte local → Ações dos bots** ou o botão na ficha de um morador. Escolha o destino pelo nome configurado. A ficha filtra pelo provedor, sem presumir que o morador do mapa seja o destinatário. Cada envio é manual, aceita até 1.000 caracteres e pode consumir créditos do provedor.
+
+- **MausBot** abre uma conversa da Bot API. Envie outra mensagem para continuar, use **Consultar resposta** enquanto o bot trabalha e **Nova conversa** para recomeçar. Aprove pedidos apenas no aplicativo do MausBot. Fechar o diálogo limpa a conversa da tela. O provedor mantém seu próprio histórico.
+- **OpenBot** recebe um evento como `{"type":"firmopolis.task","data":{"message":"Organize a pauta"}}`. A confirmação de recebimento também pode ocorrer se a rotina estiver pausada ou se um filtro ignorar o evento. Confira a execução no histórico do OpenBot. Cada novo envio manual tem seu próprio identificador.
+- A ponte limita as chamadas a uma por segundo e não repete o envio automaticamente. Se a conexão cair, confira o aplicativo antes de repetir. Fechar a janela não cancela uma tarefa já recebida.
+- A página confere o acesso do andar antes de cada comando. A ponte confere o token local, a origem e a configuração privada. As chaves dos provedores e os identificadores das conversas ficam na ponte. O espelho não recebe o conteúdo das ações.
+
+Para trocar uma chave, reaplique a lista e reabra o diálogo. Para desativar todos os destinos, rode `ponte setup --aplicar --sem-acoes-bots`. Isso preserva a presença no mapa e o arquivo de entrada. Para invalidar as chaves, revogue-as também nos respectivos aplicativos.
+
+<a id="debate"></a>
+## 11. Debate da mesa de agentes
+
+Em **Mesa de agentes → Debater**, a revisão padrão roda no navegador. Lia recupera a última decisão. Bento verifica tarefas pendentes, atrasos, prazos coincidentes por responsável, falta de prazo e de responsável. A revisão mostra até três alertas, usa a data do computador e ignora tarefas concluídas. Não precisa de modelo ou ponte.
+
+### Configuração rápida
+
+A ponte roda no computador que abre o escritório e recebe a conexão do navegador em `127.0.0.1:47820`. Hospedar a página em uma VPS não transfere a execução para lá. Para usar uma VPS com esse fluxo, o navegador, a ponte e os clientes devem compartilhar o mesmo ambiente de rede local. O espelho não encaminha pedidos de debate. Não exponha essas portas à internet.
+
+Depois de conectar a ponte e liberar a origem, abra **Debater → Debater com IA → Configurar a IA de cada personagem**. Copie o comando da dupla e execute no computador da ponte. Sem `--aplicar`, o comando mostra uma prévia. Se houver vários escritórios e nenhum perfil salvo, informe `--origem https://firma.exemplo`. Os destinos dos bots são preservados. Exemplos independentes para quem já instalou os respectivos clientes ou modelos
+
+```sh
+ponte debate --modelo gemma3:4b --aplicar
+ponte debate --lia codex --bento claude --aplicar
+ponte debate --lia agy --bento ollama --aplicar
+ponte debate --lia ollama --bento ollama --aplicar
+```
+
+O último comando desliga o perfil externo. Omitir uma escolha preserva o valor anterior. O modelo local inicial é `gemma3:4b`. O perfil externo pode funcionar sem Ollama quando os dois personagens usam serviços externos.
+
+**Ver no mapa** acompanha a fala atual na sala de reunião desta aba. **Ver debate** volta ao painel sem reiniciar. **Ver síntese** permite revisar e incluir a rodada na ata. O mapa não transmite a pergunta, as falas ou os gestos do debate para outros escritórios.
+
+### Clientes oficiais e APIs opcionais
+
+A opção **Usar assinatura ou API nesta conversa** vale por um debate. Confira a dupla e confirme o envio. A pergunta e as respostas anteriores podem ir a provedores diferentes. São três ou cinco turnos, sem garantia de que a assinatura cubra o uso. Um cliente pode fazer várias requisições por turno. Interromper não estorna o consumo. Não há teto financeiro na ponte. Configure limites no provedor e autorize só origens confiáveis. A confirmação é da interface. Uma origem autorizada com o token da ponte tem capacidade de disparar o fluxo.
+
+- Instale e autentique diretamente o [Claude Code](https://code.claude.com/docs/en/legal-and-compliance), o [Codex](https://developers.openai.com/codex/noninteractive/) ou o [Antigravity CLI](https://antigravity.google/docs/cli/headless/). A ponte chama o executável no PATH em uma pasta temporária com a pauta pela entrada padrão. Não extrai credenciais de assinatura. Os clientes mantêm seus próprios termos, permissões, integrações e políticas de retenção. Confira a conta ativa, a configuração de ferramentas e o faturamento. Use apenas clientes confiáveis e atualizados.
+- Para APIs, use `ponte debate --lia minimax:MODELO --bento go:MODELO --aplicar`, substituindo cada `MODELO` pelo ID de texto aceito na conta. A chave pertence ao ambiente do processo da ponte. Reinicie a ponte se alterar o ambiente. Não cole chaves no navegador, nos argumentos ou no JSON. Confira se a chave é do plano ou de consumo avulso.
+- [MiniMax Token Plan](https://platform.minimax.io/subscribe/token-plan) usa `minimax:MODELO` e `MINIMAX_API_KEY` na [API compatível](https://platform.minimax.io/docs/api-reference/text-openai-api). [OpenCode Go](https://opencode.ai/docs/console/go/) usa `go:MODELO` e `OPENCODE_GO_API_KEY`. No Go, confira a opção **Use balance** para evitar cobrança de saldo após esgotar a cota.
+- [OpenAI](https://developers.openai.com/api/reference/resources/chat) usa `openai:MODELO` e `OPENAI_API_KEY`. [Gemini](https://ai.google.dev/gemini-api/docs/openai) usa `gemini:MODELO` e `GEMINI_API_KEY`. Selecione modelos compatíveis com Chat Completions e saída de texto. A síntese precisa seguir o esquema JSON. Não há troca automática de provedor em caso de falha.
+
+### Usar um modelo instalado no computador da ponte
+
+1. Use um Ollama local de confiança em `127.0.0.1:11434` com um modelo de conversa em português já instalado. Desative a nuvem com `OLLAMA_NO_CLOUD=1` no serviço, conforme o [guia do Ollama](https://docs.ollama.com/faq#how-can-i-disable-ollama-cloud). O Firmópolis não instala nem baixa modelos.
+2. No arquivo privado da seção 10, acrescente `modelo_local` ao lado de `origem`. Use o identificador exibido por `ollama list`, por exemplo `gemma3:4b`. **Preserve o campo `destinos` se já usa bots.** Para usar apenas o debate, um exemplo completo é `{"origem":"https://firma.exemplo","modelo_local":"gemma3:4b"}`.
+3. Confira com `ponte setup --plano --acoes-bots-arquivo bots.json` e aplique com `ponte setup --aplicar --acoes-bots-arquivo bots.json`. O plano não consulta o Ollama. Para desligar só a IA, remova o campo e reaplique com seus destinos. Para desligar todas as ações, use `ponte setup --aplicar --sem-acoes-bots`.
+4. Abra **Debater com IA**. Se quiser, clique em **Preparar IA** enquanto escreve. A ponte verifica os metadados do modelo e solicita ao Ollama o [carregamento sem pergunta](https://docs.ollama.com/faq#how-can-i-preload-a-model-into-ollama-to-get-faster-response-times). A preparação tem até cinco minutos próprios e reserva a ponte para essa operação de IA. Você pode cancelar sem perder o rascunho. Após cinco minutos sem uso, o modelo pode sair da memória.
+5. Revise a pergunta de até 1.000 caracteres e clique em **Iniciar debate local**. A caixa começa com o texto de **Novo registro**. A ponte só recebe a questão revisada. A ata, o assunto e o histórico da mesa ficam de fora.
+
+A opção **Segunda rodada** vem marcada. Lia faz a proposta e Bento aponta um risco. Na réplica, Lia explica o que manter ou ajustar. Bento revisa a resposta e indica como verificar se o risco foi resolvido. Lia fecha com a síntese. Desmarque a opção para ir do contraponto direto à síntese, inclusive ao usar uma ponte anterior.
+
+Na sala em pixel art, o balão identifica quem está preparando a fala. A barra e o texto mostram a etapa atual. Quando o histórico completo não cabe na tela, use **Ver início** e **Ver síntese** para navegar. A ata preserva a ordem das falas e o texto das condições. A cena respeita a preferência de movimento reduzido do sistema.
+
+No modo local, um mesmo modelo assume os dois papéis em cinco chamadas à [API de chat](https://docs.ollama.com/api/chat), ou três no debate curto. Cada turno recebe a questão e as falas anteriores deste debate. A ponte recusa modelos identificados como remotos e não segue redirecionamentos. A configuração do serviço local e a retenção de dados por ele são responsabilidade de quem o administra.
+
+A síntese local requer um Ollama com suporte a [saídas estruturadas](https://docs.ollama.com/capabilities/structured-outputs). Ela separa **Verificar**, **Avançar se** e **Adiar se**. Para destacar uma exigência, escreva uma frase por condição e comece cada uma com `Critério:`. A ponte também reconhece expressões como “a equipe exige”, “só libera se”, “pra aprovar, tem que” e “não pode ter”. Ela preserva a frase da pauta. Separe o prazo e os recursos em outra frase. Perguntas terminadas em `?` ficam fora dos critérios. Para indicar quem decide, escreva uma frase como “A decisão cabe à Ana” ou “Quem decide é a Bia”. Essas atribuições têm prioridade sobre a interpretação do modelo. Quando não identifica um critério ou quem decide, mostra a pergunta correspondente em **A definir**. A ponte confere a estrutura antes de mostrar a síntese e mantém as linhas na ata. Revise os critérios, números e responsáveis com a equipe antes de decidir. O modelo pode interpretar a pauta incorretamente.
+
+Há um debate por ponte de cada vez. Se iniciar sem preparar, o carregamento do modelo e todas as falas compartilham um limite de três minutos. Se a primeira tentativa expirar em uma máquina sem GPU, carregue antes o modelo já instalado no Ollama e tente de novo. A ponte descarta respostas cortadas pelo limite de geração. **Interromper** encerra o canal e solicita o cancelamento. Para preservar o debate completo, escolha **Incluir na ata** e baixe o arquivo da mesa. As falas são sugestões, sem ferramentas, execução de tarefas ou encaminhamento automático a outros bots.
 
 ## Testes
 ```powershell
@@ -315,7 +416,33 @@ Pelo mesmo motivo, de vez em quando (cerca de 1 em 300 testes que gravam arquivo
 
 Os testes de prazo do hook (`TestHookNuncaPassaDeUmSegundo` e `TestHookSemPonteSemTokenOuRotaRuim`) medem o processo inteiro, inclusive a criação dele. Com a máquina carregada, a criação às vezes passa de meio segundo. Por isso, cada caso vale pela mais rápida de até 3 rodadas.
 
-Os testes com os agentes de verdade ficam desligados por padrão. Nenhum deles chama modelo nem toca as configs reais:
+### Testar o debate com inferência real
+
+Este teste é opcional. Com o Ollama local preparado conforme a seção 11, rode na pasta `ponte`, usando o nome de um modelo que já esteja instalado.
+
+```sh
+# Somente carregar o modelo pelo WebSocket, sem enviar pergunta
+PONTE_TESTE_OLLAMA=gemma3:4b go test ./internal/servidor -run '^TestPreparoReal$' -count=1 -v
+
+# Gerar as cinco falas de cada debate com o modelo local
+PONTE_TESTE_OLLAMA=gemma3:4b go test ./internal/acoesbots -run '^TestDebateReal$' -count=1 -v
+```
+
+Para verificar a tela, use Node com Playwright e Chromium instalados. O teste abre uma ponte temporária em outra porta, simula a autorização do andar e usa o WebSocket e o Ollama reais. Confere as cinco falas de uma pauta de login fictícia na ata baixada. Para acompanhar o debate no mapa completo, defina também `PONTE_PREVIA_MAPA` com a origem de uma prévia local de teste em `http://127.0.0.1:PORTA`. A variável opcional `PONTE_CAPTURAS` indica uma pasta para as imagens de teste. Use um caminho absoluto.
+
+```sh
+PONTE_TESTE_TELA=gemma3:4b go test ./internal/servidor -run '^TestDebateTelaReal$' -count=1 -v
+```
+
+O teste `TestDebateReal` usa três pautas fictícias, sem abrir atas ou credenciais. Mostra as falas e o tempo acumulado. Verifica a sequência, a conclusão, os números escritos em algarismos e a concisão da orientação em **Verificar** (até 24 palavras no teste). Confira se a réplica de Lia responde ao risco e se Bento reavalia a solução proposta.
+
+- **Login** — Preservar “Só libera se 9 de 10 conseguirem entrar sem ajuda” e “Não pode ter erro de login”, com Bia na decisão.
+- **Atualização** — Tratar 20 voluntários e dois dias como recursos disponíveis. Perguntar quem decide e quais resultados permitem avançar.
+- **Agenda** — Manter a exigência de pelo menos 18 dos 20 agendamentos sem ajuda e nenhum erro crítico. Ana decide e os testes ainda não aconteceram.
+
+### Outras integrações
+
+Os testes abaixo ficam desligados por padrão e não fazem inferência:
 
 ```powershell
 $env:PONTE_TESTE_REGISTRO = "1" # autostart numa chave de teste do HKCU (Software\FirmopolisTeste, apagada no fim), nunca na Run

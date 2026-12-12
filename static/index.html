@@ -14,12 +14,12 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=162">
-  <link rel="stylesheet" href="chat_sala.css?v=162">
-  <link rel="stylesheet" href="reunioes.css?v=162">
-  <link rel="stylesheet" href="linha_tempo.css?v=162">
-  <link rel="stylesheet" href="/acesso.css?v=162">
-  <script src="/acesso.js?v=162"></script>
+  <link rel="stylesheet" href="estilo.css?v=169">
+  <link rel="stylesheet" href="chat_sala.css?v=169">
+  <link rel="stylesheet" href="reunioes.css?v=169">
+  <link rel="stylesheet" href="linha_tempo.css?v=169">
+  <link rel="stylesheet" href="/acesso.css?v=169">
+  <script src="/acesso.js?v=169"></script>
 </head>
 <body>
   <section id="acesso-cobertura" aria-label="Proteção da sessão">
@@ -187,6 +187,10 @@
           <section id="faixa-ausencia" class="faixa-ausencia" aria-live="polite" hidden></section>
           <div id="palco" class="palco">
             <canvas id="tela" tabindex="0" aria-label="Mapa do escritório. Arraste para mover, use a roda ou a pinça para dar zoom e toque num agente para ver o que ele está fazendo."></canvas>
+            <aside id="debate-ao-vivo" aria-label="Debate da mesa" data-sensivel hidden>
+              <div><strong id="debate-turno" role="status"></strong><p id="debate-ultima"></p></div>
+              <button type="button" class="botao" id="debate-retomar">Ver debate</button>
+            </aside>
             <!-- HUD do mapa: hora, clima e pendências do andar -->
             <div class="hud-se">
               <!-- selo curto: hora, ícone do tempo e temperatura; o clique (ou o title) mostra a cidade e o tempo por extenso -->
@@ -239,6 +243,7 @@
                 <button id="tela-cheia" type="button" aria-pressed="false" aria-label="Mapa em tela cheia"><span class="ic" data-icone="expandir" aria-hidden="true"></span><span class="rotulo-menu" aria-hidden="true">Tela cheia</span></button>
                 <button id="modo-foto" type="button" aria-label="Modo foto"><span class="ic" data-icone="camera" aria-hidden="true"></span><span class="rotulo-menu" aria-hidden="true">Modo foto</span></button>
                 <button id="modo-tv" type="button" aria-label="Modo TV" title="Modo TV: a câmera passeia sozinha e corre para as novidades"><span class="ic" data-icone="tv" aria-hidden="true"></span><span class="rotulo-menu" aria-hidden="true">Modo TV</span></button>
+                <button id="mesa-mapa" type="button" aria-haspopup="dialog" aria-label="Mesa de agentes" data-sensivel><span class="ic" data-icone="balao" aria-hidden="true"></span><span class="rotulo-menu" aria-hidden="true">Mesa de agentes</span></button>
                 <button id="abrir-radio" type="button" aria-label="Rádio da firma" title="Rádio da firma: ligar, trocar de estação e mudar o volume"><span class="ic" data-icone="radio" aria-hidden="true"></span><span class="rotulo-menu" aria-hidden="true">Rádio da firma</span></button>
                 <button id="abrir-timelapse" type="button" aria-label="Time-lapse do dia" title="Time-lapse do dia"><span class="ic" data-icone="filme" aria-hidden="true"></span><span class="rotulo-menu" aria-hidden="true">Time-lapse do dia</span></button>
                 <button id="recepc-toggle" type="button" aria-pressed="true" aria-label="Esconder Pendências do mapa"><span class="ic" data-icone="sino" aria-hidden="true"></span><span class="rotulo-menu" aria-hidden="true">Esconder recepção</span></button>
@@ -329,7 +334,7 @@
       <section id="v-reunioes" class="visao" hidden>
         <div class="cabeca cabeca-reunioes">
           <div><h1>Reuniões</h1><p class="resumo">A agenda do andar, de segunda a domingo. O link da sala abre a chamada em outra aba.</p></div>
-          <div class="acoes"><button id="reunioes-marcar" class="botao" type="button" hidden>Marcar reunião</button><button id="reunioes-geral" class="botao secundario" type="button" hidden>Reunião geral</button></div>
+          <div class="acoes"><button id="reunioes-marcar" class="botao" type="button" hidden>Marcar reunião</button><button id="mesa-agenda" type="button" class="botao secundario" data-sensivel aria-haspopup="dialog">Mesa de agentes</button><button id="reunioes-geral" class="botao secundario" type="button" hidden>Reunião geral</button></div>
         </div>
         <div class="reunioes-semana" role="group" aria-labelledby="reunioes-titulo">
           <h2 id="reunioes-titulo" tabindex="-1" aria-live="polite"></h2>
@@ -699,6 +704,9 @@
               <p id="pt-estado" class="aviso-form" role="status"></p>
               <div class="acoes"><button id="pt-reconectar" class="botao fantasma" type="button" hidden>Reconectar agora</button><button id="pt-desligar" class="botao fantasma" type="button" hidden>Desligar a ponte</button></div>
             </form>
+            <h3 class="ajuste-sub">Ações dos bots</h3>
+            <p class="ajuda">Converse com um bot do MausBot ou envie uma tarefa a uma rotina do OpenBot. Os envios usam chaves próprias neste computador.</p>
+            <div class="acoes"><button id="abrir-acoes-bots" class="botao secundario" type="button" aria-haspopup="dialog">Ações dos bots</button></div>
             <div id="pt-espelho" hidden>
               <h3 class="ajuste-sub">Espelho: ver de qualquer navegador</h3>
               <p class="ajuda">Para ver os terminais de outra máquina (uma VM, por exemplo) sem túnel: a ponte de lá manda ao servidor os nomes dos terminais e dos projetos, os estados e as ferramentas, nunca arquivo, comando ou alvo. Quem é deste andar vê os terminais no mapa.</p>
@@ -737,6 +745,7 @@
           <div class="cartao faq-lista">
             <details><summary>O que é este escritório?</summary><p>Uma visão ao vivo do seu time de agentes de IA, desenhada como um escritório em pixel art. Os agentes chegam das fontes que você ligar (veja “Quais fontes de agentes existem?”). Cada agente tem uma mesa na sala do seu time; quando recebe uma tarefa, vai para a mesa e digita; quando fica livre, vai para a sala comunal jogar, conversar ou tomar café.</p></details>
             <details><summary>Quais fontes de agentes existem?</summary><p>Cinco, e dá para ligar uma, várias ou nenhuma: o <strong>agentes.chat</strong> (os bichinhos de feltro do seu workspace), a <strong>ponte local</strong> (os terminalzinhos do Maestri, Claude Code, Codex, agy, OpenCode e MiniMax deste computador, ou de outra máquina pelo espelho), o <strong>Tucano</strong> (os tucaninhos, pela ponte, na sala Ninho), o <strong>MausBot</strong> (os bots do OpenMausBot, pela ponte) e o <strong>OpenBot</strong> (os donos das tarefas da fila, pela ponte). Cada fonte tem um guia curto no assistente de instalação: Personalizar &gt; Assistente de instalação, no passo das fontes. O estado de cada uma fica em Personalizar &gt; Fontes de agentes.</p></details>
+            <details><summary>Como reúno Lia e Bento?</summary><p>Abra Mesa de agentes no menu do mapa ou em Reuniões. Lia reúne as decisões e Bento aponta pendências sem usar IA. Para discutir uma pergunta, escolha Debater com IA e configure a ponte. Use Ver no mapa para acompanhar a conversa e Ver síntese para voltar à ata. A opção externa pode enviar a pergunta e as falas aos provedores escolhidos e gerar cobranças.</p></details>
             <details><summary>O que significam o “!” e o “?”?</summary><p>“!” (âmbar, com a mão levantada): o agente espera a sua aprovação. “?” (azul): ele tem uma pergunta para você. Tocar no selo abre o pedido certo: no agentes.chat, para os bichinhos; na ficha, para os terminalzinhos e os tucaninhos; os mesmos pedidos aparecem em “Esperando você”, com há quanto tempo cada um espera.</p></details>
             <details><summary>Dá para ler as conversas dos agentes por aqui?</summary><p>Dá, se quem instalou ligou as conversas (<code>"conversas": "ler"</code> no <code>times.json</code>; vem desligado). Aí a página Conversas mostra a lista do dia: primeiro o que espera você, depois as tarefas em andamento e as que terminaram hoje, até a meia-noite de Brasília. A ficha do agente ganha “Ver conversa”. Aparecem as 20 mensagens mais recentes de cada conversa, lidas só quando você abre; numa tarefa que já terminou, só até o fim dela. Os nomes das pessoas e os anexos não aparecem (só a contagem). Quem tem a senha, ou vê uma tela logada, lê o que a conta conectada ao agentes.chat lê. A lista fica só na memória: some à meia-noite e quando o serviço reinicia. Com <code>"conversas": "responder"</code> (e a conexão com o agentes.chat com permissão de escrita), dá também para mandar mensagens nas conversas diretas de hoje que esperam sua resposta ou já terminaram (em canal, por enquanto, responda no agentes.chat): o primeiro envio pede a senha do escritório e abre o modo resposta por 1 hora neste navegador, renovado a cada envio e fechado de vez em 8 horas ou no “Fechar agora” do selo. A mensagem sai como a conta conectada, marcada “via Firmópolis”, e pode começar uma tarefa nova do agente. Imagens e arquivos continuam no agentes.chat. Não abra o modo numa tela que outras pessoas usam. Na demonstração e na Simulação, as conversas não aparecem.</p></details>
             <details><summary>Como vejo a próxima pendência?</summary><p>Abra Pendências no mapa e, se quiser, escolha uma origem e um tipo. Próxima pendência abre a ficha mais antiga da lista. Volte ao painel para avançar. Cada terminal conta uma vez, e a ficha reúne os pedidos dele. Os horários desconhecidos ficam no fim. Para responder ou revisar, use as ações da ficha.</p></details>
@@ -770,7 +779,7 @@
           </div>
           <h2 class="faq-grupo">Segurança e instalação</h2>
           <div class="cartao faq-lista">
-            <details><summary>Isso gasta tokens ou usa IA?</summary><p>Não. Com o agentes.chat ligado, o servidor só o lê a cada 30 segundos pelo conector de apps externos (MCP), com permissão só de leitura (escrita só no modo <code>"responder"</code>, se ligado). A ponte local só recebe os avisos dos programas e lê o Tucano, o MausBot e o OpenBot, sem chamar modelo. Tudo o que você vê (animações, conversas, sons) é desenhado no seu navegador, sem modelo de IA.</p></details>
+            <details><summary>Isso gasta tokens ou usa IA?</summary><p>Ver o mapa, os estados e as animações não consome tokens. A leitura das fontes não chama modelos de IA. Se você configurar as Ações dos bots e enviar uma mensagem ao MausBot ou uma tarefa ao OpenBot, o provedor pode usar IA e cobrar pela execução. A revisão da mesa é local. O debate opcional usa o Ollama ou, com confirmação, clientes e APIs externos que podem consumir créditos.</p></details>
             <details><summary>Quem consegue abrir o escritório?</summary><p>Quem chega ao endereço e tem usuário e senha. Instalado com o <code>instalar.sh</code>, o escritório fica só na sua rede Tailscale: no celular, basta ligar o app da Tailscale e abrir o endereço.</p><p>Num endereço público (Docker ou Coolify), qualquer pessoa vê a tela de entrar, com o nome e o logo, e a senha passa a ser a única barreira. Use uma senha longa (14 caracteres ou mais, ou uma frase) e crie o usuário logo depois de instalar. Se puder, ponha uma camada na frente, como Cloudflare Access, Tailscale ou uma lista de IPs no proxy. Os detalhes estão na seção Segurança do README.</p></details>
             <details><summary>Esqueci a senha. E agora?</summary><p>Apague o usuário e as sessões, reinicie o serviço e leia o novo código de primeiro acesso para criar o usuário de novo.</p><p>Instalado com o <code>instalar.sh</code>:</p><p class="comandos"><code class="cmd">sudo rm /var/lib/escritorio/usuarios.json /var/lib/escritorio/sessoes.json</code> <code class="cmd">sudo systemctl restart escritorio</code> <code class="cmd">sudo cat /var/lib/escritorio/codigo-primeiro-acesso.txt</code></p><p>No Docker, troque <code>&lt;container&gt;</code> pelo nome que aparece em <code>docker ps</code> (no Coolify, rode no Terminal do serviço só o que vem depois de <code>&lt;container&gt;</code> e reinicie pelo painel):</p><p class="comandos"><code class="cmd">docker exec &lt;container&gt; rm /dados/usuarios.json /dados/sessoes.json</code> <code class="cmd">docker restart &lt;container&gt;</code> <code class="cmd">docker exec -it &lt;container&gt; python3 -I -B escritorio.py codigo</code></p></details>
             <details><summary>Como conecto (ou reconecto) ao agentes.chat?</summary><p>O agentes.chat é uma das fontes, e não é obrigatório. Para ligar, abra o assistente de instalação (Personalizar &gt; Assistente de instalação, ou “Conectar uma fonte” na faixa acima do mapa, que aparece enquanto nenhuma fonte está ligada) e, no passo das fontes, o guia do agentes.chat. O link também está aqui: <a href="/oauth/conectar" data-conectar>Conectar ao agentes.chat</a>. Autorize com uma conta da organização do escritório; na volta, a primeira leitura sai na hora. Se o guia disser que o agentes.chat está indisponível, o servidor está sem a <code>AGENTES_ORG</code>: quem administra define a variável e reinicia o serviço. “Copiar o link”, no guia, serve para abrir a conexão em outra aba ou navegador.</p><p>Se o agentes.chat recusar a leitura (HTTP 401, 402 ou 403), o guia e Personalizar &gt; Fontes de agentes mostram “Recusou a leitura”: confira se a conta conectada é da organização e se o plano permite apps externos, e use “Reconectar”. O endereço que você abre precisa ser o mesmo de <code>ESCRITORIO_BASE</code>, porque é para lá que o agentes.chat devolve você; se não for, o guia avisa.</p><p>Com as conversas desligadas ou em <code>"ler"</code>, o escritório só pede leitura; se o agentes.chat conceder mais que isso, a conexão é recusada. Com <code>"responder"</code>, ele pede também escrita (“Lê e manda tarefas”, na tela de autorização), para mandar as mensagens que você escrever na página Conversas; permissão de administrar é recusada sempre. Trocar de modo pede uma conexão nova. Os detalhes estão na seção Segurança do README.</p></details>
@@ -912,7 +921,7 @@
       </div>
       <div id="as-guia-mausbot" class="as-guia" data-guia-de="mausbot" hidden>
         <h3 class="as-guia-titulo" tabindex="-1">MausBot</h3>
-        <p class="ajuda">Os bots do OpenMausBot chegam pela ponte local: ligue a ponte primeiro. A ponte só lê o nome, o time e o estado de cada bot; a conversa fica no MausBot.</p>
+        <p class="ajuda">Para conversar pela Bot API, abra Personalizar → Ponte local → Ações dos bots. Para ver a frota no mapa, ligue a leitura abaixo. Ela mostra o nome, o time e o estado de cada bot.</p>
         <ol class="as-guia-passos">
           <li>No OpenMausBot, pegue o token de uma sessão pareada de conversa (<code>openmausbot pair --phone</code>, começa com <code>omb_sess_</code>). Sem token, a ponte tenta ler sem sessão e o OpenMausBot pode recusar; nesse caso, use o token. A ponte recusa uma sessão com acesso total (<code>admin</code>): só aceita o escopo de conversa (<code>client</code>).</li>
           <li>Guarde o token num arquivo só seu (cole e aperte Ctrl+D):
@@ -924,7 +933,7 @@
       </div>
       <div id="as-guia-openbot" class="as-guia" data-guia-de="openbot" hidden>
         <h3 class="as-guia-titulo" tabindex="-1">OpenBot</h3>
-        <p class="ajuda">Os donos das tarefas da fila do OpenBot chegam pela ponte local: ligue a ponte primeiro. A ponte só lê o quadro (dono, projeto, estado e hora); resolver é no OpenBot.</p>
+        <p class="ajuda">Para enviar tarefas por webhook, abra Personalizar → Ponte local → Ações dos bots. Para ver os donos das tarefas no mapa, a leitura abaixo exige a fila dm-fila. Ela é opcional e independente das rotinas.</p>
         <ol class="as-guia-passos">
           <li>No <strong>dm-fila</strong> (a fila do OpenBot), emita um token para a ponte (começa com <code>dmf_</code>). A fila não tem papel só de leitura: qualquer token lê o quadro, e o token vale para o que o papel dele permitir (criar e mover tarefas, gravar parecer, kill-switch). A ponte só chama a leitura do quadro.</li>
           <li>Guarde o token num arquivo só seu (cole e aperte Ctrl+D):
@@ -969,6 +978,122 @@
     </section>
   </dialog>
   <!-- senha do modo resposta (fase R): confirmada uma vez, abre o modo no servidor; o campo é limpo logo depois do envio -->
+  <dialog id="dlg-mesa" class="boas-vindas" aria-labelledby="mesa-titulo">
+    <form id="mesa-form" class="form-bv" autocomplete="off">
+      <div class="bots-topo"><h2 id="mesa-titulo">Mesa de agentes</h2><button id="mesa-minimizar" type="button" class="botao fantasma">Minimizar</button></div>
+      <div class="mesa-cenario" aria-hidden="true"><canvas width="320" height="60"></canvas></div>
+      <p class="ajuda">Ata privada nesta aba. Baixe antes de recarregar, bloquear ou trocar de andar.</p>
+      <label for="mesa-assunto">Assunto da reunião</label>
+      <input id="mesa-assunto" maxlength="90" placeholder="Ex. Lançamento de sexta">
+      <div class="mesa-dupla" role="group" aria-label="Escolha a visão da reunião">
+        <button type="button" id="mesa-lia" aria-pressed="true"><canvas width="44" height="44" aria-hidden="true"></canvas><span>Lia<small>Ata</small></span></button>
+        <button type="button" id="mesa-bento" aria-pressed="false"><canvas width="44" height="44" aria-hidden="true"></canvas><span>Bento<small>Plano de ação</small></span></button>
+      </div>
+      <div class="bots-topo"><p class="ajuda" id="mesa-resumo" role="status"></p>
+        <button type="button" class="botao secundario" id="mesa-debater" aria-haspopup="dialog">Debater</button>
+      </div>
+      <div id="mesa-lista" tabindex="0" aria-label="Registros da reunião"></div>
+      <div class="bots-topo"><label for="mesa-texto">Novo registro</label>
+        <select id="mesa-tipo" aria-label="Tipo de registro"><option value="nota">Anotação</option><option value="decisao">Decisão</option><option value="tarefa">Tarefa</option></select>
+      </div>
+      <textarea id="mesa-texto" rows="2" maxlength="1000" placeholder="O que a equipe combinou?" spellcheck="false"></textarea>
+      <div class="mesa-dupla" id="mesa-campos" hidden>
+        <label>Responsável<input id="mesa-dono" maxlength="64"></label>
+        <label>Prazo<input id="mesa-prazo" type="date" min="1000-01-01" max="9999-12-31"></label>
+      </div>
+      <div class="acoes">
+        <button class="botao" id="mesa-anotar" disabled>Registrar</button>
+        <button type="button" class="botao secundario" id="mesa-bots" aria-haspopup="dialog" disabled>Consultar bots</button>
+      </div>
+      <p class="ajuda" id="mesa-info">Revise o texto antes de enviar ao bot.</p>
+      <div class="acoes"><button type="button" class="botao secundario" id="mesa-baixar" disabled>Baixar ata e plano</button>
+        <button type="button" class="botao fantasma" id="mesa-fim">Encerrar</button></div>
+      <div id="mesa-confirmar" hidden>
+        <p>Encerrar apaga os registros desta aba. As ações já enviadas continuam nos aplicativos.</p>
+        <div class="acoes"><button type="button" class="botao" id="mesa-apagar">Apagar e encerrar</button><button type="button" class="botao secundario" id="mesa-voltar">Voltar</button></div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dlg-debate" class="boas-vindas" aria-labelledby="debate-titulo">
+    <div class="form-bv">
+      <div class="bots-topo"><h2 id="debate-titulo">Lia e Bento</h2><button type="button" class="botao fantasma" id="debate-fechar">Voltar</button></div>
+      <div class="mesa-cenario" aria-hidden="true"><canvas width="320" height="60"></canvas></div>
+      <div id="debate-progresso" aria-hidden="true" hidden></div>
+      <div class="bots-topo">
+        <p class="ajuda" id="debate-estado" role="status"></p>
+        <button type="button" class="botao fantasma" id="debate-saltar" aria-controls="debate-falas" hidden>Ver início</button>
+      </div>
+      <div id="debate-falas" tabindex="0" aria-label="Falas da mesa" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <div class="acoes">
+        <button type="button" class="botao" id="debate-salvar">Incluir na ata</button>
+        <button type="button" class="botao secundario" id="debate-rever" hidden>Rever registros</button>
+        <button type="button" class="botao secundario" id="debate-mapa" hidden>Ver no mapa</button>
+        <button type="button" class="botao secundario" id="debate-parar" hidden>Interromper</button>
+      </div>
+      <details id="debate-opcoes">
+        <summary>Debater com IA</summary>
+        <div class="acoes"><button type="button" class="botao secundario" id="debate-preparar" aria-describedby="debate-preparo">Preparar IA</button></div>
+        <p class="ajuda" id="debate-preparo" role="status">Opcional. Carrega o modelo sem enviar sua pergunta.</p>
+        <label for="debate-pauta">Questão para o debate</label>
+        <textarea id="debate-pauta" maxlength="1000" rows="3" spellcheck="false" autocomplete="off" placeholder="Qual é o maior risco de antecipar a entrega?"></textarea>
+        <p class="ajuda">O padrão é o Ollama local com a nuvem desativada.</p>
+        <label class="marcar" for="debate-externo"><input type="checkbox" id="debate-externo" autocomplete="off"><span>Usar assinatura ou API nesta conversa</span></label>
+        <p class="ajuda">Você confere os motores antes de enviar. A pergunta e as falas podem sair do computador e consumir créditos.</p>
+        <label class="marcar" for="debate-segunda"><input type="checkbox" id="debate-segunda" checked><span>Segunda rodada · Lia responde e Bento revisa antes da síntese</span></label>
+        <button type="button" class="botao secundario" id="debate-iniciar" disabled>Iniciar debate local</button>
+        <details id="debate-config">
+          <summary>Configurar a IA de cada personagem</summary>
+          <p class="ajuda">Escolha um cliente instalado ou uma API. Entre na sua conta pelo cliente oficial. Para o Ollama, instale o modelo com <code>ollama pull gemma3:4b</code>.</p>
+          <div class="debate-motores">
+            <label>Lia<select id="debate-lia"></select></label>
+            <label>Bento<select id="debate-bento"></select></label>
+          </div>
+          <p class="ajuda">Execute no terminal da ponte para substituir a dupla configurada. Dois clientes locais desligam o perfil externo.</p>
+          <div class="as-cmd"><code id="debate-comando"></code><button type="button" class="botao secundario" id="debate-copiar">Copiar</button></div>
+          <p class="ajuda" id="debate-chaves" role="status"></p>
+        </details>
+      </details>
+    </div>
+  </dialog>
+  <dialog id="dlg-bots" class="boas-vindas" aria-labelledby="bots-titulo">
+    <form class="form-bv" id="bots-form" autocomplete="off">
+      <div class="bots-topo"><h2 id="bots-titulo">Ações dos bots</h2><button type="button" class="botao fantasma" id="bots-fechar">Fechar</button></div>
+      <p class="ajuda">O destino é o que você configurou na ponte deste computador. O nome no mapa não define quem recebe.</p>
+      <div id="bots-escolha" hidden>
+        <label for="bots-alvo">Destino</label>
+        <div class="bots-linha"><canvas id="bots-avatar" aria-hidden="true" width="44" height="44"></canvas><select class="as-campo" id="bots-alvo"></select></div>
+        <p class="ajuda" id="bots-aviso"></p>
+      </div>
+      <div id="bots-historico" role="log" aria-label="Conversa nesta janela" tabindex="0" hidden></div>
+      <p id="bots-estado" class="aviso-form" role="status"></p>
+      <div id="bots-compor" hidden>
+        <label for="bots-texto" id="bots-rotulo">Mensagem</label>
+        <textarea id="bots-texto" rows="3" maxlength="1000" aria-describedby="bots-limite" spellcheck="false"></textarea>
+        <p class="ajuda" id="bots-limite">Até 1.000 caracteres. O envio pode consumir créditos do provedor. Não inclua segredos.</p>
+      </div>
+      <div class="acoes">
+        <button class="botao" id="bots-enviar" type="submit" hidden>Enviar</button>
+        <button class="botao secundario" type="button" id="bots-consultar" hidden>Consultar resposta</button>
+        <button class="botao fantasma" type="button" id="bots-nova" hidden>Nova conversa</button>
+        <button class="botao secundario" type="button" id="bots-levar" hidden>Levar à mesa</button>
+        <button class="botao secundario" type="button" id="bots-reler" hidden>Reconectar</button>
+      </div>
+      <details id="bots-guia">
+        <summary>Como conectar meus bots</summary>
+        <ol class="ajuda ponte-passos">
+          <li>Em Personalizar → Ponte local, ligue a ponte deste computador. Use uma versão que aceite <code>--acoes-bots-arquivo</code>. Se o navegador pedir acesso à rede local, confira o endereço do escritório antes de permitir.</li>
+          <li>No MausBot, ative Bot API nas configurações do bot e copie o endereço de mensagens e a chave desse bot. Mantenha desativada a opção de agir como proprietário.</li>
+          <li>No OpenBot, crie uma rotina com gatilho Webhook e evento <code>firmopolis.task</code>. Na instrução, explique como tratar <code>data.message</code>. Copie a URL e o segredo da rotina.</li>
+          <li>Crie um arquivo privado chamado <code>bots.json</code> no computador da ponte. Use apenas os destinos que quiser e troque os exemplos. No Linux e macOS use permissão 0600.</li>
+        </ol>
+        <pre class="ponte-comando" id="bots-exemplo"></pre>
+        <p class="ajuda">No terminal, na pasta do arquivo, confira e aplique a lista. Ela substitui a anterior e libera envios para quem tiver o token da ponte nessa origem.</p>
+        <code class="ponte-comando">ponte setup --plano --acoes-bots-arquivo bots.json</code>
+        <code class="ponte-comando">ponte setup --aplicar --acoes-bots-arquivo bots.json</code>
+        <p class="ajuda">Guarde o arquivo em local privado. Para desativar os envios, use <code>ponte setup --aplicar --sem-acoes-bots</code>.</p>
+      </details>
+    </form>
+  </dialog>
   <dialog id="dlg-senha" class="boas-vindas dlg-senha" aria-labelledby="senha-titulo" aria-describedby="senha-texto">
     <form id="form-senha" class="form-bv" novalidate>
       <h2 id="senha-titulo">Abrir o modo resposta</h2>
@@ -1068,40 +1193,44 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=162"></script>
-  <script src="avatar.js?v=162"></script>
-  <script src="regiao.js?v=162"></script>
-  <script src="mapa.js?v=162"></script>
-  <script src="expediente.js?v=162"></script>
-  <script src="vida.js?v=162"></script>
-  <script src="apresentacao.js?v=162"></script>
-  <script src="sprites.js?v=162"></script>
-  <script src="fontes.js?v=162"></script>
-  <script src="ponte.js?v=162"></script>
-  <script src="zeladoria.js?v=162"></script>
-  <script src="som.js?v=162"></script>
-  <script src="radio.js?v=162"></script>
-  <script src="ceu.js?v=162"></script>
-  <script src="clima.js?v=162"></script>
-  <script src="festas.js?v=162"></script>
-  <script src="simular.js?v=162"></script>
-  <script src="efeitos.js?v=162"></script>
-  <script src="brincar.js?v=162"></script>
-  <script src="tv.js?v=162"></script>
-  <script src="jornal.js?v=162"></script>
-  <script src="novidades.js?v=162"></script>
-  <script src="timelapse.js?v=162"></script>
-  <script src="avisar.js?v=162"></script>
-  <script src="resposta_rapida.js?v=162"></script>
-  <script src="linha_tempo.js?v=162"></script>
-  <script src="reunioes.js?v=162"></script>
-  <script src="times_auto.js?v=162"></script>
-  <script src="recepcao.js?v=162"></script>
-  <script src="voz.js?v=162"></script>
-  <script src="app.js?v=162"></script>
-  <script src="personalizar.js?v=162"></script>
-  <script src="ajustes.js?v=162"></script>
-  <script src="assistente.js?v=162"></script>
-  <script src="chat_sala.js?v=162"></script>
+  <script src="abertura.js?v=169"></script>
+  <script src="avatar.js?v=169"></script>
+  <script src="regiao.js?v=169"></script>
+  <script src="mapa.js?v=169"></script>
+  <script src="expediente.js?v=169"></script>
+  <script src="vida.js?v=169"></script>
+  <script src="apresentacao.js?v=169"></script>
+  <script src="sprites.js?v=169"></script>
+  <script src="fontes.js?v=169"></script>
+  <script src="ponte.js?v=169"></script>
+  <script src="acoes_bots.js?v=169"></script>
+  <script src="sala_mesa.js?v=169"></script>
+  <script src="debate.js?v=169"></script>
+  <script src="mesa.js?v=169"></script>
+  <script src="zeladoria.js?v=169"></script>
+  <script src="som.js?v=169"></script>
+  <script src="radio.js?v=169"></script>
+  <script src="ceu.js?v=169"></script>
+  <script src="clima.js?v=169"></script>
+  <script src="festas.js?v=169"></script>
+  <script src="simular.js?v=169"></script>
+  <script src="efeitos.js?v=169"></script>
+  <script src="brincar.js?v=169"></script>
+  <script src="tv.js?v=169"></script>
+  <script src="jornal.js?v=169"></script>
+  <script src="novidades.js?v=169"></script>
+  <script src="timelapse.js?v=169"></script>
+  <script src="avisar.js?v=169"></script>
+  <script src="resposta_rapida.js?v=169"></script>
+  <script src="linha_tempo.js?v=169"></script>
+  <script src="reunioes.js?v=169"></script>
+  <script src="times_auto.js?v=169"></script>
+  <script src="recepcao.js?v=169"></script>
+  <script src="voz.js?v=169"></script>
+  <script src="app.js?v=169"></script>
+  <script src="personalizar.js?v=169"></script>
+  <script src="ajustes.js?v=169"></script>
+  <script src="assistente.js?v=169"></script>
+  <script src="chat_sala.js?v=169"></script>
 </body>
 </html>
