@@ -192,13 +192,13 @@ Todas as capturas saem do **modo demonstração** ou de uma prévia com **dados 
 
 **Para o seu time, em 4 passos** (Linux com systemd, Python 3.10+ com `venv` e [Tailscale](https://tailscale.com) com MagicDNS e HTTPS ligados; sem Tailscale, veja [Docker e Coolify](#docker-e-coolify)):
 
-1. **Com o agentes.chat (opcional), pegue o id da organização:** é o que vem depois de `/org/` no endereço do agentes.chat. Sem ele, o escritório mostra só a ponte local e o Tucano.
+1. **Com o agentes.chat (opcional), pegue o id da organização:** é o que vem depois de `/org/` no endereço do agentes.chat. Sem ele, o escritório mostra os moradores da ponte local.
 2. **Rode o instalador** na pasta do repositório (sem o agentes.chat, tire o `AGENTES_ORG=...`):
    ```bash
    sudo AGENTES_ORG=<id da sua organização> bash instalar.sh
    ```
 3. **Crie a sua conta:** abra `https://<sua-máquina>.<sua-tailnet>.ts.net/` e use o **código de primeiro acesso** que o instalador mostrou no fim (para ver de novo: `sudo escritorio-codigo`). No celular, basta o app da Tailscale ligado.
-4. **Ligue as fontes:** o assistente de instalação abre no passo **De onde vêm os seus agentes?**, com um cartão e um guia curto por fonte: agentes.chat, ponte local e Tucano (MausBot e OpenBot em breve). No guia do agentes.chat, use **Conectar ao agentes.chat** e autorize a leitura; os agentes aparecem na hora. O instalador já configura o endereço de volta (`ESCRITORIO_BASE`).
+4. **Ligue as fontes:** o assistente de instalação abre no passo **De onde vêm os seus agentes?**, com um cartão e um guia curto por fonte: agentes.chat, ponte local, Tucano, MausBot e OpenBot. No mapa, cada bot do MausBot aparece como um ratinho de lenço verde e cada dono de tarefa do OpenBot como um robô cor de cobre. No guia do agentes.chat, use **Conectar ao agentes.chat** e autorize a leitura; os agentes aparecem na hora. O instalador já configura o endereço de volta (`ESCRITORIO_BASE`).
 
 Pronto. O resto (marca, cidade, times, rádio, andares) se ajusta pela tela **Personalizar**, sem mexer em arquivo. Para ver também os terminais do seu computador, siga a [Ponte local](#ponte-local-os-terminais-deste-computador). Os detalhes do instalador estão abaixo; só precisa deles se algo sair do comum.
 

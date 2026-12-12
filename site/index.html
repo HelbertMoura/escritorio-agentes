@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="fontes/PixeloidSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fontes/figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="estilo.css?v=20">
+  <link rel="stylesheet" href="estilo.css?v=21">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -48,7 +48,7 @@
           { "@type": "Question", "name": "Quanto custa?",
             "acceptedAnswer": { "@type": "Answer", "text": "Nada. O código é aberto, sob a licença AGPL-3.0, e roda na sua própria máquina." } },
           { "@type": "Question", "name": "Com quais agentes ela funciona?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax. Os agentes do Tucano aparecem como tucaninhos. Com a opção de responder ligada pela chave Falar do Tucano, você responde às perguntas deles na conversa privada. O botão Aprovar no Tucano abre o Tucano para você aprovar lá. MausBot e OpenBot chegam em breve." } },
+            "acceptedAnswer": { "@type": "Answer", "text": "Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax. Os agentes do Tucano aparecem como tucaninhos. Com a opção de responder ligada pela chave Falar do Tucano, você responde às perguntas deles na conversa privada. O botão Aprovar no Tucano abre o Tucano para você aprovar lá. MausBot e OpenBot são fontes opcionais da ponte local." } },
           { "@type": "Question", "name": "Meus dados saem da minha máquina?",
             "acceptedAnswer": { "@type": "Answer", "text": "Não passam por nós. O escritório roda no seu servidor, fica fechado na sua rede privada (Tailscale) e é só leitura por padrão. Ele conversa com o agentes.chat, consulta o clima e, se você ligar os avisos no celular, usa o serviço de notificação do navegador." } },
           { "@type": "Question", "name": "Vocês fazem parte do agentes.chat, do Maestri ou do Tucano?",
@@ -131,7 +131,7 @@
 
     <section id="moradores" class="faixa moradores" aria-labelledby="titulo-moradores">
       <h2 id="titulo-moradores" class="titulo-secao">Quem mora aqui</h2>
-      <p class="moradores-sub">Cada morador tem a cara de onde veio. Conheça os agentes do agentes.chat e do Tucano, os terminais da sua máquina e as pessoas que visitam o prédio.</p>
+      <p class="moradores-sub">Cada morador tem a cara de onde veio. Conheça os agentes do agentes.chat e do Tucano, os bots do MausBot e do OpenBot, os terminais da sua máquina e as pessoas que visitam o prédio.</p>
       <div class="especies">
         <article class="especie">
           <div class="especie-palco"><canvas class="especie-sprite" data-especie="bichinho" aria-hidden="true"></canvas></div>
@@ -143,7 +143,7 @@
           <div class="especie-palco"><canvas class="especie-sprite" data-especie="terminal" aria-hidden="true"></canvas></div>
           <h3>Terminalzinhos</h3>
           <p>Os terminais da sua máquina. Uma espécie nossa, com um monitor no lugar da cabeça e o cursor piscando como boca. A cor da moldura diz qual é o programa.</p>
-          <ul class="crachas"><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>Maestri</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Cada terminal do canvas vira um morador.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>Claude Code</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Lido pelos hooks, sem chamar o modelo.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>Codex</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Hooks locais, só na sua máquina.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>agy</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Entra pela ponte local.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>OpenCode</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Um plugin pequeno avisa a ponte.</span></button></li><li><button class="cracha cracha-breve" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>MausBot</strong><span class="cracha-status">em breve</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Suporte a caminho.</span></button></li><li><button class="cracha cracha-breve" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>OpenBot</strong><span class="cracha-status">em breve</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Suporte a caminho.</span></button></li></ul>
+          <ul class="crachas"><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>Maestri</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Cada terminal do canvas vira um morador.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>Claude Code</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Lido pelos hooks, sem chamar o modelo.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>Codex</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Hooks locais, só na sua máquina.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>agy</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Entra pela ponte local.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>OpenCode</strong><span class="cracha-status">na ponte</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Um plugin pequeno avisa a ponte.</span></button></li></ul>
         </article>
         <article class="especie">
           <div class="especie-palco"><canvas class="especie-sprite" data-especie="tucano" aria-hidden="true"></canvas></div>
@@ -156,6 +156,18 @@
           <h3>Humaninhos</h3>
           <p>Você e as visitas, com cabelo, roupa e tudo. Quem entra por convite chega pela recepção.</p>
           <ul class="crachas"><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>Você</strong><span class="cracha-status">no mapa</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Escolha a blusa, o cabelo e a pele no seu perfil.</span></button></li><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>Visitas</strong><span class="cracha-status">por convite</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Chegam pela recepção, já como gente.</span></button></li></ul>
+        </article>
+        <article class="especie">
+          <div class="especie-palco"><canvas class="especie-sprite" data-especie="mausbot" aria-hidden="true"></canvas></div>
+          <h3>MausBot</h3>
+          <p>Cada bot do time vira um ratinho de lenço verde. Quando trabalha, ele digita no teclado de bolso.</p>
+          <ul class="crachas"><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>MausBot</strong><span class="cracha-status">opcional</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Um morador por bot da frota.</span></button></li></ul>
+        </article>
+        <article class="especie">
+          <div class="especie-palco"><canvas class="especie-sprite" data-especie="openbot" aria-hidden="true"></canvas></div>
+          <h3>OpenBot</h3>
+          <p>Cada dono de tarefa ganha um robô cor de cobre. Se a tarefa trava, dois xis vermelhos aparecem no visor.</p>
+          <ul class="crachas"><li><button class="cracha" type="button" aria-pressed="false"><span class="cracha-frente"><span class="cracha-furo"></span><strong>OpenBot</strong><span class="cracha-status">opcional</span></span><span class="cracha-verso"><span class="cracha-furo"></span>Um morador por dono de tarefa.</span></button></li></ul>
         </article>
       </div>
     </section>
@@ -506,7 +518,7 @@
         </div>
         <div class="quadro-obra">
           <h3>Em obra</h3>
-          <p><strong>As rotinas do Escritório Vivo</strong>, reescritas aqui, <strong>MausBot e OpenBot</strong> na ponte e <strong>o app para iPhone</strong>.</p>
+          <p><strong>As rotinas do Escritório Vivo</strong>, reescritas aqui, e <strong>o app para iPhone</strong>.</p>
         </div>
       </div>
     </section>
@@ -593,7 +605,7 @@ sudo bash instalar.sh</code></pre>
       </details>
       <details>
         <summary>Com quais agentes ela funciona?</summary>
-        <p>Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax. Os agentes do Tucano aparecem como tucaninhos. Com a opção de responder ligada pela chave Falar do Tucano, você responde às perguntas deles na conversa privada. O botão Aprovar no Tucano abre o Tucano para você aprovar lá. MausBot e OpenBot chegam em breve.</p>
+        <p>Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax. Os agentes do Tucano aparecem como tucaninhos. Com a opção de responder ligada pela chave Falar do Tucano, você responde às perguntas deles na conversa privada. O botão Aprovar no Tucano abre o Tucano para você aprovar lá. MausBot e OpenBot são fontes opcionais da ponte local.</p>
       </details>
       <details>
         <summary>Meus dados saem da minha máquina?</summary>
@@ -705,8 +717,8 @@ sudo bash instalar.sh</code></pre>
 
   <script src="abertura.js?v=20"></script>
   <script src="avatar.js?v=20"></script>
-  <script src="sprites.js?v=20"></script>
+  <script src="sprites.js?v=21"></script>
   <script src="menu.js?v=20"></script>
-  <script src="site.js?v=21"></script>
+  <script src="site.js?v=22"></script>
 </body>
 </html>
