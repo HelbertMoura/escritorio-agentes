@@ -109,10 +109,11 @@ window.SalaMesa = (() => {
       c.save();
       c.translate(x, 51);
       c.scale(2, 2);
-      Sprites.terminal(c, -6, 0, 0, !!i, i, t + i * 900, falando ? "acenar" : "parar", {
+      const quem = {
         nome: i ? "Bento" : "Lia",
         provedor: "Firmópolis",
-      });
+      };
+      Sprites.terminal(c, -6, 0, 0, !!i, i, t + i * 900, falando ? "acenar" : "parar", quem);
       c.restore();
       if (falando) {
         const a = i ? 175 : 131;
