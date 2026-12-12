@@ -153,7 +153,8 @@ window.Debate = (() => {
     const c = avatar.getContext("2d");
     c.imageSmoothingEnabled = false;
     c.scale(2, 2);
-    Sprites.terminal(c, 5, 20, 0, bento, 0, 900, "parar", { nome: bento ? "Bento" : "Lia", provedor: "Firmópolis" });
+    const quem = { nome: bento ? "Bento" : "Lia", provedor: "Firmópolis" };
+    Sprites.terminal(c, 5, 20, 0, bento, 0, 900, "parar", quem);
     item.className = bento ? "bento" : "lia";
     const mensagem = document.createElement("div");
     if (nome === "Lia · Síntese") {
