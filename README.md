@@ -192,13 +192,13 @@ All screenshots come from **demo mode** or from a preview with **fictional data*
 
 **For your team, in 4 steps** (Linux with systemd, Python 3.10+ and [Tailscale](https://tailscale.com) with MagicDNS and HTTPS enabled; without Tailscale, see [Docker and Coolify](#docker-and-coolify)):
 
-1. **With agentes.chat (optional), get your organization id:** it is what comes after `/org/` in your agentes.chat address. Without it, the office shows only the local bridge and Tucano.
+1. **With agentes.chat (optional), get your organization id:** it is what comes after `/org/` in your agentes.chat address. Without it, the office shows residents from the local bridge.
 2. **Run the installer** from the repository folder (without agentes.chat, drop the `AGENTES_ORG=...`):
    ```bash
    sudo AGENTES_ORG=<your organization id> bash instalar.sh
    ```
 3. **Create your account:** open `https://<your-machine>.<your-tailnet>.ts.net/` and use the **first-access code** the installer printed at the end (to see it again: `sudo escritorio-codigo`). On a phone, the Tailscale app turned on is all you need.
-4. **Turn on your sources:** the setup wizard opens on **De onde vêm os seus agentes?** (where do your agents come from?), with a card and a short guide per source: agentes.chat, the local bridge and Tucano (MausBot and OpenBot coming soon). In the agentes.chat guide, use **Conectar ao agentes.chat** (connect) and authorize read access; the agents show up right away. The installer already sets the return address (`ESCRITORIO_BASE`).
+4. **Turn on your sources:** the setup wizard opens on **De onde vêm os seus agentes?** (where do your agents come from?), with a card and a short guide per source: agentes.chat, the local bridge, Tucano, MausBot and OpenBot. Each MausBot bot appears as a mouse with a green scarf on the map. Each OpenBot task owner appears as a copper robot. In the agentes.chat guide, use **Conectar ao agentes.chat** (connect) and authorize read access; the agents show up right away. The installer already sets the return address (`ESCRITORIO_BASE`).
 
 That's it. Everything else (brand, city, teams, radio, floors) is set from the **Personalizar** (customize) screen, with no files to edit. To also see the terminals on your computer, follow [Local bridge](#local-bridge-the-terminals-on-this-computer). The installer details are below; you only need them if something is out of the ordinary.
 

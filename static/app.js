@@ -1896,7 +1896,10 @@ const acaoEspera = d => (ehTucano(d) && d.estado === "erro" ? "erro" : "esperar"
 function miniTerminal(d, espera) {
   const cv = document.createElement("canvas"); cv.width = cv.height = 44; cv.className = "mini"; cv.setAttribute("aria-hidden", "true");
   const c = cv.getContext("2d"); c.imageSmoothingEnabled = false; c.scale(2, 2);
-  Sprites.terminal(c, 5, 22, 0, false, Avatar.semente(d.id), 0, espera ? acaoEspera(d) : "parar", d);   // a mesma cara do mapa
+  const bot = d.provedor === "MausBot" || d.provedor === "OpenBot";
+  const acao = espera ? acaoEspera(d) : bot && d.estado === "livre" ? "ficar" : "parar";
+  // Os bots cabem inteiros com a sombra nos dois últimos pixels, como no assistente.
+  Sprites.terminal(c, 5, bot ? 20 : 22, 0, false, Avatar.semente(d.id), 0, acao, d);
   return cv;
 }
 function focarTerminal(d) {

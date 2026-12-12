@@ -1,5 +1,5 @@
 "use strict";
-// Vocabulário único do estado das fontes de agentes (agentes.chat, ponte local e Tucano; OpenBot e MausBot em breve).
+// Vocabulário único do estado das fontes de agentes (agentes.chat, ponte local, Tucano, OpenBot e MausBot).
 // As três telas que mostram o estado — a faixa da recepção (app.js), Personalizar > Fontes de agentes e o passo das
 // fontes do assistente (assistente.js) — usam estes nomes, para que a mesma fonte apareça com o mesmo estado em todas.
 // Só lê o que já existe: o /api/estado (conexao, atualizado, leitura_completa e leitura_intervalo) e o mapa "fontes" do
@@ -54,7 +54,7 @@ const Fontes = (() => {
     return daPonte(ponte).estado === LIGADA ? { estado: DESLIGADA, detalhe: "sem tucaninhos" }
       : { estado: DESLIGADA, detalhe: "precisa da ponte ligada" };
   }
-  // as fontes que ainda não existem (OpenBot e MausBot) aparecem desligadas, sem alarme
+  // as fontes que ainda não existem aparecem desligadas, sem alarme
   const emBreve = () => ({ estado: DESLIGADA, detalhe: "Em breve" });
   return { LIGADA, DESLIGADA, RECONECTANDO, INDISPONIVEL, DESATUALIZADO, PARCIAL, CARREGANDO,
     doServidor, rotulo, tipo, texto, vencida, doConexao, daPonte, doTucano, emBreve };

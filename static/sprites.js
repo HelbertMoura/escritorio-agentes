@@ -1,4 +1,4 @@
-/* Firmópolis — sprites do site: as três espécies de morador e os veículos da rua.
+/* Firmópolis — sprites do site: as famílias de moradores e os veículos da rua.
  * Cada sprite é uma grade de letras (paleta por letra), desenhada com contorno escuro automático.
  * Os bichinhos de feltro vêm do avatar.js do próprio escritório; aqui ficam os terminaizinhos, a gente e os carros.
  * Gente e terminais andam num passo de 4 tempos (contato, passagem, contato, passagem) e têm ações:
@@ -208,7 +208,7 @@
   // quem (opcional): { provedor, nome, papel, gerente } do terminal (ponte.js). Com ele, a cor é a do programa e o papel
   // ganha o acessório (coroa, óculos ou capacete); sem ele, a cor sai da semente v, como antes
   function terminal(c, x, pes, f, esquerda, v, agora, acao, quem) {
-    var familia = familiaDe(quem);   // um provedor com família própria (o Tucano: tucaninhos) desenha a dele
+    var familia = familiaDe(quem);   // cada provedor desenha sua família, quando tem uma
     if (familia) return familia(c, x, pes, f, esquerda, v, agora, acao, quem);
     acao = acao || 'andar'; agora = agora || 0;
     var g = quem ? PROGRAMAS[quem.provedor] || PROGRAMAS.Terminal : MOLDURAS[v % 5], t = agora + v * 997, papel = quem ? papelDe(quem) : '';
@@ -290,7 +290,7 @@
   var SETORES = ['#3fb35c', '#3a92e6', '#e8574a', '#9566e6', '#f5b83d', '#33b3a0'];
   // famílias de sprite por provedor (o quem.provedor exato do ponte.js): quem não está aqui é terminalzinho. Um bot novo
   // ganha a função de desenho dele (mesma assinatura e grade 14x18 do terminal) e uma linha aqui (docs/provedores.md)
-  var FAMILIAS = { Tucano: tucano };
+  var FAMILIAS = { Tucano: tucano, MausBot: mausbot, OpenBot: openbot };
   function familiaDe(quem) { return quem && Object.prototype.hasOwnProperty.call(FAMILIAS, quem.provedor) ? FAMILIAS[quem.provedor] : null; }
   function ehTucano(quem) { return familiaDe(quem) === tucano; }
   function corSetor(quem, v) {
@@ -346,6 +346,120 @@
     sprite(c, linhas, cores, x0, topo, esquerda);
     if (erro && !(quem && quem.balao === true)) sprite(c, NUVEM_ERRO, CORES_BALAO, x + 2 + (Math.floor(agora / 400) % 2), Math.max(1, topo - 5), false);   // na miniatura (22 px) encosta no topo, com o contorno   // a nuvenzinha do erro sobre a cabeça
     if (acao === 'esperar' && quem && quem.balao === true) balao(c, balaoEstado(quem), x + 1, topo - 11 - (Math.floor(agora / 500) % 2));
+  }
+
+  /* ---------- MausBot e OpenBot: 14x18, contando as orelhas e a bobina de papel ----------
+   * O corpo ocupa as 16 primeiras linhas. Os dois últimos pixels de altura ficam para o passo.
+   * O app manda "esperar" também no bloqueio do OpenBot. O selo da espera já vem do mapa. */
+  var PES_BOT = {
+    parado:   ['....dd..dd....', '....ggg.ggg...'],
+    contato1: ['...dd....dd...', '..ddd....ggg..'],
+    passa1:   ['....ddd.gg....', '.......ggg....'],
+    contato2: ['...gg....dd...', '..ggg....ddd..'],
+    passa2:   ['....ggg.dd....', '.......ddd....']
+  };
+  function desenharBot(c, linhas, cores, x, pes, esquerda, acao, f, agora) {
+    var passo = acao === 'andar' ? f % 4 : 0;
+    if (acao === 'acenar') {   // a mão de trás sobe ao lado da cabeça
+      var mao = Math.floor(agora / 180) % 2;
+      for (var i = 8 - mao; i <= 10; i++) linhas[i] = 'g..' + linhas[i].slice(3);
+      linhas[6 - mao] = 'ww.' + linhas[6 - mao].slice(3);
+      linhas[7 - mao] = 'wg.' + linhas[7 - mao].slice(3);
+      linhas[11] = '.gg' + linhas[11].slice(3);
+      linhas[12] = '..gg' + linhas[12].slice(4);
+      for (var j = 13; j <= 15; j++) linhas[j] = '....' + linhas[j].slice(4);
+    }
+    var pernas = PES_BOT[acao === 'andar' ? CICLO[passo] : 'parado'];
+    sombra(c, x + 1, pes, 10);
+    sprite(c, linhas.concat(pernas), cores, x - 1, pes - 18 - passo % 2, esquerda);
+  }
+
+  // MausBot: orelhas de concha, lenço, cauda articulada e um teclado de bolso.
+  var MAUS = [
+    '..LLL....LLL..',
+    '.LpppL..LpppL.',
+    'LprrrpLLprrrpL',
+    'LprpLLLLLLprpL',
+    '.gpgLLLLLLLpg.',
+    '..ggLLLwwwww..',
+    '..gLLLwwwwww..',
+    '..gLLLwwwwww..',
+    '..ggppwwwwwwrr',
+    '...gggwwwwwww.',
+    '....daaaaaad..',
+    '..aAaaAAaag...',
+    '...dgLggwwgL..',
+    '...dgwwgwwgw..',
+    '...ddgggwwd...',
+    '....ddgggd....'
+  ];
+  var PELO = { L: '#d9ccff', g: '#9682db', d: '#544087', w: '#fff4dc', p: '#ffa1b8', r: '#d9527d',
+    a: '#188387', A: '#54f5d3', n: '#221d39', R: '#c3214b' };
+  function mausbot(c, x, pes, f, esquerda, v, agora, acao, quem) {
+    acao = acao || 'andar'; agora = agora || 0;
+    var t = agora + (v >>> 0) * 997, l = MAUS.slice();
+    var erro = acao === 'erro' || (acao === 'esperar' && quem && quem.estado === 'erro');
+    var olha = acao === 'esperar' || erro, dorme = acao === 'dormir';
+    var olhos = erro ? ['RwwwwR', 'wRwwRw']
+      : dorme || (acao === 'ficar' && t % 3600 > 3450) ? ['wwwwww', 'nnwwnn'] : ['nnwwnn', 'nnwwnn'];
+    var y = olha ? 5 : 6;
+    for (var i = 0; i < 2; i++) l[y + i] = l[y + i].slice(0, 6) + olhos[i] + '..';
+    if (acao === 'acenar') { l[6] = '..gLLwnwwwnw..'; l[7] = '..gLLnwnwnwn..'; }
+    if (olha) l[9] = '...gggwwwnwww.';
+    if (acao === 'parar') {
+      l[12] = '...dgLggwnnnnn';
+      l[13] = Math.floor(t / 200) % 2 ? '...dgwwgnAAnAn' : '...dgLggnAnAAn';
+      l[14] = '...ddggwwggggg';
+    }
+    // A ponta enrola para dentro e se recolhe quando o braço sobe.
+    if (acao !== 'acenar') {
+      var baixa = dorme || (acao === 'andar' ? f % 2 : Math.floor(t / 800) % 2);
+      l[baixa ? 13 : 12] = 'pp.' + l[baixa ? 13 : 12].slice(3);
+      if (!baixa) l[13] = trocar(l[13], 0, 'p');
+      l[14] = trocar(l[14], 0, 'p');
+      l[15] = '.prr' + l[15].slice(4);
+    }
+    desenharBot(c, l, PELO, x, pes, esquerda, acao, f, agora);
+  }
+
+  // OpenBot: a tarefa sai impressa pela fenda da carcaça. O visor acompanha a fila.
+  var OPEN = [
+    '.....wwwww....',
+    '.....wdddw....',
+    '.....wwwww....',
+    '...Ygdddddgg..',
+    '..Yyyyyyyyyyg.',
+    '.Yygbbbbbbbbg.',
+    '.ygbnnnnnnnnb.',
+    '.gdbnnnnnnnnb.',
+    '.gdbnnnnnnnnb.',
+    '..gbnnnnnnnnk.',
+    '...ggkkkkkkg..',
+    '....ddggggd...',
+    '..YYdyyyyydY..',
+    '..ggdgkAAkdg..',
+    '..kkdgggggdk..',
+    '..ww.dkdkdww..'
+  ];
+  var COBRE = { Y: '#fff1a4', y: '#ffbb48', g: '#ed7535', d: '#983d2c', w: '#fff9de', k: '#47506a',
+    b: '#263858', n: '#101b36', A: '#6fffe9', R: '#ff6166' };
+  function openbot(c, x, pes, f, esquerda, v, agora, acao, quem) {
+    acao = acao || 'andar'; agora = agora || 0;
+    var t = agora + (v >>> 0) * 997, l = OPEN.slice(), olhos = ['nAAnnnAA', 'nAAnnnAA', 'nnnnnnnn'];
+    if (acao === 'erro' || (acao === 'esperar' && quem && quem.estado === 'erro')) {
+      olhos = ['RnRnnRnR', 'nRnnnnRn', 'RnRnnRnR'];
+    } else if (acao === 'esperar') {
+      olhos = ['nnnYYnnn', 'nnnnnnnn', 'nnnYYnnn'];
+      l[5] = '.YygbbbYYbbbg.';
+    } else if (acao === 'parar') {
+      var avanca = Math.floor(t / 300) % 2;
+      if (avanca) { l[0] = '..............'; l[1] = OPEN[2]; l[2] = OPEN[1]; }
+      olhos = ['nnnnnnnn', avanca ? 'nAAnAAnn' : 'nnAAnAAn', 'nnnnnnnn'];
+    } else if (acao === 'acenar') olhos = ['nAnnnnAn', 'AnAnnAnA', 'nnnnnnnn'];
+    else if (acao === 'dormir' || (acao === 'ficar' && t % 3600 > 3450)) olhos = ['nnnnnnnn', 'nnnnnnnn', 'nkkknnkk'];
+    if (acao === 'dormir') l[13] = '..ggdgkkkkdg..';
+    for (var i = 0; i < 3; i++) l[6 + i] = l[6 + i].slice(0, 4) + olhos[i] + 'b.';
+    desenharBot(c, l, COBRE, x, pes, esquerda, acao, f, agora);
   }
 
   function escurecer(cor) {
