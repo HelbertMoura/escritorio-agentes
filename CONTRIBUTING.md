@@ -30,7 +30,10 @@ ESCRITORIO_TIMES=times.exemplo.json python ferramentas/previa.py ferramentas/pre
 ### Before opening a pull request
 
 Each new CI run supersedes older runs for the same PR. Runs on `main` are independent.
-JavaScript runs first, with the climate simulation alongside the other tests.
+For a release, use one PR against `main` containing the complete version. A single merge
+triggers one image build after the tests pass. Production activation requires separate approval.
+After installing the CI dependencies, run `make -f .github/testes.mk -j4 validar` for the parallel
+checks. CI runs the two memory-intensive pixel comparisons in sequence afterwards.
 When editing the workflow, run `actionlint .github/workflows/imagem.yml` from the repository root.
 
 ```bash
@@ -77,7 +80,10 @@ O `ferramentas/previa.exemplo.json` traz respostas do MCP (`agents` e `tasks`) c
 ### Antes de abrir um pull request
 
 Cada nova execução da CI substitui as anteriores do mesmo PR. As execuções na `main` são independentes.
-O JavaScript roda primeiro, com a simulação de clima em paralelo aos outros testes de JavaScript.
+Para lançar uma versão, reúna todas as mudanças em um único PR para a `main`. Um merge
+dispara uma única construção da imagem após os testes. A ativação em produção requer GO separado.
+Com as dependências da CI instaladas, rode `make -f .github/testes.mk -j4 validar` para as verificações
+paralelas. Depois, a CI executa as duas comparações de pixels em sequência para limitar o uso de memória.
 Ao editar o fluxo, rode `actionlint .github/workflows/imagem.yml` na raiz do repositório.
 
 ```bash
