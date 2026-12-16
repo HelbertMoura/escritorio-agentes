@@ -1,6 +1,6 @@
 # Ferramentas de desenvolvimento. O servidor do Firmópolis usa só a biblioteca padrão do Python.
 # Instale com `pip install pre-commit` e ative com `pre-commit install`.
-# A CI instala o pre-commit e roda `pre-commit run --all-files` pelo alvo `qualidade` de .github/testes.mk.
+# A CI instala o pre-commit e roda `pre-commit run --all-files` no passo Qualidade do job `testes`.
 repos:
   - repo: local
     hooks:
@@ -22,3 +22,4 @@ repos:
         entry: npx --yes @biomejs/biome@2.6.11 lint --no-errors-on-unmatched
         language: system
         types: [javascript]
+        require_serial: true
