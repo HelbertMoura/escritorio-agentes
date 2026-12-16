@@ -46,7 +46,30 @@ func (p Perfil) Valido(local string) bool {
 	}
 	return p.Lia != "ollama" || p.Bento != "ollama"
 }
-func (p Perfil) Rotulo() string { return "Lia · " + p.Lia + " / Bento · " + p.Bento }
+
+// Os nomes fixos dos provedores. O rótulo nunca devolve o texto digitado no arquivo: uma
+// chave colada no lugar do modelo não pode aparecer no navegador.
+var rotulos = map[string]string{
+	"ollama":  "Ollama",
+	"claude":  "Claude Code",
+	"codex":   "Codex",
+	"agy":     "Antigravity CLI",
+	"openai":  "OpenAI",
+	"gemini":  "Gemini",
+	"minimax": "MiniMax",
+	"go":      "OpenCode Go",
+}
+
+func (p Perfil) Rotulo() string {
+	nome := func(motor string) string {
+		prov, _, _ := strings.Cut(motor, ":")
+		if r, ok := rotulos[prov]; ok {
+			return r
+		}
+		return "outro"
+	}
+	return "Lia · " + nome(p.Lia) + " / Bento · " + nome(p.Bento)
+}
 func (p Perfil) Disponivel() error {
 	for _, motor := range []string{p.Lia, p.Bento} {
 		if motor == "ollama" {

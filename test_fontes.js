@@ -11,19 +11,19 @@ const espera = () => new Promise(r => setImmediate(r));
 
 // ---------- ponte.js: ativa, conferida, usarToken e o evento ponte-situacao ----------
 function criarPonte(respostaSrv, tokenSalvo) {
-  const abertos = [], eventos = [], guardado = new Map(tokenSalvo ? [["firmopolis.ponte", tokenSalvo]] : []);
+  const abertos = [], eventos = [], memoria = { token: tokenSalvo || "" };
   class FalsoWS { constructor(url, p) { this.url = url; this.p = p; abertos.push(this); } close() {} send() {} }
   const ctx = {
     WebSocket: FalsoWS, JSON, Object, Math, Map, Array, CustomEvent: class { constructor(t) { this.type = t; } },
-    localStorage: { getItem: k => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: k => guardado.delete(k) },
     setTimeout: () => 0, clearTimeout() {},
     document: { readyState: "complete", hidden: false, getElementById: () => null, addEventListener() {} },
     location: { origin: "https://escritorio.exemplo.com" },
     fetch: async () => ({ ok: respostaSrv.status === 200, status: respostaSrv.status, text: async () => respostaSrv.corpo }),
   };
-  ctx.window = { dispatchEvent: e => eventos.push(e.type), addEventListener() {} };
+  ctx.window = { dispatchEvent: e => eventos.push(e.type), addEventListener() {},
+    AcessoSessao: { ponteDireta: () => true, paginaAtiva: () => true, ponteToken: () => memoria.token, guardarPonte: t => { memoria.token = t || ""; return true; } } };
   vm.runInNewContext(fs.readFileSync("static/ponte.js", "utf8"), ctx);
-  return { Ponte: ctx.window.Ponte, abertos, eventos, guardado };
+  return { Ponte: ctx.window.Ponte, abertos, eventos, memoria };
 }
 
 (async () => {
@@ -44,11 +44,11 @@ function criarPonte(respostaSrv, tokenSalvo) {
     assert.ok(eventos.filter(e => e === "ponte-situacao").length >= 1);
   }
   {   // o token colado no guia: recusa o que não é token, liga o que é, e a ponte local aberta conta como fonte
-    const { Ponte, abertos, guardado } = criarPonte({ status: 404, corpo: "" });
+    const { Ponte, abertos, memoria } = criarPonte({ status: 404, corpo: "" });
     assert.match(Ponte.usarToken("nao-e-token"), /64 letras/);
     assert.equal(abertos.length, 0);
     assert.equal(Ponte.usarToken("  " + TOKEN.toUpperCase() + " "), "", "espaços e maiúsculas não atrapalham");
-    assert.equal(guardado.get("firmopolis.ponte"), TOKEN);
+    assert.equal(memoria.token, TOKEN, "o token colado fica com o ciclo de acesso, não no armazenamento");
     assert.equal(abertos.length, 1);
     abertos[0].onopen();
     assert.equal(Ponte.ativa(), true);

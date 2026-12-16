@@ -102,6 +102,28 @@ func TestDebateRestrito(t *testing.T) {
 	}
 }
 
+// O que o navegador recebe do perfil é só o nome fixo dos provedores: uma chave colada no
+// lugar do modelo não vai para a tela.
+func TestPerfilNaoExpoeSegredoNaTela(t *testing.T) {
+	dir := t.TempDir()
+	const segredo = "CHAVE_COLADA_NO_LUGAR_DO_MODELO"
+	cfg := acoesbots.Config{Origem: origemApp, Externo: &acoesbots.Perfil{Lia: "minimax:" + segredo, Bento: "codex"}}
+	if err := acoesbots.Gravar(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	a := subir(t, Opcoes{Origens: func() []string { return []string{origemApp} }}, true)
+	a.s.op.AcoesBots = func() string { return filepath.Join(dir, acoesbots.Arquivo) }
+	c, _, err := a.conectarNavegador(t, origemApp, Subprotocolo, "token."+tokenTeste)
+	if err != nil {
+		t.Fatal(err)
+	}
+	escrever(t, c, `{"v":1,"id":"0123456789abcdef","tipo":"bots_perfil"}`)
+	m := lerTipo(t, c, "bots_resultado")
+	if m["estado"] != "perfil" || m["texto"] != "Lia · MiniMax / Bento · Codex" {
+		t.Fatalf("o perfil na tela não pode levar o texto do motor: %v", m)
+	}
+}
+
 // Exercita a carga pelo WebSocket da ponte sem consultar a configuração de uso.
 func TestPreparoReal(t *testing.T) {
 	modelo := os.Getenv("PONTE_TESTE_OLLAMA")

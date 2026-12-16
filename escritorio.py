@@ -207,6 +207,7 @@ def url_app(agentes, org):
 URL_APP = url_app(AGENTES, ORG)
 ARQUIVOS = {  # estáticos servidos (lista fechada)
     "acesso.js": "text/javascript; charset=utf-8", "acesso.css": "text/css; charset=utf-8",
+    "ponte_publico.js": "text/javascript; charset=utf-8",
     "desbloquear.html": "text/html; charset=utf-8",
     "visita.html": "text/html; charset=utf-8", "visita.js": "text/javascript; charset=utf-8",
     "visita.css": "text/css; charset=utf-8", "visitas-admin.html": "text/html; charset=utf-8",
@@ -3029,7 +3030,7 @@ def geometria_visita(config, foto, planta, temas):
     return {"grupos": grupos, "planta": {"rev": 0, "salas": pinturas, "moveis": moveis, "novos": novos}}
 
 
-PUBLICOS = {"acesso.js", "acesso.css", "entrar.css", "entrar.js", "avatar.js", "sprites.js", "convite.html", "convite.js", "convite.css", "fontes/figtree.ttf", "fontes/silkscreen.ttf",
+PUBLICOS = {"acesso.js", "acesso.css", "ponte_publico.js", "entrar.css", "entrar.js", "avatar.js", "sprites.js", "convite.html", "convite.js", "convite.css", "fontes/figtree.ttf", "fontes/silkscreen.ttf",
             "fontes/figtree.woff2", "fontes/silkscreen.woff2",
             "visita.html", "visita.js", "visita.css", "mapa.js", "tema/atlas.png", "tema/atlas.json",
             "mundo.html", "mundo.js", "ceu.js", "clima.js", "som.js",  # bairro público: só código de desenho e som, sem dados
@@ -4264,7 +4265,12 @@ class Pagina(BaseHTTPRequestHandler):
             else:
                 acesso.mudar_trava(token, geracao, dados["senha"], dados.get("timeout_s"), dados.get("credencial_id"))
             extra = {"Set-Cookie": [self._cookie(novo, DURACAO), self._cookie_modo("")]} if novo else None
-            return self._json(200, {"ok": True}, extra)
+            try:
+                # a geração que a operação deixou na sessão: a página só confia numa troca de geração que o servidor confirma
+                resultante = acesso.estado(novo or token)["geracao"]
+            except SessaoAusente:
+                resultante = geracao   # a sessão terminou no meio da operação: a consulta seguinte da página decide
+            return self._json(200, {"ok": True, "geracao": resultante}, extra)
         except (SessaoAusente, SessaoTravada) as exc:
             return self._recusar_acesso(exc)
         except TentativasDemais as exc:

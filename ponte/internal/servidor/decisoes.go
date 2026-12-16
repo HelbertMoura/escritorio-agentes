@@ -307,8 +307,10 @@ func (s *Servidor) avisarPendente() {
 // "atender"}, {"v":1,"tipo":"decidir","id","acao":"permitir|negar"} e {"v":1,"tipo":
 // "responder","id","texto"} (recusado, só este cliente recebe {"tipo":"recusado","id",
 // "motivo"}). O resto é ignorado; quadro acima do limite de leitura ou conexão fechada encerram
-// o cliente. Os comandos bots_* usam uma lista de destinos restrita ao navegador
-// conectado e devolvem o resultado somente na fila desse cliente.
+// o cliente. "decidir" e "responder" só contam de um navegador de origem liberada (a lista é
+// relida a cada comando): o cliente com o token e sem Origin não decide nem responde. Os
+// comandos bots_* usam uma lista de destinos restrita ao navegador conectado e devolvem o
+// resultado somente na fila desse cliente.
 func (s *Servidor) lerComandos(ctx context.Context, c *websocket.Conn, cl *cliente, origem string) {
 	var bots sessaoBots
 	defer cl.fechar()
@@ -350,8 +352,13 @@ func (s *Servidor) lerComandos(ctx context.Context, c *websocket.Conn, cl *clien
 		case "atender":
 			s.atendLocal.Store(time.Now().UnixNano())
 		case "decidir":
-			s.decidir(cmd.ID, cmd.Acao, decisao.PorLocal)
+			if s.origemLiberada(origem) {
+				s.decidir(cmd.ID, cmd.Acao, decisao.PorLocal)
+			}
 		case "responder":
+			if !s.origemLiberada(origem) {
+				continue
+			}
 			if motivo := s.responder(cmd.ID, cmd.Texto, decisao.PorLocal); motivo != "" {
 				if !decisao.IDValido(cmd.ID) {
 					cmd.ID = ""
