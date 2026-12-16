@@ -696,7 +696,7 @@
             <p class="ajuda">Mostra no mapa os terminais deste computador (Claude Code, Codex, agy, OpenCode, MiniMax e o Maestri) como terminaizinhos: ocupado trabalha na sala do time, esperando você vai para a recepção, livre fica na sala comunal. Quem lê a ponte é este navegador, direto do seu computador: nada vai para o servidor do escritório, e só você vê os seus terminais. Com o espelho (abaixo), a ponte de outra máquina aparece aqui pelo servidor.</p>
             <ol class="ajuda ponte-passos">
               <li>Com a ponte instalada (pasta <code>ponte/</code> do repositório), rode no terminal:<code id="pt-comando" class="ponte-comando">ponte setup --aplicar --origem</code></li>
-              <li>Cole aqui o token que ele mostrar. Ele fica só neste navegador.</li>
+              <li>Cole aqui o token que ele mostrar. Ele fica na memória desta aba e, entre uma página e outra da mesma aba, numa cópia temporária no armazenamento da aba (outra aba aberta ao mesmo tempo não herda o token; duplicar a aba pode copiar o armazenamento dela). Ele some quando a sessão termina, é bloqueada ou muda (inclusive quando você altera o bloqueio de sessão). Isso depende de a página conseguir conferir a sessão e ler o armazenamento da aba: sem rede, a cópia pode ficar até a próxima página conferir.</li>
             </ol>
             <form id="form-ponte" class="sair-todos" novalidate>
               <label for="pt-token">Token da ponte</label>

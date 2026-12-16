@@ -1,7 +1,11 @@
 // Ponte local (Firmópolis, onda 2): os terminais deste computador no mapa. Quem lê é o navegador, direto da ponte em
 // 127.0.0.1:47820 (ponte/ deste repositório), pelo WebSocket do contrato v1; nada passa pelo servidor do escritório.
-// Liga só depois de a pessoa colar o token (Personalizar > Ponte local), que fica neste navegador (localStorage). A
-// ponte confere o Origin (ponte setup --origem) e o token, que vai como subprotocolo "token.<hex>" (o navegador não
+// Liga só depois de a pessoa colar o token (Personalizar > Ponte local). O token é do ciclo de acesso (acesso.js): fica na
+// memória desta aba enquanto a sessão está ativa e some de vez quando ela é bloqueada, encerrada ou invalidada; a ponte
+// só lê e grava por ali (AcessoSessao.ponteToken / guardarPonte, só com a sessão conferida e a tela livre) e, sem o
+// ciclo de acesso, não liga. Entre uma página e outra da mesma aba ele passa por um registro no sessionStorage da aba,
+// que a carga seguinte confere antes de adotar (a ordem da intenção, a geração da sessão e a sessão confirmada de novo).
+// A ponte confere o Origin (ponte setup --origem) e o token, que vai como subprotocolo "token.<hex>" (o navegador não
 // manda Authorization no WebSocket). Desligada ou caída, tenta de novo espaçando até 1 minuto, sem aviso na tela.
 // Os dados da ponte só vão para a tela por textContent e pelo canvas, sempre conferidos e cortados aqui.
 // Espelho: sem a ponte local ligada, lê do servidor (GET /api/ponte, a ponte de outra máquina espelhada lá) a cada 3 s
@@ -15,7 +19,7 @@
 // A ponte a digita no terminal (Maestri) ou responde pela API do OpenCode; recusada, ela diz o motivo ("recusado").
 "use strict";
 const Ponte = (() => {
-  const URL_PONTE = "ws://127.0.0.1:47820/ws", PROTOCOLO = "firmopolis.v1", CHAVE = "firmopolis.ponte";
+  const URL_PONTE = "ws://127.0.0.1:47820/ws", PROTOCOLO = "firmopolis.v1";
   const MAX = 48, ESPERA_MIN = 3000, ESPERA_MAX = 60000, MAX_WS = 32, MAX_DIA = 200;
   const URL_SRV = "api/ponte", SRV_ATIVO = 3000, SRV_PARADO = 30000, SRV_ERRO = 60000;
   const ESTADOS = { ocupado: "ocupado", ocioso: "livre", esperando_permissao: "aprovacao", esperando_resposta: "pergunta", erro: "erro" };
@@ -26,14 +30,16 @@ const Ponte = (() => {
     pendentes: new Map(), decide: false, conferida: false };
 
   const tokenOk = t => typeof t === "string" && /^[0-9a-f]{64}$/.test(t);
-  const podeDireto = () => !window.AcessoSessao || window.AcessoSessao.ponteDireta();
-  const coberta = () => window.AcessoSessao && !window.AcessoSessao.paginaAtiva();
+  const podeDireto = () => !!window.AcessoSessao && window.AcessoSessao.ponteDireta();
+  const coberta = () => !!window.AcessoSessao && !window.AcessoSessao.paginaAtiva();
   const geracaoAndar = () => window.Andar?.geracao ?? 0;
   const espelhoAtual = () => st.servidor && st.srvGeracao === geracaoAndar();
   const leituraDisponivel = () => !st.servidor || espelhoAtual();
   const pedidoDaLeitura = p => p.local || (espelhoAtual() && p.geracao === st.srvGeracao);
-  function lerToken() { if (!podeDireto()) return ""; try { const t = localStorage.getItem(CHAVE); return tokenOk(t) ? t : ""; } catch (e) { return ""; } }
-  function gravarToken(t) { try { if (t) localStorage.setItem(CHAVE, t); else localStorage.removeItem(CHAVE); } catch (e) { /* aba anônima: vale só nesta visita */ } }
+  // o token é do ciclo de acesso (acesso.js): na memória da aba; entre uma página e outra, o sessionStorage da aba guarda
+  // um registro com ele, que só é adotado depois de conferir a sessão
+  function lerToken() { const t = podeDireto() ? window.AcessoSessao.ponteToken() : ""; return tokenOk(t) ? t : ""; }
+  function gravarToken(t) { return window.AcessoSessao.guardarPonte(t) === true; }   // false: o ciclo de acesso recusou
 
   const texto = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max) : "");
   // um morador do contrato v1 vira o terminalzinho do mapa: só o que a tela usa, conferido
@@ -295,7 +301,7 @@ const Ponte = (() => {
     return ativo;
   }
 
-  function ligar(token) { if (!podeDireto()) return; desligar(); st.token = token; gravarToken(token); conectar(); }
+  function ligar(token) { if (!podeDireto() || !gravarToken(token)) return false; desligar(); st.token = token; conectar(); return true; }
   // o "Reconectar" da ponte caiu: fecha o WebSocket atual e tenta de novo agora, sem esperar o recuo
   function reconectar() {
     if (!podeDireto() || !st.token) return false;
@@ -305,11 +311,12 @@ const Ponte = (() => {
   }
   // o token colado (Personalizar > Ponte local e o guia da ponte no assistente): "" quando ligou, ou o motivo da recusa
   const ERRO_TOKEN = "O token tem 64 letras e números (0 a 9, a a f). Copie de novo do terminal.";
+  const ERRO_RECUSA = "A ponte não pôde registrar este token nesta página. Recarregue e tente de novo.";
   function usarToken(bruto) {
     if (!podeDireto()) return "Com o bloqueio ativo, os terminais usam o espelho autenticado.";
     const t = typeof bruto === "string" ? bruto.trim().toLowerCase() : "";
     if (!tokenOk(t)) return ERRO_TOKEN;
-    ligar(t); return "";
+    return ligar(t) ? "" : ERRO_RECUSA;   // o ciclo de acesso recusou: a ponte fica como está
   }
 
   // ---------- Personalizar > Ponte local ----------------------------------------------------------------------
@@ -399,15 +406,18 @@ const Ponte = (() => {
   }
   function iniciar() {
     montarCartao();
-    if (!window.AcessoSessao) return retomar();
-    window.addEventListener("acesso:suspender", () => {
+    if (!window.AcessoSessao) return;   // sem o ciclo de acesso não há sessão a proteger: a ponte local fica desligada
+    // coberta ou encerrada: fecha os canais e tira o valor colado dos campos (o token, com o ciclo de acesso)
+    const suspender = () => {
       st.token = "";
       st.servidor = false;
       st.srvLido = "";
       esquecerPedidos(false);
-      if ($("pt-token")) $("pt-token").value = "";
+      for (const id of ["pt-token", "as-pt-token"]) if ($(id)) $(id).value = "";
       desligar();
-    });
+    };
+    window.addEventListener("acesso:suspender", suspender);
+    window.addEventListener("acesso:descartar", suspender);
     window.addEventListener("acesso:retomar", retomar);
     if (!coberta()) retomar();
   }

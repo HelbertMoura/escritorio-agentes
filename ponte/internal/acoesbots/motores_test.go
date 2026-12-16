@@ -53,6 +53,26 @@ func TestMotores(t *testing.T) {
 		}
 	}
 }
+
+// O rótulo do perfil nunca devolve o texto digitado no arquivo: uma chave colada no lugar do
+// modelo não pode aparecer no navegador.
+func TestRotuloNaoEcoaOMotor(t *testing.T) {
+	for _, c := range []struct {
+		perfil Perfil
+		quero  string
+	}{
+		{Perfil{"minimax:CHAVE_COLADA_AQUI", "claude"}, "Lia · MiniMax / Bento · Claude Code"},
+		{Perfil{"ollama", "openai:gpt-4o-mini"}, "Lia · Ollama / Bento · OpenAI"},
+		{Perfil{"codex", "agy"}, "Lia · Codex / Bento · Antigravity CLI"},
+		{Perfil{"gemini:CHAVE_COLADA_AQUI", "go:modelo"}, "Lia · Gemini / Bento · OpenCode Go"},
+		{Perfil{"futuro:segredo", "codex"}, "Lia · outro / Bento · Codex"},
+	} {
+		if got := c.perfil.Rotulo(); got != c.quero {
+			t.Errorf("veio %q, queria %q", got, c.quero)
+		}
+	}
+}
+
 func TestPerfilRestrito(t *testing.T) {
 	for _, motor := range []string{"bash", "codex --help", "go:../fora", "gemini:AIzaTeste", "openai:sk-teste", "https://teste", "ollama"} {
 		if (Perfil{motor, "codex"}).Valido("") {

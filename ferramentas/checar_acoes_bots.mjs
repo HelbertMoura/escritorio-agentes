@@ -61,8 +61,7 @@ try {
     await p.evaluate(() => {
       document.documentElement.classList.remove("acesso-coberto");
       window.Andar = { geracao: 1, com: x => x };
-      window.AcessoSessao = { paginaAtiva: () => true, ponteDireta: () => true };
-      localStorage.setItem("firmopolis.ponte", "a".repeat(64));
+      window.AcessoSessao = { paginaAtiva: () => true, ponteDireta: () => true, ponteToken: () => "a".repeat(64), guardarPonte() {} };
     });
     for (const js of ["avatar", "sprites", "ponte", "acoes_bots", "sala_mesa", "debate", "mesa"]) await p.addScriptTag({ path: "static/" + js + ".js" });
     await p.waitForFunction(() => Ponte.situacao() === "ligada");

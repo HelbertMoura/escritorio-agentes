@@ -79,13 +79,22 @@ const Subprotocolo = "firmopolis.v1"
 // ws atende o jogo e o Firmópolis. O token vai em Authorization: Bearer (o jogo) ou no
 // subprotocolo (o navegador, que a guarda já conferiu pelo Origin); nunca em ?token=.
 func (s *Servidor) ws(w http.ResponseWriter, r *http.Request) {
+	origens := r.Header.Values("Origin")
 	origem := r.Header.Get("Origin")
-	if !iguais(r.Header.Get("Authorization"), "Bearer "+s.op.Token) && !(origem != "" && s.tokenNoSubprotocolo(r)) {
+	// O handshake confere a origem sozinho, sem contar com a guarda: navegador só de um
+	// endereço da lista, e um Origin só. Um Origin presente e vazio também é recusado; quem
+	// não manda Origin é o cliente Bearer. O padrão de host abaixo só satisfaz a biblioteca.
+	temOrigem := len(origens) == 1
+	if len(origens) > 1 || temOrigem && !s.origemLiberada(origem) {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if !iguais(r.Header.Get("Authorization"), "Bearer "+s.op.Token) && !(temOrigem && s.tokenNoSubprotocolo(r)) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
 	var aceitar *websocket.AcceptOptions
-	if origem != "" {
+	if temOrigem {
 		u, err := url.Parse(origem)
 		if err != nil {
 			w.WriteHeader(http.StatusForbidden)
@@ -102,7 +111,7 @@ func (s *Servidor) ws(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancelar := context.WithCancel(context.Background())
 	defer cancelar()
-	cl := &cliente{fila: make(chan []byte, filaCliente), fechar: cancelar, navegador: origem != ""}
+	cl := &cliente{fila: make(chan []byte, filaCliente), fechar: cancelar, navegador: temOrigem}
 
 	// Inscrição e snapshot sob o mesmo lock das mudanças: nada se perde entre os dois,
 	// e o snapshot vai antes do dia, que vai antes de qualquer mudança nova.

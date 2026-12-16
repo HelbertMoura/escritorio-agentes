@@ -57,8 +57,7 @@ try {
     await p.evaluate((token) => {
       document.documentElement.classList.remove("acesso-coberto");
       window.Andar = { geracao: 1, com: (x) => x };
-      window.AcessoSessao = { paginaAtiva: () => true, ponteDireta: () => true };
-      localStorage.setItem("firmopolis.ponte", token);
+      window.AcessoSessao = { paginaAtiva: () => true, ponteDireta: () => true, ponteToken: () => token, guardarPonte() {} };
     }, chave);
     for (const js of ["avatar", "sprites", "ponte", "acoes_bots", "sala_mesa", "debate", "mesa"]) {
       const fonte = readFileSync("static/" + js + ".js", "utf8");
