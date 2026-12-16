@@ -29,6 +29,13 @@ ESCRITORIO_TIMES=times.exemplo.json python ferramentas/previa.py ferramentas/pre
 
 ### Before opening a pull request
 
+Each new CI run supersedes older runs for the same PR. Runs on `main` are independent.
+For a release, use one PR against `main` containing the complete version. A single merge
+triggers one image build after the tests pass. Production activation requires separate approval.
+After installing the CI dependencies, run `make -f .github/testes.mk -j4 validar` for the parallel
+checks. CI runs the two memory-intensive pixel comparisons in sequence afterwards.
+When editing the workflow, run `actionlint .github/workflows/imagem.yml` from the repository root.
+
 ```bash
 python -B -I -m unittest discover -p "test_*.py"   # every test (test_escritorio and test_planta)
 python -B ferramentas/checar_seguranca.py .
@@ -71,6 +78,13 @@ ESCRITORIO_TIMES=times.exemplo.json python ferramentas/previa.py ferramentas/pre
 O `ferramentas/previa.exemplo.json` traz respostas do MCP (`agents` e `tasks`) com dados fictícios. Para testar com o seu workspace, copie as respostas dele para `dados.json`, que o git ignora. Veja o [README](./README.pt-BR.md#desenvolvimento).
 
 ### Antes de abrir um pull request
+
+Cada nova execução da CI substitui as anteriores do mesmo PR. As execuções na `main` são independentes.
+Para lançar uma versão, reúna todas as mudanças em um único PR para a `main`. Um merge
+dispara uma única construção da imagem após os testes. A ativação em produção requer GO separado.
+Com as dependências da CI instaladas, rode `make -f .github/testes.mk -j4 validar` para as verificações
+paralelas. Depois, a CI executa as duas comparações de pixels em sequência para limitar o uso de memória.
+Ao editar o fluxo, rode `actionlint .github/workflows/imagem.yml` na raiz do repositório.
 
 ```bash
 python -B -I -m unittest discover -p "test_*.py"   # todos os testes (test_escritorio e test_planta)
