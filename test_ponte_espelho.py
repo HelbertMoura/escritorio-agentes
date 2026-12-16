@@ -11,7 +11,6 @@ import unittest
 import escritorio as e
 import ponte_espelho as pe
 import test_membros as tm
-from acesso import Acesso
 
 CHAVE = "c0" * 32
 
