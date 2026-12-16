@@ -48,6 +48,18 @@ bash -n instalar.sh   # if you changed the installer
 - Update both READMEs (`README.md` and `README.pt-BR.md`) if you change behavior or setup.
 - Changes to login, sessions, OAuth, the data folder or `instalar.sh` get a closer security review.
 
+### Code quality
+
+The server keeps zero dependencies. Lint and type checks are development tools, run by `pre-commit`:
+`ruff` (Python), `mypy` (`acesso.py` and `acesso_webauthn.py`) and `biome` (JavaScript, with Node).
+The `testes` job in CI runs the same command.
+
+```bash
+pip install pre-commit   # once
+pre-commit install       # checks run on every commit
+pre-commit run --all-files
+```
+
 ### License
 
 This project is licensed under the [GNU AGPL-3.0](./LICENSE). By contributing, you agree that your contribution is released under the same license.
@@ -97,6 +109,18 @@ bash -n instalar.sh   # se mudou o instalador
 - Acrescente teste quando ele agregar valor de verdade (um bug que pode voltar, uma regra de segurança).
 - Atualize os dois READMEs (`README.md` e `README.pt-BR.md`) se mudar comportamento ou instalação.
 - Mudanças em login, sessões, OAuth, pasta de dados ou `instalar.sh` passam por uma revisão de segurança mais cuidadosa.
+
+### Qualidade do código
+
+O servidor continua sem dependências. Lint e checagem de tipos são ferramentas de desenvolvimento, rodadas pelo `pre-commit`:
+`ruff` (Python), `mypy` (`acesso.py` e `acesso_webauthn.py`) e `biome` (JavaScript, com Node).
+O job `testes` da CI roda o mesmo comando.
+
+```bash
+pip install pre-commit   # uma vez
+pre-commit install       # as verificações rodam a cada commit
+pre-commit run --all-files
+```
 
 ### Licença
 

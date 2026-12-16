@@ -59,6 +59,11 @@ jobs:
         with:
           go-version-file: ponte/go.mod
           cache-dependency-path: ponte/go.sum
+      - name: Qualidade
+        # Lint e tipos (só desenvolvimento): ruff, mypy e biome pelo pre-commit. O servidor segue sem dependências.
+        run: |
+          python3 -m pip install --quiet pre-commit==4.7.0
+          python3 -m pre_commit run --all-files
       - name: Dependências Python
         run: |
           python3 -m pip install --quiet --require-hashes -r requirements-webauthn.txt
