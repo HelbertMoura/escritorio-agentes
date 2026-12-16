@@ -60,6 +60,10 @@ func TestMausBotConversa(t *testing.T) {
 	chave := strings.Repeat("m", 36)
 	var chamadas atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/auth/session" {
+			w.WriteHeader(401)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer "+chave {
 			t.Error("sem chave")
 		}
@@ -142,6 +146,9 @@ func TestListaPrivadaDeDestinos(t *testing.T) {
 		outro("A", "omb_sess_"+strings.Repeat("a", 43)),
 		outro("B", "dmf_"+strings.Repeat("a", 43)),
 		outro("C", "whsec_"+strings.Repeat("a", 44)),
+		outro("D", "sk-"+strings.Repeat("a", 36)),
+		outro("E", "AIza"+strings.Repeat("a", 36)),
+		outro("F", "ghp_"+strings.Repeat("a", 36)),
 	} {
 		if err := Gravar(dir, Config{Origem: "https://firma.exemplo", Destinos: []Destino{bot, d}}); err != nil {
 			t.Fatal(err)
@@ -149,5 +156,74 @@ func TestListaPrivadaDeDestinos(t *testing.T) {
 		if _, err := Ler(filepath.Join(dir, Arquivo)); err == nil || strings.Contains(err.Error(), bot.Chave) {
 			t.Fatal("lista inválida aceita ou chave exposta")
 		}
+	}
+}
+
+func TestCotasValidacaoEDefaults(t *testing.T) {
+	dir := t.TempDir()
+	padrao := (Config{Origem: "https://firma.exemplo", ModeloLocal: "gemma3:4b"}).CotasEfetivas()
+	if padrao.EnviosPorMinuto != 6 || padrao.EnviosPorDia != 60 || padrao.DebatesPorHora != 6 || padrao.DebatesPorDia != 20 || padrao.ConsultasPorMin != 30 {
+		t.Fatalf("cotas padrão inesperadas: %+v", padrao)
+	}
+	for _, ruim := range []Cotas{
+		{EnviosPorMinuto: -1},
+		{EnviosPorDia: 5000},
+		{DebatesPorHora: 100},
+		{DebatesPorDia: 500},
+		{ConsultasPorMin: 999},
+	} {
+		if err := Gravar(dir, Config{Origem: "https://firma.exemplo", ModeloLocal: "gemma3:4b", Cotas: &ruim}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Ler(filepath.Join(dir, Arquivo)); err == nil {
+			t.Fatalf("aceitou cota inválida: %+v", ruim)
+		}
+	}
+	ok := Cotas{EnviosPorMinuto: 3, EnviosPorDia: 12, DebatesPorHora: 2, DebatesPorDia: 5, ConsultasPorMin: 15}
+	if err := Gravar(dir, Config{Origem: "https://firma.exemplo", ModeloLocal: "gemma3:4b", Cotas: &ok}); err != nil {
+		t.Fatal(err)
+	}
+	lido, err := Ler(filepath.Join(dir, Arquivo))
+	if err != nil || lido.CotasEfetivas() != ok {
+		t.Fatalf("cotas válidas não carregaram: err=%v cotas=%+v", err, lido.CotasEfetivas())
+	}
+}
+
+func TestMausBotRecusaEscopoAmploNaIntrospeccao(t *testing.T) {
+	chave := strings.Repeat("m", 36)
+	for _, caso := range []struct {
+		nome     string
+		status   int
+		corpo    string
+		esperado string
+		envios   int32
+	}{
+		{"admin", 200, `{"kind":"bot","scopes":["client","admin"]}`, "recusado", 0},
+		{"sessao", 200, `{"kind":"session","scopes":["client"]}`, "recusado", 0},
+		{"actsAsMe", 200, `{"kind":"bot","scopes":["bot"],"actsAsMe":true}`, "recusado", 0},
+		{"acts_as_owner", 200, `{"kind":"bot","scopes":["bot"],"acts_as_owner":true}`, "recusado", 0},
+		{"bot_dedicado_401", 401, `{"error":"unauthorized"}`, "resposta", 1},
+		{"bot_dedicado_404", 404, `not found`, "resposta", 1},
+		{"bot_dedicado_200", 200, `{"kind":"bot","scopes":["bot"],"actsAsMe":false}`, "resposta", 1},
+	} {
+		t.Run(caso.nome, func(t *testing.T) {
+			var posts atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/auth/session" {
+					w.WriteHeader(caso.status)
+					fmt.Fprint(w, caso.corpo)
+					return
+				}
+				posts.Add(1)
+				fmt.Fprint(w, `{"thread":"t1","reply":"ok"}`)
+			}))
+			defer srv.Close()
+			d := Destino{"Pesquisa", "MausBot", srv.URL + "/hooks/api/bots/123/messages", chave}
+			var c Conversa
+			estado, _ := c.Executar(context.Background(), d, "bots_enviar", "id1", "olá")
+			if estado != caso.esperado || posts.Load() != caso.envios {
+				t.Fatalf("caso %s: estado=%s (esperado %s), posts=%d (esperado %d)", caso.nome, estado, caso.esperado, posts.Load(), caso.envios)
+			}
+		})
 	}
 }

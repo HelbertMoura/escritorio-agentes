@@ -313,7 +313,10 @@ func (s *Servidor) avisarPendente() {
 // resultado somente na fila desse cliente.
 func (s *Servidor) lerComandos(ctx context.Context, c *websocket.Conn, cl *cliente, origem string) {
 	var bots sessaoBots
-	defer cl.fechar()
+	defer func() {
+		s.bots.cancelarDoCliente(cl)
+		cl.fechar()
+	}()
 	for {
 		tipo, dados, err := c.Read(ctx)
 		if err != nil {
@@ -339,11 +342,11 @@ func (s *Servidor) lerComandos(ctx context.Context, c *websocket.Conn, cl *clien
 			if cl.navegador && idBot.MatchString(cmd.ID) {
 				s.iniciarDebate(ctx, cl, origem, &bots, cmd.ID, cmd.Texto, cmd.Tipo, cmd.Acao)
 			}
-		case "bots_listar", "bots_enviar", "bots_consultar", "bots_nova":
+		case "bots_listar", "bots_enviar", "bots_consultar", "bots_nova", "bots_cotas", "bots_cancelar_debate":
 			if !cl.navegador {
 				continue
 			}
-			resposta := s.acaoBot(ctx, &bots, origem, cmd.Tipo, cmd.ID, cmd.Acao, cmd.Texto)
+			resposta := s.acaoBot(ctx, cl, &bots, origem, cmd.Tipo, cmd.ID, cmd.Acao, cmd.Texto)
 			select {
 			case cl.fila <- codificar(resposta):
 			default:

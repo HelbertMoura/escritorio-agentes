@@ -18,11 +18,65 @@ import (
 
 // A conversa é exclusiva do WebSocket que a abriu. O id do thread não sai da ponte.
 type Conversa struct {
-	thread   string
-	pendente bool
+	thread           string
+	pendente         bool
+	escopoVerificado bool
 }
 
 var cliente = &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// ValidarEscopoMausBot consulta /api/auth/session do host do destino em leitura para recusar
+// chaves com escopo de sessão ampla, admin ou modo proprietário ("Acts as me").
+// Quando o endpoint não existe (404) ou recusa chaves puras da Bot API (401/403), segue para
+// a Bot API normalmente — o escopo residual fica documentado.
+func ValidarEscopoMausBot(ctx context.Context, d Destino) bool {
+	if d.Provedor != "MausBot" || !d.valido() {
+		return false
+	}
+	u, err := url.Parse(d.URL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return false
+	}
+	ctxIntros, cancelar := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelar()
+	req, err := http.NewRequestWithContext(ctxIntros, http.MethodGet, u.Scheme+"://"+u.Host+"/api/auth/session", nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+d.Chave)
+	req.Header.Set("Accept", "application/json")
+	resp, err := cliente.Do(req)
+	if err != nil {
+		return true
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return true
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10+1))
+	if err != nil || len(b) > 64<<10 {
+		return false
+	}
+	var sessao struct {
+		Kind        string   `json:"kind"`
+		Scopes      []string `json:"scopes"`
+		ActsAsOwner bool     `json:"acts_as_owner"`
+		ActsAsMe    bool     `json:"actsAsMe"`
+		ActsAsMeSnk bool     `json:"acts_as_me"`
+	}
+	if json.Unmarshal(b, &sessao) != nil {
+		return true
+	}
+	if sessao.Kind == "session" || sessao.ActsAsOwner || sessao.ActsAsMe || sessao.ActsAsMeSnk {
+		return false
+	}
+	for _, escopo := range sessao.Scopes {
+		if strings.EqualFold(escopo, "admin") || strings.EqualFold(escopo, "owner") {
+			return false
+		}
+	}
+	return true
+}
 
 func (c *Conversa) Executar(ctx context.Context, d Destino, acao, id, texto string) (string, string) {
 	if !d.valido() || !utf8.ValidString(texto) || utf8.RuneCountInString(texto) > 1000 {
@@ -39,6 +93,12 @@ func (c *Conversa) Executar(ctx context.Context, d Destino, acao, id, texto stri
 	case "bots_enviar":
 		if strings.TrimSpace(texto) == "" || c.pendente {
 			return "invalido", ""
+		}
+		if d.Provedor == "MausBot" && !c.escopoVerificado {
+			if !ValidarEscopoMausBot(ctx, d) {
+				return "recusado", ""
+			}
+			c.escopoVerificado = true
 		}
 		var corpo []byte
 		if d.Provedor == "MausBot" {

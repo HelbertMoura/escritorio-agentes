@@ -130,6 +130,7 @@ type Servidor struct {
 	dec           *decisao.Registro // os pedidos de permissão esperando (decisoes.go)
 	ultimaAcaoBot atomic.Int64
 	debateAtivo   atomic.Bool
+	bots          controleBots
 	atendLocal    atomic.Int64 // UnixNano do último "atender" de um cliente do /ws
 	atendRemoto   atomic.Int64 // UnixNano do último long-poll em que o servidor disse "atendendo"
 

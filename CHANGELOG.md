@@ -6,6 +6,18 @@ All notable changes to this project are listed here, newest first. The format fo
 
 ## Unreleased
 
+## 3.1.0 · 2026-12-16 · Bridge quotas and local meeting history
+
+### Added
+- **Bridge quotas and live usage bar:** the local bridge now enforces default sliding-window and daily quotas for bot actions and AI debates (`6/min` and `60/day` sends, `6/hour` and `20/day` debates, `30/min` queries), customizable via `cotas` in `acoes-bots.json`. The **Debate** and **Bot actions** dialogs show live bridge usage (`bots_cotas`).
+- **Explicit debate cancellation:** cancel an active debate directly from the dialog (**Interromper**), from the floating map bar (**Cancelar**), or release a room held by another tab (**Liberar sala**) via `bots_cancelar_debate`; closing the WebSocket also cancels the debate on the bridge automatically.
+- **Local meeting history and Markdown export:** **Mesa de agentes** can save up to 10 minutes snapshots per floor in the browser (`localStorage`), reopen or delete them, and export minutes as Markdown (`.md`) alongside `.txt`. Signing out or ending the session (`acesso:descartar`) wipes all saved meeting history across floors.
+
+### Security
+- **MausBot scope checks:** the bridge rejects wide-scope key prefixes statically (`sk-`, `AIza`, `ghp_`, `github_pat_`, in addition to `omb_sess_`, `dmf_`, `whsec_`) and introspects `GET /api/auth/session` before the first MausBot send to refuse `session`, `admin`/`owner`, or `actsAsMe` credentials.
+- **CLI debate isolation:** official CLI engines (`claude`, `codex`, `agy`) run in an empty temporary directory with secret environment variables stripped, tool execution disabled, and untrusted debate prompts wrapped in `<pauta_equipe>...</pauta_equipe>` tags.
+- **Bridge trust model documented:** [`ponte/README.md`](./ponte/README.md#acoes-bots) now explicitly describes the local bridge token as a full local-machine write credential for configured origins and destinations.
+
 ## 3.0.0 · 2026-12-12 · Five sources and a meeting table
 
 ### Your team on the map
