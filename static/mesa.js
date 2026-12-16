@@ -2,7 +2,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Mesa privada por aba e andar. Apenas uma escolha explícita abre o canal de envio.
 "use strict";
+function formatarMarkdownMesa(assunto, registros) {
+  const titulo = (assunto || "").trim() || "Mesa de agentes";
+  const tipos = { nota: "Anotação", decisao: "Decisão", tarefa: "Tarefa", bot: "Contribuição" };
+  const data = s => (s ? s.split("-").reverse().join("/") : "Sem prazo");
+  const linhas = ["# " + titulo, "", "## Ata", ""];
+  if (!registros.length) linhas.push("_Nenhum registro._", "");
+  for (const r of registros) {
+    const rotulo = r.tipo === "bot" || r.tipo === "debate"
+      ? r.autor || "Contribuição"
+      : r.tipo === "tarefa"
+        ? [r.feita ? "Tarefa concluída" : "Tarefa pendente", r.dono || "Sem responsável", data(r.prazo)].join(" · ")
+        : tipos[r.tipo] || "Registro";
+    linhas.push("### " + rotulo, "", r.texto || "", "");
+  }
+  const tarefas = registros.filter(r => r.tipo === "tarefa").sort((a, b) =>
+    Number(a.feita) - Number(b.feita) || (a.prazo || "z").localeCompare(b.prazo || "z") || (a.dono || "").localeCompare(b.dono || "", "pt-BR"));
+  linhas.push("## Plano de ação", "");
+  if (!tarefas.length) linhas.push("_Nenhuma tarefa registrada._");
+  for (const t of tarefas) {
+    const meta = [t.dono || "Sem responsável", data(t.prazo)].join(" · ");
+    linhas.push("- [" + (t.feita ? "x" : " ") + "] " + (t.texto || "").replace(/\s+/g, " ") + " _(" + meta + ")_");
+  }
+  return linhas.join("\n") + "\n";
+}
+
 window.Mesa = (() => {
+  const CHAVE_HIST = "firmopolis.mesa.historico.";
+  const MAX_HIST = 10;
   const agentes = [
     { id: "mesa:lia", nome: "Lia", papel: "Ata", atividade: "Organizando os registros" },
     { id: "mesa:bento", nome: "Bento", papel: "Plano de ação", atividade: "Acompanhando tarefas" }
@@ -38,6 +65,98 @@ window.Mesa = (() => {
     $("bots").disabled = vazio || registros.length >= 100;
     $("debater").disabled = registros.length >= 100;
     $("baixar").disabled = !registros.length;
+    if ($("baixar-md")) $("baixar-md").disabled = !registros.length;
+    if ($("guardar")) $("guardar").disabled = !registros.length;
+  }
+  const chaveHist = () => CHAVE_HIST + (window.Andar?.atual || "principal");
+  function lerHistorico() {
+    try {
+      const bruto = localStorage.getItem(chaveHist());
+      if (!bruto) return [];
+      const itens = JSON.parse(bruto);
+      if (!Array.isArray(itens)) return [];
+      return itens.filter(x => x && typeof x.id === "string" && typeof x.salvoEm === "string" && Array.isArray(x.registros)).slice(0, MAX_HIST);
+    } catch { return []; }
+  }
+  function gravarHistorico(itens) {
+    try { localStorage.setItem(chaveHist(), JSON.stringify(itens.slice(0, MAX_HIST))); return true; } catch { return false; }
+  }
+  function limparTodoHistorico() {
+    try {
+      for (const k of Object.keys(localStorage)) {
+        if (k.startsWith(CHAVE_HIST)) localStorage.removeItem(k);
+      }
+    } catch { /* sem armazenamento */ }
+    mostrarHistorico();
+  }
+  function baixarArquivo(conteudo, nome, tipoMime) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([conteudo], { type: tipoMime }));
+    a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  function mostrarHistorico() {
+    const caixa = $("historico-lista"), qtd = $("hist-qtd"), limparBt = $("hist-limpar");
+    if (!caixa || !qtd) return;
+    const itens = lerHistorico();
+    qtd.textContent = String(itens.length);
+    if (limparBt) limparBt.hidden = !itens.length;
+    caixa.replaceChildren();
+    if (!itens.length) {
+      const vazio = document.createElement("p");
+      vazio.className = "ajuda";
+      vazio.textContent = "Nenhuma ata salva neste andar ainda.";
+      caixa.append(vazio);
+      return;
+    }
+    for (const item of itens) {
+      const card = document.createElement("article"); card.className = "mesa-hist-item";
+      const titulo = document.createElement("strong");
+      titulo.textContent = item.assunto || "Mesa de agentes";
+      const meta = document.createElement("small");
+      const nDec = item.registros.filter(r => r.tipo === "decisao").length;
+      const nTar = item.registros.filter(r => r.tipo === "tarefa").length;
+      const nDeb = item.registros.filter(r => r.tipo === "debate").length;
+      const quando = new Date(item.salvoEm);
+      const hora = Number.isNaN(quando.getTime()) ? "" : quando.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      meta.textContent = [hora, item.registros.length + " reg.", nDec ? nDec + " dec." : "", nTar ? nTar + " tar." : "", nDeb ? nDeb + " deb." : ""].filter(Boolean).join(" · ");
+      const acoes = document.createElement("div"); acoes.className = "acoes";
+      acoes.append(
+        botao("Reabrir", () => {
+          if (registros.length && !window.confirm("Substituir os registros abertos nesta aba pela ata salva?")) return;
+          $("assunto").value = item.assunto || "";
+          registros.length = 0;
+          for (const r of item.registros.slice(0, 100)) {
+            if (r && typeof r.tipo === "string" && typeof r.texto === "string") {
+              registros.push({ tipo: r.tipo, texto: r.texto, feita: !!r.feita, dono: r.dono || "", prazo: r.prazo || "", autor: r.autor || "" });
+            }
+          }
+          plano = false;
+          if ($("historico-box")) $("historico-box").open = false;
+          mostrar(); lista.focus();
+        }),
+        botao("Baixar .md", () => baixarArquivo(formatarMarkdownMesa(item.assunto, item.registros), "ata-firmopolis.md", "text/markdown;charset=utf-8")),
+        botao("Apagar", () => {
+          gravarHistorico(lerHistorico().filter(x => x.id !== item.id));
+          mostrarHistorico();
+        })
+      );
+      card.append(titulo, meta, acoes);
+      caixa.append(card);
+    }
+  }
+  function salvarNoHistorico() {
+    if (!registros.length) return false;
+    const assunto = $("assunto").value.trim() || "Mesa de agentes";
+    const copia = registros.map(r => ({ tipo: r.tipo, texto: r.texto, feita: !!r.feita, dono: r.dono || "", prazo: r.prazo || "", autor: r.autor || "" }));
+    const item = { id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), assunto, salvoEm: new Date().toISOString(), registros: copia };
+    const itens = [item, ...lerHistorico()].slice(0, MAX_HIST);
+    if (!gravarHistorico(itens)) {
+      $("resumo").textContent = "Não foi possível salvar no histórico local (armazenamento cheio ou bloqueado).";
+      return false;
+    }
+    mostrarHistorico();
+    $("resumo").textContent = "Ata salva no histórico local deste andar.";
+    return true;
   }
   function botao(rotulo, acao) {
     const el = document.createElement("button");
@@ -109,6 +228,7 @@ window.Mesa = (() => {
     }
     origem = document.activeElement;
     $("confirmar").hidden = true;
+    mostrarHistorico();
     mostrar(); dlg.showModal();
     if (visao) lista.scrollTop = 0;
     sala(plano ? 1 : 0);
@@ -159,10 +279,14 @@ window.Mesa = (() => {
       incluir({ tipo: "bot", autor, texto });
     } });
   });
-  $("baixar").addEventListener("click", () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([ata()], { type: "text/plain;charset=utf-8" }));
-    a.download = "ata-firmopolis.txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $("baixar").addEventListener("click", () => baixarArquivo(ata(), "ata-firmopolis.txt", "text/plain;charset=utf-8"));
+  $("baixar-md")?.addEventListener("click", () => baixarArquivo(formatarMarkdownMesa($("assunto").value, registros), "ata-firmopolis.md", "text/markdown;charset=utf-8"));
+  $("guardar")?.addEventListener("click", salvarNoHistorico);
+  $("hist-limpar")?.addEventListener("click", () => {
+    if (window.confirm("Limpar todas as atas salvas no histórico local deste andar?")) {
+      gravarHistorico([]);
+      mostrarHistorico();
+    }
   });
   $("fim").addEventListener("click", () => {
     if (!registros.length && !campo.value && !$("assunto").value) return encerrar();
@@ -171,5 +295,6 @@ window.Mesa = (() => {
   $("voltar").addEventListener("click", () => { $("confirmar").hidden = true; $("fim").focus(); });
   $("apagar").addEventListener("click", encerrar);
   for (const evento of ["acesso:suspender", "pagehide", "apresentacao"]) window.addEventListener(evento, encerrar);
-  return { abrir, encerrar, versao: () => versao, agentes: () => ativa ? agentes : [] };
+  window.addEventListener("acesso:descartar", limparTodoHistorico);
+  return { abrir, encerrar, versao: () => versao, agentes: () => ativa ? agentes : [], historico: lerHistorico };
 })();

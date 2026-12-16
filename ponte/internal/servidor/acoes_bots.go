@@ -24,6 +24,7 @@ type retornoBot struct {
 	Estado   string       `json:"estado"`
 	Destinos []destinoBot `json:"destinos,omitempty"`
 	Texto    string       `json:"texto,omitempty"`
+	Cotas    *resumoCotas `json:"cotas,omitempty"`
 }
 type alvoBot struct {
 	destino  acoesbots.Destino
@@ -38,7 +39,7 @@ type sessaoBots struct {
 
 var idBot = regexp.MustCompile(`^[a-zA-Z0-9]{16,64}$`)
 
-func (s *Servidor) acaoBot(ctx context.Context, sessao *sessaoBots, origem, tipo, id, alvo, texto string) retornoBot {
+func (s *Servidor) acaoBot(ctx context.Context, cl *cliente, sessao *sessaoBots, origem, tipo, id, alvo, texto string) retornoBot {
 	r := retornoBot{V: 1, Tipo: "bots_resultado", Estado: "desligado"}
 	if !idBot.MatchString(id) {
 		return r
@@ -52,7 +53,38 @@ func (s *Servidor) acaoBot(ctx context.Context, sessao *sessaoBots, origem, tipo
 		sessao.alvos = nil
 		return r
 	}
+	lim := cfg.CotasEfetivas()
+	if tipo == "bots_cotas" {
+		if !s.bots.reservarConsulta(lim) {
+			r.Estado = "cota"
+			r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
+			return r
+		}
+		r.Estado = "cotas"
+		r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
+		return r
+	}
+	if tipo == "bots_cancelar_debate" {
+		if alvo != "" && !idBot.MatchString(alvo) {
+			r.Estado = "invalido"
+			return r
+		}
+		cancelou := s.bots.cancelarDebate(alvo)
+		if cancelou {
+			s.debateAtivo.Store(false)
+			r.Estado = "cancelado"
+		} else {
+			r.Estado = "ocioso"
+		}
+		r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
+		return r
+	}
 	if tipo == "bots_listar" {
+		if !s.bots.reservarConsulta(lim) {
+			r.Estado = "cota"
+			r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
+			return r
+		}
 		sessao.alvos = make(map[string]*alvoBot)
 		for _, d := range cfg.Destinos {
 			codigo := rand.Text()
@@ -60,6 +92,7 @@ func (s *Servidor) acaoBot(ctx context.Context, sessao *sessaoBots, origem, tipo
 			r.Destinos = append(r.Destinos, destinoBot{codigo, d.Nome, d.Provedor})
 		}
 		r.Estado = "pronto"
+		r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
 		return r
 	}
 	a := sessao.alvos[alvo]
@@ -67,8 +100,14 @@ func (s *Servidor) acaoBot(ctx context.Context, sessao *sessaoBots, origem, tipo
 		return r
 	}
 	if tipo == "bots_nova" && a.destino.Provedor == "MausBot" {
+		if !s.bots.reservarConsulta(lim) {
+			r.Estado = "cota"
+			r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
+			return r
+		}
 		a.conversa = acoesbots.Conversa{}
 		r.Estado = "nova"
+		r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
 		return r
 	}
 	// Uma chamada por segundo na ponte inteira, sem bloquear o consumidor do mapa.
@@ -76,24 +115,31 @@ func (s *Servidor) acaoBot(ctx context.Context, sessao *sessaoBots, origem, tipo
 	antes := s.ultimaAcaoBot.Load()
 	if id == sessao.ultimoID || agora-antes < int64(time.Second) || !s.ultimaAcaoBot.CompareAndSwap(antes, agora) {
 		r.Estado = "ocupado"
+		r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
+		return r
+	}
+	if tipo == "bots_enviar" {
+		if !s.bots.reservarEnvio(lim) {
+			r.Estado = "cota"
+			r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
+			return r
+		}
+	} else if !s.bots.reservarConsulta(lim) {
+		r.Estado = "cota"
+		r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
 		return r
 	}
 	sessao.ultimoID = id
 	r.Estado, r.Texto = a.conversa.Executar(ctx, a.destino, tipo, id, texto)
+	r.Cotas = s.bots.resumo(cl, lim, s.debateAtivo.Load())
 	return r
 }
 
-// A leitura do socket continua durante a geração. Ao fechar o diálogo, o
-// cancelamento da conexão interrompe a requisição em curso e os próximos turnos.
+// A leitura do socket continua durante a geração. Ao fechar o diálogo ou enviar
+// bots_cancelar_debate, o cancelamento interrompe a requisição em curso e os próximos turnos.
 func (s *Servidor) iniciarDebate(ctx context.Context, cl *cliente, origem string, sessao *sessaoBots, id, texto, tipo, acao string) {
 	publicar := func(estado, fala string) bool {
-		select {
-		case cl.fila <- codificar(retornoBot{V: 1, Tipo: "bots_resultado", ID: id, Estado: estado, Texto: fala}):
-			return true
-		default:
-			cl.fechar()
-			return false
-		}
+		return s.publicarBot(cl, retornoBot{V: 1, Tipo: "bots_resultado", ID: id, Estado: estado, Texto: fala})
 	}
 	ler := func() acoesbots.Config {
 		if ctx.Err() == nil && origem != "" && !s.op.Demo && s.op.AcoesBots != nil && s.op.Origens != nil && slices.Contains(s.op.Origens(), origem) {
@@ -104,6 +150,7 @@ func (s *Servidor) iniciarDebate(ctx context.Context, cl *cliente, origem string
 		return acoesbots.Config{}
 	}
 	cfg := ler()
+	lim := cfg.CotasEfetivas()
 	modelo := cfg.ModeloLocal
 	preparar, externo := tipo == "bots_preparar", tipo == "bots_externo"
 	segundaRodada := acao == "duas_rodadas"
@@ -112,12 +159,16 @@ func (s *Servidor) iniciarDebate(ctx context.Context, cl *cliente, origem string
 		return
 	}
 	if tipo == "bots_perfil" {
-		sessao.perfil, sessao.consulta = cfg.Externo, id
-		if cfg.Externo == nil {
-			publicar("sem_perfil", "")
+		if !s.bots.reservarConsulta(lim) {
+			s.publicarBot(cl, retornoBot{V: 1, Tipo: "bots_resultado", ID: id, Estado: "cota", Cotas: s.bots.resumo(cl, lim, s.debateAtivo.Load())})
 			return
 		}
-		publicar("perfil", cfg.Externo.Rotulo())
+		sessao.perfil, sessao.consulta = cfg.Externo, id
+		if cfg.Externo == nil {
+			s.publicarBot(cl, retornoBot{V: 1, Tipo: "bots_resultado", ID: id, Estado: "sem_perfil", Cotas: s.bots.resumo(cl, lim, s.debateAtivo.Load())})
+			return
+		}
+		s.publicarBot(cl, retornoBot{V: 1, Tipo: "bots_resultado", ID: id, Estado: "perfil", Texto: cfg.Externo.Rotulo(), Cotas: s.bots.resumo(cl, lim, s.debateAtivo.Load())})
 		return
 	}
 	if externo {
@@ -132,12 +183,27 @@ func (s *Servidor) iniciarDebate(ctx context.Context, cl *cliente, origem string
 		return
 	}
 	if !s.debateAtivo.CompareAndSwap(false, true) {
-		publicar("ocupado", "")
+		s.publicarBot(cl, retornoBot{V: 1, Tipo: "bots_resultado", ID: id, Estado: "ocupado", Cotas: s.bots.resumo(cl, lim, true)})
+		return
+	}
+	debateCtx, cancelar := context.WithCancel(ctx)
+	if motivo := s.bots.iniciarDebate(cl, id, lim, preparar, cancelar); motivo != "" {
+		cancelar()
+		s.debateAtivo.Store(false)
+		s.publicarBot(cl, retornoBot{V: 1, Tipo: "bots_resultado", ID: id, Estado: motivo, Cotas: s.bots.resumo(cl, lim, s.debateAtivo.Load())})
 		return
 	}
 	go func() {
-		defer s.debateAtivo.Store(false)
+		defer func() {
+			cancelar()
+			if s.bots.encerrarDebate(id) {
+				s.debateAtivo.Store(false)
+			}
+		}()
 		autorizado := func() bool {
+			if debateCtx.Err() != nil {
+				return false
+			}
 			atual := ler()
 			return atual.Origem == origem && atual.ModeloLocal == modelo && (!externo || (atual.Externo != nil && *atual.Externo == *cfg.Externo))
 		}
@@ -145,21 +211,31 @@ func (s *Servidor) iniciarDebate(ctx context.Context, cl *cliente, origem string
 			if !publicar("preparando", "") {
 				return
 			}
-			if acoesbots.Preparar(ctx, modelo, autorizado) {
+			if acoesbots.Preparar(debateCtx, modelo, autorizado) {
 				publicar("preparado", "")
-			} else if ctx.Err() == nil {
+			} else if debateCtx.Err() == nil {
 				publicar("indisponivel", "")
 			}
 			return
 		}
 		var err error
 		if externo {
-			err = acoesbots.DebaterExterno(ctx, modelo, texto, segundaRodada, *cfg.Externo, autorizado, publicar)
+			err = acoesbots.DebaterExterno(debateCtx, modelo, texto, segundaRodada, *cfg.Externo, autorizado, publicar)
 		} else {
-			err = acoesbots.Debater(ctx, modelo, texto, segundaRodada, autorizado, publicar)
+			err = acoesbots.Debater(debateCtx, modelo, texto, segundaRodada, autorizado, publicar)
 		}
-		if err != nil && ctx.Err() == nil {
+		if err != nil && debateCtx.Err() == nil {
 			publicar("indisponivel", "")
 		}
 	}()
+}
+
+func (s *Servidor) publicarBot(cl *cliente, msg retornoBot) bool {
+	select {
+	case cl.fila <- codificar(msg):
+		return true
+	default:
+		cl.fechar()
+		return false
+	}
 }

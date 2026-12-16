@@ -30,7 +30,10 @@ func setupAcoesBots(dir, arquivo string, aplicar bool, saida io.Writer) error {
 			return errors.New("use a origem do escritório já liberada por ponte setup --aplicar --origem")
 		}
 		cfg.Origem = origem
+		lim := cfg.CotasEfetivas()
 		fmt.Fprintf(saida, "A origem %s com o token local da ponte poderá usar %d destino(s). A lista substitui a anterior. Mensagens e rotinas podem gerar custos no provedor.\n", origem, len(cfg.Destinos))
+		fmt.Fprintf(saida, "Cotas ativas: até %d envio(s)/min e %d/dia; até %d debate(s)/h e %d/dia; até %d consulta(s)/min.\n",
+			lim.EnviosPorMinuto, lim.EnviosPorDia, lim.DebatesPorHora, lim.DebatesPorDia, lim.ConsultasPorMin)
 		if cfg.Externo != nil {
 			fmt.Fprintln(saida, "Debate externo opcional, sujeito a custos.", cfg.Externo.Rotulo())
 		}

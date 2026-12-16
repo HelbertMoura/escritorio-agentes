@@ -313,7 +313,7 @@ rm ~/mausbot-token.txt
 ### Preparar os destinos
 
 1. Use uma ponte com a opção `--acoes-bots-arquivo`. [Pareie o navegador com a ponte local](#4-ver-os-terminais-no-firmópolis-navegador). Use o andar da ponte com uma conta que possa decidir por ela (admin do prédio ou alguém em `ESCRITORIO_PONTE_DECISORES`). O modo demonstração, a prévia e o acesso só por espelho não permitem envios. Se o bloqueio de sessão exigir o espelho, a conexão direta fica indisponível.
-2. No **MausBot**, abra as configurações do bot e habilite a [Bot API](https://github.com/milind-soni/OpenMausBot/blob/main/docs/bot-api.md). Copie a URL completa de mensagens e a chave exibida uma vez. Deixe **Acts as me** desmarcado. Não use o token de pareamento da frota. O plano Cloud Starter não inclui a Bot API.
+2. No **MausBot**, abra as configurações do bot e habilite a [Bot API](https://github.com/milind-soni/OpenMausBot/blob/main/docs/bot-api.md). Copie a URL completa de mensagens e a chave exibida uma vez. Deixe **Acts as me** desmarcado. Não use o token de pareamento da frota (`omb_sess_`) nem chaves gerais de API/conta (`sk-`, `AIza`, `ghp_`, `github_pat_`, `dmf_`, `whsec_`): a ponte recusa esses prefixos estaticamente e, antes do primeiro envio de uma conversa, consulta `GET /api/auth/session` no host configurado para recusar sessões (`kind: "session"`) ou credenciais com escopo `admin`/`owner` ou `actsAsMe`/`acts_as_owner`. O plano Cloud Starter não inclui a Bot API.
 3. No **OpenBot**, configure uma [rotina com gatilho Webhook](https://github.com/nightly-labs/openbot/blob/main/docs/webhooks.md) e o evento `firmopolis.task`. Defina na instrução o que a rotina deve fazer com `data.message`. Copie o endereço gerado e o segredo próprio da rotina (`whsec_`). Mantenha o host conectado. A ponte usa a assinatura nativa do OpenBot com HMAC-SHA256.
 4. Em uma pasta privada fora do repositório, crie `bots.json`. Use nomes únicos, sem segredos, e a origem exata do escritório, sem caminho. Mantenha apenas os destinos que quiser, até 24. Troque os exemplos pelos valores dos aplicativos. Use HTTPS. HTTP só funciona em loopback.
 
@@ -344,7 +344,27 @@ ponte setup --plano --acoes-bots-arquivo bots.json
 ponte setup --aplicar --acoes-bots-arquivo bots.json
 ```
 
-O plano valida o formato e a origem localmente. Aplicar substitui a lista em `acoes-bots.json` na pasta da ponte. Nenhum dos comandos testa as credenciais com um envio. Proteja as duas cópias. Quem tem o token da ponte e acesso à origem liberada pode usar os destinos. Use apenas um computador e uma origem de confiança.
+O plano valida o formato e a origem localmente. Aplicar substitui a lista em `acoes-bots.json` na pasta da ponte. Nenhum dos comandos testa as credenciais com um envio. Proteja as duas cópias. **Modelo de confiança local:** o token da ponte é a credencial local completa de leitura e escrita para a origem e os destinos configurados neste computador; a checagem de `/api/ponte` na página protege contra uso acidental na interface, mas não substitui o isolamento da máquina nem da origem confiável. Use apenas um computador e uma origem de confiança.
+
+### Cotas padrão e personalizadas
+
+Para evitar rajadas acidentais ou abuso de créditos, a ponte aplica cotas por janela deslizante e por dia civil local em todos os comandos `bots_*`. Os valores padrão entram em vigor automaticamente e podem ser ajustados com o objeto opcional `cotas` no `acoes-bots.json`:
+
+```json
+{
+  "origem": "https://firma.exemplo",
+  "cotas": {
+    "envios_por_minuto": 6,
+    "envios_por_dia": 60,
+    "debates_por_hora": 6,
+    "debates_por_dia": 20,
+    "consultas_por_minuto": 30
+  },
+  "destinos": [ ]
+}
+```
+
+Faixas aceitas: `envios_por_minuto` (1 a 60), `envios_por_dia` (1 a 500), `debates_por_hora` (1 a 30), `debates_por_dia` (1 a 100) e `consultas_por_minuto` (5 a 300). O consumo atual é consultado por `bots_cotas` e devolvido em `cotas` nas respostas da ponte, alimentando a barra de cotas nos diálogos **Debater** e **Ações dos bots**.
 
 ### Usar e desligar
 
@@ -352,8 +372,8 @@ Abra **Personalizar → Ponte local → Ações dos bots** ou o botão na ficha 
 
 - **MausBot** abre uma conversa da Bot API. Envie outra mensagem para continuar, use **Consultar resposta** enquanto o bot trabalha e **Nova conversa** para recomeçar. Aprove pedidos apenas no aplicativo do MausBot. Fechar o diálogo limpa a conversa da tela. O provedor mantém seu próprio histórico.
 - **OpenBot** recebe um evento como `{"type":"firmopolis.task","data":{"message":"Organize a pauta"}}`. A confirmação de recebimento também pode ocorrer se a rotina estiver pausada ou se um filtro ignorar o evento. Confira a execução no histórico do OpenBot. Cada novo envio manual tem seu próprio identificador.
-- A ponte limita as chamadas a uma por segundo e não repete o envio automaticamente. Se a conexão cair, confira o aplicativo antes de repetir. Fechar a janela não cancela uma tarefa já recebida.
-- A página confere o acesso do andar antes de cada comando. A ponte confere o token local, a origem e a configuração privada. As chaves dos provedores e os identificadores das conversas ficam na ponte. O espelho não recebe o conteúdo das ações.
+- A ponte limita as chamadas a uma por segundo (além das cotas por minuto e por dia) e não repete o envio automaticamente. Se a conexão cair, confira o aplicativo antes de repetir. Fechar a janela não cancela uma tarefa já recebida.
+- A página confere o acesso do andar antes de cada comando. A ponte confere o token local, a origem, as cotas e a configuração privada. As chaves dos provedores e os identificadores das conversas ficam na ponte. O espelho não recebe o conteúdo das ações.
 
 Para trocar uma chave, reaplique a lista e reabra o diálogo. Para desativar todos os destinos, rode `ponte setup --aplicar --sem-acoes-bots`. Isso preserva a presença no mapa e o arquivo de entrada. Para invalidar as chaves, revogue-as também nos respectivos aplicativos.
 
@@ -377,13 +397,13 @@ ponte debate --lia ollama --bento ollama --aplicar
 
 O último comando desliga o perfil externo. Omitir uma escolha preserva o valor anterior. O modelo local inicial é `gemma3:4b`. O perfil externo pode funcionar sem Ollama quando os dois personagens usam serviços externos.
 
-**Ver no mapa** acompanha a fala atual na sala de reunião desta aba. **Ver debate** volta ao painel sem reiniciar. **Ver síntese** permite revisar e incluir a rodada na ata. O mapa não transmite a pergunta, as falas ou os gestos do debate para outros escritórios.
+**Ver no mapa** acompanha a fala atual na sala de reunião desta aba e oferece o botão **Cancelar** para interromper o debate sem voltar ao diálogo. **Ver debate** volta ao painel sem reiniciar. **Ver síntese** permite revisar e incluir a rodada na ata. O mapa não transmite a pergunta, as falas ou os gestos do debate para outros escritórios. Na **Mesa de agentes**, você pode salvar até 10 atas por andar no histórico local do navegador (`localStorage`, limpo ao encerrar a sessão) e baixar a ata em `.md` ou `.txt`.
 
 ### Clientes oficiais e APIs opcionais
 
 A opção **Usar assinatura ou API nesta conversa** vale por um debate. Confira a dupla e confirme o envio. A tela mostra só o nome dos provedores de cada personagem: o texto do modelo fica na ponte e não vai ao navegador. A pergunta e as respostas anteriores podem ir a provedores diferentes. São três ou cinco turnos, sem garantia de que a assinatura cubra o uso. Um cliente pode fazer várias requisições por turno. Interromper não estorna o consumo. Não há teto financeiro na ponte. Configure limites no provedor e autorize só origens confiáveis. A confirmação é da interface. Uma origem autorizada com o token da ponte tem capacidade de disparar o fluxo.
 
-- Instale e autentique diretamente o [Claude Code](https://code.claude.com/docs/en/legal-and-compliance), o [Codex](https://developers.openai.com/codex/noninteractive/) ou o [Antigravity CLI](https://antigravity.google/docs/cli/headless/). A ponte chama o executável no PATH em uma pasta temporária com a pauta pela entrada padrão. Não extrai credenciais de assinatura. Os clientes mantêm seus próprios termos, permissões, integrações e políticas de retenção. Confira a conta ativa, a configuração de ferramentas e o faturamento. Use apenas clientes confiáveis e atualizados.
+- Instale e autentique diretamente o [Claude Code](https://code.claude.com/docs/en/legal-and-compliance), o [Codex](https://developers.openai.com/codex/noninteractive/) ou o [Antigravity CLI](https://antigravity.google/docs/cli/headless/). A ponte chama o executável no PATH em uma pasta temporária vazia, sem variáveis sensíveis de ambiente, com execução de ferramentas bloqueada (`--tools ""` no Claude Code, `--sandbox read-only` no Codex, `--no-tools` no Antigravity) e com a pauta não confiável delimitada em `<pauta_equipe>...</pauta_equipe>` pela entrada padrão, instruindo o modelo a ignorar comandos dentro da pauta. Não extrai credenciais de assinatura. Os clientes mantêm seus próprios termos, permissões, integrações e políticas de retenção. Confira a conta ativa, a configuração de ferramentas e o faturamento. Use apenas clientes confiáveis e atualizados.
 - Para APIs, use `ponte debate --lia minimax:MODELO --bento go:MODELO --aplicar`, substituindo cada `MODELO` pelo ID de texto aceito na conta. A chave pertence ao ambiente do processo da ponte. Reinicie a ponte se alterar o ambiente. Não cole chaves no navegador, nos argumentos ou no JSON. Confira se a chave é do plano ou de consumo avulso.
 - [MiniMax Token Plan](https://platform.minimax.io/subscribe/token-plan) usa `minimax:MODELO` e `MINIMAX_API_KEY` na [API compatível](https://platform.minimax.io/docs/api-reference/text-openai-api). [OpenCode Go](https://opencode.ai/docs/console/go/) usa `go:MODELO` e `OPENCODE_GO_API_KEY`. No Go, confira a opção **Use balance** para evitar cobrança de saldo após esgotar a cota.
 - [OpenAI](https://developers.openai.com/api/reference/resources/chat) usa `openai:MODELO` e `OPENAI_API_KEY`. [Gemini](https://ai.google.dev/gemini-api/docs/openai) usa `gemini:MODELO` e `GEMINI_API_KEY`. Selecione modelos compatíveis com Chat Completions e saída de texto. A síntese precisa seguir o esquema JSON. Não há troca automática de provedor em caso de falha.
@@ -404,7 +424,7 @@ No modo local, um mesmo modelo assume os dois papéis em cinco chamadas à [API 
 
 A síntese local requer um Ollama com suporte a [saídas estruturadas](https://docs.ollama.com/capabilities/structured-outputs). Ela separa **Verificar**, **Avançar se** e **Adiar se**. Para destacar uma exigência, escreva uma frase por condição e comece cada uma com `Critério:`. A ponte também reconhece expressões como “a equipe exige”, “só libera se”, “pra aprovar, tem que” e “não pode ter”. Ela preserva a frase da pauta. Separe o prazo e os recursos em outra frase. Perguntas terminadas em `?` ficam fora dos critérios. Para indicar quem decide, escreva uma frase como “A decisão cabe à Ana” ou “Quem decide é a Bia”. Essas atribuições têm prioridade sobre a interpretação do modelo. Quando não identifica um critério ou quem decide, mostra a pergunta correspondente em **A definir**. A ponte confere a estrutura antes de mostrar a síntese e mantém as linhas na ata. Revise os critérios, números e responsáveis com a equipe antes de decidir. O modelo pode interpretar a pauta incorretamente.
 
-Há um debate por ponte de cada vez. Se iniciar sem preparar, o carregamento do modelo e todas as falas compartilham um limite de três minutos. Se a primeira tentativa expirar em uma máquina sem GPU, carregue antes o modelo já instalado no Ollama e tente de novo. A ponte descarta respostas cortadas pelo limite de geração. **Interromper** encerra o canal e solicita o cancelamento. Para preservar o debate completo, escolha **Incluir na ata** e baixe o arquivo da mesa. As falas são sugestões, sem ferramentas, execução de tarefas ou encaminhamento automático a outros bots.
+Há um debate por ponte de cada vez, sujeito às cotas de debates por hora e por dia configuradas em `acoes-bots.json`. Se iniciar sem preparar, o carregamento do modelo e todas as falas compartilham um limite de três minutos. Se a primeira tentativa expirar em uma máquina sem GPU, carregue antes o modelo já instalado no Ollama e tente de novo. A ponte descarta respostas cortadas pelo limite de geração. **Interromper** (no diálogo), **Cancelar** (na barra flutuante do mapa) e **Liberar sala** (quando outra aba mantém a sala ocupada) enviam `bots_cancelar_debate` para encerrar o debate na ponte imediatamente; fechar ou perder o canal WebSocket também cancela o debate do cliente automaticamente. Para preservar o debate completo, escolha **Incluir na ata** e salve no histórico local ou baixe em `.md`/`.txt`. As falas são sugestões, sem ferramentas, execução de tarefas ou encaminhamento automático a outros bots.
 
 ## Testes
 ```powershell

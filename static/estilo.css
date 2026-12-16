@@ -1667,9 +1667,33 @@ html.apresentacao .controles .apresentacao-bt { background: var(--destaque); col
   overflow: hidden; overflow-wrap: anywhere; line-height: 1.35;
 }
 #debate-retomar { flex: none; }
+.debate-vivo-acoes { display: flex; align-items: center; gap: 6px; flex: none; }
+.bots-cotas {
+  display: grid; gap: 6px; padding: 8px 10px;
+  background: #21223a; border: 1px solid #414362; border-radius: var(--r-item);
+  font-size: 13px; color: #d5d8ee;
+}
+.bots-cotas[hidden] { display: none; }
+.bots-cotas .botao { min-height: 32px; padding: 4px 10px; font-size: 13px; flex: none; }
+.bots-barra { height: 5px; background: #363858; border-radius: 3px; overflow: hidden; }
+.bots-barra span { display: block; height: 100%; width: 0%; background: #6be0be; transition: width 0.2s ease; }
+.bots-barra span.alerta { background: #ffd47b; }
+.bots-barra span.cheio { background: #ff7d8d; }
+.mesa-rodape { flex-wrap: wrap; gap: 8px; }
+#mesa-historico-box { border-top: 1px solid #414362; padding-top: 8px; }
+#mesa-historico-box summary { cursor: pointer; color: var(--creme); font-weight: 600; padding-block: 4px; }
+#mesa-historico-lista { display: grid; gap: 6px; margin-top: 8px; max-height: 200px; overflow: auto; }
+.mesa-hist-item {
+  display: grid; gap: 6px; padding: 8px 10px;
+  background: #21223a; border-left: 3px solid #888eb5; border-radius: var(--r-item);
+}
+.mesa-hist-item strong { color: var(--creme); font-size: 14px; overflow-wrap: anywhere; }
+.mesa-hist-item small { color: #c1c5dd; font-size: 12px; display: block; }
+.mesa-hist-item .acoes { margin-top: 0; gap: 6px; flex-wrap: wrap; }
+.mesa-hist-item .botao { min-height: 34px; padding: 4px 10px; font-size: 13px; }
 @media (max-width: 540px) {
-  #debate-ao-vivo { font-size: 13px; gap: 6px; bottom: 6px; padding: 6px 8px; width: calc(100% - 12px); }
-  #debate-retomar { padding-inline: 8px; }
+  #debate-ao-vivo { font-size: 13px; gap: 6px; bottom: 6px; padding: 6px 8px; width: calc(100% - 12px); flex-wrap: wrap; }
+  #debate-retomar, #debate-cancelar-mapa { padding-inline: 8px; }
 }
 .debate-motores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .debate-motores select {

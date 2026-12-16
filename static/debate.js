@@ -84,7 +84,50 @@ window.Debate = (() => {
     $("preparar").disabled = externo.checked;
     $("iniciar").textContent = externo.checked ? "Conferir motores e custos" : "Iniciar debate local";
   });
-  let noMapa = false, falando = "";
+  let noMapa = false, falando = "", consultaCotas = null;
+  function mostrarCotas(c) {
+    const box = $("cotas"), txt = $("cotas-txt"), fill = $("cotas-fill"), liberar = $("liberar");
+    if (!box || !txt || !fill) return;
+    if (!c || typeof c.debates_dia_max !== "number") { box.hidden = true; return; }
+    const ativoOutro = !!c.debate_ativo && !rodada;
+    const partes = [
+      "Debates: " + c.debates_hora + "/" + c.debates_hora_max + " na hora · " + c.debates_dia + "/" + c.debates_dia_max + " hoje",
+      "Envios: " + c.envios_dia + "/" + c.envios_dia_max + " hoje"
+    ];
+    if (ativoOutro) partes.push("Sala ocupada em outra aba");
+    txt.textContent = partes.join(" · ");
+    const pct = Math.min(100, Math.round(Math.max(
+      c.debates_hora_max ? (c.debates_hora / c.debates_hora_max) * 100 : 0,
+      c.debates_dia_max ? (c.debates_dia / c.debates_dia_max) * 100 : 0
+    )));
+    fill.style.width = pct + "%";
+    fill.className = pct >= 100 ? "cheio" : pct >= 80 ? "alerta" : "";
+    if (liberar) liberar.hidden = !ativoOutro;
+    box.hidden = false;
+  }
+  function comandoRapido(tipo, aoResponder) {
+    if (consultaCotas) { clearTimeout(consultaCotas.timer); consultaCotas.ws.close(); consultaCotas = null; }
+    if (window.Brincar?.demo || (window.AcessoSessao && !AcessoSessao.ponteDireta()) || Ponte.situacao() !== "ligada") return;
+    let ws;
+    try { ws = Ponte.canalBots(); } catch { return; }
+    if (!ws) return;
+    const id = crypto.randomUUID().replaceAll("-", "");
+    const c = consultaCotas = { ws, timer: setTimeout(() => { if (consultaCotas === c) { consultaCotas = null; ws.close(); } }, 5000) };
+    ws.onopen = () => {
+      if (consultaCotas !== c) return;
+      try { ws.send(JSON.stringify({ v: 1, tipo, id })); } catch { ws.close(); }
+    };
+    ws.onmessage = ev => {
+      if (consultaCotas !== c || typeof ev.data !== "string" || ev.data.length > 65536) return;
+      let d;
+      try { d = JSON.parse(ev.data); } catch { return; }
+      if (d?.v !== 1 || d.tipo !== "bots_resultado" || d.id !== id) return;
+      clearTimeout(c.timer); consultaCotas = null; ws.close();
+      if (d.cotas) mostrarCotas(d.cotas);
+      if (aoResponder) aoResponder(d);
+    };
+    ws.onclose = () => { if (consultaCotas === c) { clearTimeout(c.timer); consultaCotas = null; } };
+  }
   function atualizarMapa() {
     $("turno").textContent = estado.textContent;
     $("ultima").textContent = falas.lastElementChild?.textContent
@@ -92,6 +135,7 @@ window.Debate = (() => {
       : "Aguardando a primeira fala…";
     painel.dataset.vez = falando;
     $("retomar").textContent = resultado ? "Ver síntese" : "Ver debate";
+    if ($("cancelar-mapa")) $("cancelar-mapa").hidden = !rodada;
   }
   function retomar() {
     if (!noMapa) return false;
@@ -175,7 +219,7 @@ window.Debate = (() => {
     if (noFim) falas.scrollTop = falas.scrollHeight;
     return nome + "\n" + texto;
   }
-  function parar(motivo) {
+  function parar(motivo, cancelarNaPonte = false) {
     const anterior = rodada; rodada = null;
     falando = "";
     $("mapa").hidden = true;
@@ -183,16 +227,22 @@ window.Debate = (() => {
     sala(-1);
     if (anterior) {
       clearTimeout(anterior.timer); anterior.cancelar.abort();
+      if (cancelarNaPonte && anterior.ws.readyState === 1) {
+        try { anterior.ws.send(JSON.stringify({ v: 1, tipo: "bots_cancelar_debate", id: anterior.id, acao: anterior.id })); } catch { /* fechando */ }
+      }
       anterior.ws.close();
     }
     $("preparar").textContent = "Preparar IA";
     externo.disabled = false; $("preparar").disabled = externo.checked;
     $("iniciar").textContent = "Iniciar debate local";
     $("parar").hidden = true;
+    if ($("cancelar-mapa")) $("cancelar-mapa").hidden = true;
     $("segunda").disabled = pauta.disabled = false; $("iniciar").disabled = !pauta.value.trim();
     if (motivo) { (anterior?.preparar ? preparo : estado).textContent = motivo; $("opcoes").open = true; }
   }
   function limpar() {
+    if (consultaCotas) { clearTimeout(consultaCotas.timer); consultaCotas.ws.close(); consultaCotas = null; }
+    if ($("cotas")) $("cotas").hidden = true;
     $("config").open = false; $("copiar").textContent = "Copiar"; externo.checked = false; noMapa = false; painel.hidden = true;
     $("turno").textContent = $("ultima").textContent = "";
     parar(); preparo.textContent = dicaPreparo; pauta.value = ""; falas.replaceChildren(); saltar.hidden = true; estado.textContent = "";
@@ -215,6 +265,7 @@ window.Debate = (() => {
     salvar = incluir; pauta.value = texto; $("iniciar").disabled = !texto.trim();
     $("opcoes").open = !revisao;
     rever(); dlg.showModal(); sala(-1); dlg.scrollTop = 0;
+    comandoRapido("bots_cotas");
   }
   function iniciar(preparar) {
     const texto = preparar ? "" : pauta.value.trim();
@@ -268,7 +319,9 @@ window.Debate = (() => {
       let d;
       try { d = JSON.parse(evento.data); } catch { return; }
       if (d?.v !== 1 || d.tipo !== "bots_resultado" || d.id !== r.id) return;
+      if (d.cotas) mostrarCotas(d.cotas);
       if (r.externo && !r.confirmado) {
+        if (d.estado === "cota") return falhar("Cota da ponte atingida neste período. Confira o painel de cotas ou ajuste em acoes-bots.json.");
         if (d.estado !== "perfil" || !d.texto || document.hidden)
           return falhar("Configure os motores na ponte. Exemplo com clientes instalados e autenticados — ponte debate --lia codex --bento claude --aplicar");
         const aviso = d.texto + "\n\n" + r.etapas.length + " turnos. A pergunta e as falas anteriores podem ir aos provedores e consumir sua cota ou gerar cobranças. Enviar?";
@@ -279,7 +332,8 @@ window.Debate = (() => {
         return;
       }
       if (d.estado === "desligado") return falhar(r.externo ? "O perfil mudou. Confira os motores novamente." : "Configure o Ollama local com ponte debate --aplicar.");
-      if (d.estado === "ocupado") return falhar("A IA está ocupada com outro preparo ou debate neste computador.");
+      if (d.estado === "cota") return falhar("Cota de debates da ponte atingida neste período. Confira o painel de cotas ou ajuste em acoes-bots.json.");
+      if (d.estado === "ocupado") { comandoRapido("bots_cotas"); return falhar("A IA está ocupada com outro preparo ou debate neste computador."); }
       if (preparar) {
         if (d.estado === "preparando") {
           clearTimeout(r.timer);
@@ -303,11 +357,27 @@ window.Debate = (() => {
       atualizarAtalho();
       if (noMapa) atualizarMapa();
       $("salvar").hidden = false; $("rever").hidden = !revisao;
+      comandoRapido("bots_cotas");
     };
   }
-  $("parar").addEventListener("click", () => { parar("Debate interrompido. Nenhuma fala foi salva."); $("rever").hidden = !revisao; });
+  $("parar").addEventListener("click", () => {
+    parar("Debate interrompido. Nenhuma fala foi salva.", true);
+    $("rever").hidden = !revisao;
+    comandoRapido("bots_cotas");
+  });
+  $("cancelar-mapa")?.addEventListener("click", () => {
+    if (!rodada) return;
+    parar("Debate cancelado pelo mapa. Nenhuma fala foi salva.", true);
+    noMapa = false; painel.hidden = true;
+    comandoRapido("bots_cotas");
+  });
+  $("liberar")?.addEventListener("click", () => {
+    comandoRapido("bots_cancelar_debate", d => {
+      estado.textContent = d.estado === "cancelado" ? "Debate anterior cancelado. A sala está livre." : "Nenhum debate ativo no momento.";
+    });
+  });
   $("preparar").addEventListener("click", () => {
-    if (rodada?.preparar) parar("Preparo interrompido. A pergunta não foi enviada.");
+    if (rodada?.preparar) parar("Preparo interrompido. A pergunta não foi enviada.", true);
     else iniciar(true);
   });
   $("iniciar").addEventListener("click", () => iniciar(false));

@@ -21,11 +21,73 @@ import (
 
 const Arquivo = "acoes-bots.json"
 
+// Cotas limita frequência e volume diário na ponte local para conter custos e bloqueios.
+// Campos zerados usam os limites padrão seguros.
+type Cotas struct {
+	EnviosPorMinuto int `json:"envios_por_minuto,omitempty"`
+	EnviosPorDia    int `json:"envios_por_dia,omitempty"`
+	DebatesPorHora  int `json:"debates_por_hora,omitempty"`
+	DebatesPorDia   int `json:"debates_por_dia,omitempty"`
+	ConsultasPorMin int `json:"consultas_por_minuto,omitempty"`
+}
+
+const (
+	padraoEnviosMin    = 6
+	padraoEnviosDia    = 60
+	padraoDebatesHora  = 6
+	padraoDebatesDia   = 20
+	padraoConsultasMin = 30
+
+	maxEnviosMin    = 100
+	maxEnviosDia    = 1000
+	maxDebatesHora  = 60
+	maxDebatesDia   = 200
+	maxConsultasMin = 300
+)
+
+func (c Cotas) valido() bool {
+	return c.EnviosPorMinuto >= 0 && c.EnviosPorMinuto <= maxEnviosMin &&
+		c.EnviosPorDia >= 0 && c.EnviosPorDia <= maxEnviosDia &&
+		c.DebatesPorHora >= 0 && c.DebatesPorHora <= maxDebatesHora &&
+		c.DebatesPorDia >= 0 && c.DebatesPorDia <= maxDebatesDia &&
+		c.ConsultasPorMin >= 0 && c.ConsultasPorMin <= maxConsultasMin
+}
+
+func (c Config) CotasEfetivas() Cotas {
+	r := Cotas{
+		EnviosPorMinuto: padraoEnviosMin,
+		EnviosPorDia:    padraoEnviosDia,
+		DebatesPorHora:  padraoDebatesHora,
+		DebatesPorDia:   padraoDebatesDia,
+		ConsultasPorMin: padraoConsultasMin,
+	}
+	if c.Cotas == nil {
+		return r
+	}
+	if c.Cotas.EnviosPorMinuto > 0 {
+		r.EnviosPorMinuto = c.Cotas.EnviosPorMinuto
+	}
+	if c.Cotas.EnviosPorDia > 0 {
+		r.EnviosPorDia = c.Cotas.EnviosPorDia
+	}
+	if c.Cotas.DebatesPorHora > 0 {
+		r.DebatesPorHora = c.Cotas.DebatesPorHora
+	}
+	if c.Cotas.DebatesPorDia > 0 {
+		r.DebatesPorDia = c.Cotas.DebatesPorDia
+	}
+	if c.Cotas.ConsultasPorMin > 0 {
+		r.ConsultasPorMin = c.Cotas.ConsultasPorMin
+	}
+	return r
+}
+
 type Config struct {
 	Externo     *Perfil   `json:"debate_externo,omitempty"`
 	Origem      string    `json:"origem"`
 	Destinos    []Destino `json:"destinos,omitempty"`
 	ModeloLocal string    `json:"modelo_local,omitempty"`
+	Cotas       *Cotas    `json:"cotas,omitempty"`
 }
 type Destino struct {
 	Nome     string `json:"nome"`
@@ -54,7 +116,12 @@ func (d Destino) valido() bool {
 	}
 	switch d.Provedor {
 	case "MausBot":
-		return rotaMaus.MatchString(u.Path) && chaveMaus.MatchString(d.Chave) && !strings.HasPrefix(d.Chave, "omb_sess_") && !strings.HasPrefix(d.Chave, "dmf_") && !strings.HasPrefix(d.Chave, "whsec_")
+		baixa := strings.ToLower(d.Chave)
+		return rotaMaus.MatchString(u.Path) && chaveMaus.MatchString(d.Chave) &&
+			!strings.HasPrefix(d.Chave, "omb_sess_") && !strings.HasPrefix(d.Chave, "dmf_") &&
+			!strings.HasPrefix(d.Chave, "whsec_") && !strings.HasPrefix(baixa, "sk-") &&
+			!strings.HasPrefix(d.Chave, "AIza") && !strings.HasPrefix(d.Chave, "ghp_") &&
+			!strings.HasPrefix(d.Chave, "github_pat_")
 	case "OpenBot":
 		chave, ok := strings.CutPrefix(d.Chave, "whsec_")
 		b, err := base64.StdEncoding.DecodeString(chave)
@@ -83,6 +150,9 @@ func Ler(arquivo string) (Config, error) {
 	dec.DisallowUnknownFields()
 	if err != nil || len(b) > 64<<10 || !utf8.Valid(b) || dec.Decode(&c) != nil || dec.Decode(new(any)) != io.EOF || c.Origem == "" || (len(c.Destinos) == 0 && c.ModeloLocal == "" && c.Externo == nil) || len(c.Destinos) > 24 {
 		return Config{}, errors.New("informe a origem, até 24 destinos ou um modelo local no JSON de ações")
+	}
+	if c.Cotas != nil && !c.Cotas.valido() {
+		return Config{}, errors.New("cotas inválidas no JSON de ações")
 	}
 	if c.Externo != nil && !c.Externo.Valido(c.ModeloLocal) {
 		return Config{}, errors.New("perfil externo de debate inválido")

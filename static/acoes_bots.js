@@ -11,6 +11,7 @@ window.AcoesBots = (() => {
     recusado: "O provedor recusou a chave ou o acesso. Confira as permissões no aplicativo.",
     ausente: "Destino ou conversa indisponível. Confira o endereço configurado.",
     ocupado: "O provedor ou a ponte está ocupado. Aguarde um pouco antes de tentar de novo.",
+    cota: "Cota de envios ou consultas da ponte atingida neste período. Aguarde a janela virar ou ajuste as cotas.",
     invalido: "O pedido foi recusado. Confira o texto e o destino.",
     incerto: "Não foi possível confirmar a entrega. Confira no aplicativo antes de repetir."
   };
@@ -20,6 +21,19 @@ window.AcoesBots = (() => {
     $("estado").className = "aviso-form " + classe;
     $("estado").textContent = texto;
   };
+  function mostrarCotas(c) {
+    const box = $("cotas"), txt = $("cotas-txt"), fill = $("cotas-fill");
+    if (!box || !txt || !fill) return;
+    if (!c || typeof c.envios_dia_max !== "number") { box.hidden = true; return; }
+    txt.textContent = "Cotas da ponte · Envios: " + c.envios_min + "/" + c.envios_min_max + " no min · " + c.envios_dia + "/" + c.envios_dia_max + " hoje";
+    const pct = Math.min(100, Math.round(Math.max(
+      c.envios_min_max ? (c.envios_min / c.envios_min_max) * 100 : 0,
+      c.envios_dia_max ? (c.envios_dia / c.envios_dia_max) * 100 : 0
+    )));
+    fill.style.width = pct + "%";
+    fill.className = pct >= 100 ? "cheio" : pct >= 80 ? "alerta" : "";
+    box.hidden = false;
+  }
   function atualizar() {
     const ocupado = !!pedido, maus = atual?.provedor === "MausBot";
     $("escolha").hidden = !destinos.size;
@@ -54,6 +68,7 @@ window.AcoesBots = (() => {
     const ws = canal; canal = null;
     if (ws) ws.close();
     destinos.clear(); atual = pedido = null;
+    if ($("cotas")) $("cotas").hidden = true;
     campo.value = ""; alvo.replaceChildren(); mostrar();
   }
   function interromper(texto) {
@@ -80,10 +95,12 @@ window.AcoesBots = (() => {
   }
   function receber(d) {
     if (!pedido || d?.v !== 1 || d.tipo !== "bots_resultado" || d.id !== pedido.id) return;
+    if (d.cotas) mostrarCotas(d.cotas);
     const { tipo, texto, destino } = pedido;
     clearTimeout(timer); pedido = null;
     if (d.estado === "desligado") return interromper(falhas.desligado);
     if (tipo === "bots_listar") {
+      if (d.estado === "cota") { interromper(falhas.cota); if (d.cotas) mostrarCotas(d.cotas); return; }
       if (d.estado !== "pronto" || !Array.isArray(d.destinos)) return interromper(falhas.desligado);
       alvo.add(new Option("Escolha o destino", ""));
       for (const a of d.destinos.slice(0, 24)) {

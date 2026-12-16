@@ -14,12 +14,12 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=169">
-  <link rel="stylesheet" href="chat_sala.css?v=169">
-  <link rel="stylesheet" href="reunioes.css?v=169">
-  <link rel="stylesheet" href="linha_tempo.css?v=169">
-  <link rel="stylesheet" href="/acesso.css?v=169">
-  <script src="/acesso.js?v=169"></script>
+  <link rel="stylesheet" href="estilo.css?v=170">
+  <link rel="stylesheet" href="chat_sala.css?v=170">
+  <link rel="stylesheet" href="reunioes.css?v=170">
+  <link rel="stylesheet" href="linha_tempo.css?v=170">
+  <link rel="stylesheet" href="/acesso.css?v=170">
+  <script src="/acesso.js?v=170"></script>
 </head>
 <body>
   <section id="acesso-cobertura" aria-label="Proteção da sessão">
@@ -189,7 +189,10 @@
             <canvas id="tela" tabindex="0" aria-label="Mapa do escritório. Arraste para mover, use a roda ou a pinça para dar zoom e toque num agente para ver o que ele está fazendo."></canvas>
             <aside id="debate-ao-vivo" aria-label="Debate da mesa" data-sensivel hidden>
               <div><strong id="debate-turno" role="status"></strong><p id="debate-ultima"></p></div>
-              <button type="button" class="botao" id="debate-retomar">Ver debate</button>
+              <div class="debate-vivo-acoes">
+                <button type="button" class="botao" id="debate-retomar">Ver debate</button>
+                <button type="button" class="botao fantasma" id="debate-cancelar-mapa">Cancelar</button>
+              </div>
             </aside>
             <!-- HUD do mapa: hora, clima e pendências do andar -->
             <div class="hud-se">
@@ -1006,18 +1009,32 @@
         <button type="button" class="botao secundario" id="mesa-bots" aria-haspopup="dialog" disabled>Consultar bots</button>
       </div>
       <p class="ajuda" id="mesa-info">Revise o texto antes de enviar ao bot.</p>
-      <div class="acoes"><button type="button" class="botao secundario" id="mesa-baixar" disabled>Baixar ata e plano</button>
-        <button type="button" class="botao fantasma" id="mesa-fim">Encerrar</button></div>
+      <div class="acoes mesa-rodape">
+        <button type="button" class="botao secundario" id="mesa-guardar" disabled>Salvar no histórico</button>
+        <button type="button" class="botao secundario" id="mesa-baixar-md" disabled>Baixar .md</button>
+        <button type="button" class="botao fantasma" id="mesa-baixar" disabled>Baixar .txt</button>
+        <button type="button" class="botao fantasma" id="mesa-fim">Encerrar</button>
+      </div>
       <div id="mesa-confirmar" hidden>
         <p>Encerrar apaga os registros desta aba. As ações já enviadas continuam nos aplicativos.</p>
         <div class="acoes"><button type="button" class="botao" id="mesa-apagar">Apagar e encerrar</button><button type="button" class="botao secundario" id="mesa-voltar">Voltar</button></div>
       </div>
+      <details id="mesa-historico-box">
+        <summary>Histórico local (<span id="mesa-hist-qtd">0</span>)</summary>
+        <p class="ajuda">Salvo apenas neste navegador por andar (até 10 atas). Sai ao encerrar a sessão.</p>
+        <div id="mesa-historico-lista"></div>
+        <div class="acoes"><button type="button" class="botao fantasma" id="mesa-hist-limpar" hidden>Limpar histórico</button></div>
+      </details>
     </form>
   </dialog>
   <dialog id="dlg-debate" class="boas-vindas" aria-labelledby="debate-titulo">
     <div class="form-bv">
       <div class="bots-topo"><h2 id="debate-titulo">Lia e Bento</h2><button type="button" class="botao fantasma" id="debate-fechar">Voltar</button></div>
       <div class="mesa-cenario" aria-hidden="true"><canvas width="320" height="60"></canvas></div>
+      <div id="debate-cotas" class="bots-cotas" hidden>
+        <div class="bots-topo"><span id="debate-cotas-txt" role="status"></span><button type="button" class="botao fantasma" id="debate-liberar" hidden>Liberar sala</button></div>
+        <div class="bots-barra" aria-hidden="true"><span id="debate-cotas-fill"></span></div>
+      </div>
       <div id="debate-progresso" aria-hidden="true" hidden></div>
       <div class="bots-topo">
         <p class="ajuda" id="debate-estado" role="status"></p>
@@ -1063,6 +1080,10 @@
         <label for="bots-alvo">Destino</label>
         <div class="bots-linha"><canvas id="bots-avatar" aria-hidden="true" width="44" height="44"></canvas><select class="as-campo" id="bots-alvo"></select></div>
         <p class="ajuda" id="bots-aviso"></p>
+      </div>
+      <div id="bots-cotas" class="bots-cotas" hidden>
+        <span id="bots-cotas-txt" role="status"></span>
+        <div class="bots-barra" aria-hidden="true"><span id="bots-cotas-fill"></span></div>
       </div>
       <div id="bots-historico" role="log" aria-label="Conversa nesta janela" tabindex="0" hidden></div>
       <p id="bots-estado" class="aviso-form" role="status"></p>
@@ -1193,44 +1214,44 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=169"></script>
-  <script src="avatar.js?v=169"></script>
-  <script src="regiao.js?v=169"></script>
-  <script src="mapa.js?v=169"></script>
-  <script src="expediente.js?v=169"></script>
-  <script src="vida.js?v=169"></script>
-  <script src="apresentacao.js?v=169"></script>
-  <script src="sprites.js?v=169"></script>
-  <script src="fontes.js?v=169"></script>
-  <script src="ponte.js?v=169"></script>
-  <script src="acoes_bots.js?v=169"></script>
-  <script src="sala_mesa.js?v=169"></script>
-  <script src="debate.js?v=169"></script>
-  <script src="mesa.js?v=169"></script>
-  <script src="zeladoria.js?v=169"></script>
-  <script src="som.js?v=169"></script>
-  <script src="radio.js?v=169"></script>
-  <script src="ceu.js?v=169"></script>
-  <script src="clima.js?v=169"></script>
-  <script src="festas.js?v=169"></script>
-  <script src="simular.js?v=169"></script>
-  <script src="efeitos.js?v=169"></script>
-  <script src="brincar.js?v=169"></script>
-  <script src="tv.js?v=169"></script>
-  <script src="jornal.js?v=169"></script>
-  <script src="novidades.js?v=169"></script>
-  <script src="timelapse.js?v=169"></script>
-  <script src="avisar.js?v=169"></script>
-  <script src="resposta_rapida.js?v=169"></script>
-  <script src="linha_tempo.js?v=169"></script>
-  <script src="reunioes.js?v=169"></script>
-  <script src="times_auto.js?v=169"></script>
-  <script src="recepcao.js?v=169"></script>
-  <script src="voz.js?v=169"></script>
-  <script src="app.js?v=169"></script>
-  <script src="personalizar.js?v=169"></script>
-  <script src="ajustes.js?v=169"></script>
-  <script src="assistente.js?v=169"></script>
-  <script src="chat_sala.js?v=169"></script>
+  <script src="abertura.js?v=170"></script>
+  <script src="avatar.js?v=170"></script>
+  <script src="regiao.js?v=170"></script>
+  <script src="mapa.js?v=170"></script>
+  <script src="expediente.js?v=170"></script>
+  <script src="vida.js?v=170"></script>
+  <script src="apresentacao.js?v=170"></script>
+  <script src="sprites.js?v=170"></script>
+  <script src="fontes.js?v=170"></script>
+  <script src="ponte.js?v=170"></script>
+  <script src="acoes_bots.js?v=170"></script>
+  <script src="sala_mesa.js?v=170"></script>
+  <script src="debate.js?v=170"></script>
+  <script src="mesa.js?v=170"></script>
+  <script src="zeladoria.js?v=170"></script>
+  <script src="som.js?v=170"></script>
+  <script src="radio.js?v=170"></script>
+  <script src="ceu.js?v=170"></script>
+  <script src="clima.js?v=170"></script>
+  <script src="festas.js?v=170"></script>
+  <script src="simular.js?v=170"></script>
+  <script src="efeitos.js?v=170"></script>
+  <script src="brincar.js?v=170"></script>
+  <script src="tv.js?v=170"></script>
+  <script src="jornal.js?v=170"></script>
+  <script src="novidades.js?v=170"></script>
+  <script src="timelapse.js?v=170"></script>
+  <script src="avisar.js?v=170"></script>
+  <script src="resposta_rapida.js?v=170"></script>
+  <script src="linha_tempo.js?v=170"></script>
+  <script src="reunioes.js?v=170"></script>
+  <script src="times_auto.js?v=170"></script>
+  <script src="recepcao.js?v=170"></script>
+  <script src="voz.js?v=170"></script>
+  <script src="app.js?v=170"></script>
+  <script src="personalizar.js?v=170"></script>
+  <script src="ajustes.js?v=170"></script>
+  <script src="assistente.js?v=170"></script>
+  <script src="chat_sala.js?v=170"></script>
 </body>
 </html>
