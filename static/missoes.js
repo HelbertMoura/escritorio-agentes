@@ -47,6 +47,38 @@ const Missoes = (() => {
     return anterior && !entregue(anterior) ? anterior : null;
   }
   const bloqueada = (plano, m) => !entregue(m) && (ultimo(m).bloqueada || !!pendencia(plano, m));
+
+  // O que a missão fez no plano e o que o provedor informou são coisas diferentes.
+  const etapas = {
+    agendada: ["agendada", "Envio agendado"],
+    enviando: ["enviando", "Aguardando confirmação do envio"],
+    recebido: ["recebida", "Recebida pelo OpenBot", "O OpenBot recebeu o título. Confira no provedor se a rotina executou e concluiu o trabalho."],
+    duplicado: ["recebida", "Já recebida pelo OpenBot", "O OpenBot reconheceu o envio anterior. Confira no provedor se a rotina concluiu o trabalho."],
+    resposta: ["a_conferir", "Resposta do MausBot a conferir", "Leia a resposta e confira se ela atende à missão antes de confirmar a entrega."],
+    working: ["em_andamento", "Último retorno: MausBot em andamento", "Acompanhe no MausBot e só confirme após conferir o trabalho concluído."],
+    needs_approval: ["aguarda_aprovacao", "Último retorno: aprovação no MausBot", "Resolva a aprovação no MausBot e confira se a tarefa terminou."],
+    incerto: ["sem_confirmacao", "Envio sem confirmação", "O envio não será repetido automaticamente. Confira no provedor se o trabalho foi concluído antes de confirmar."],
+    desligado: ["nao_enviada", "Ponte indisponível"],
+    invalido: ["nao_enviada", "Pedido inválido"],
+    ocupado: ["nao_enviada", "Destino ocupado"],
+    recusado: ["nao_enviada", "Envio recusado"],
+    ausente: ["nao_enviada", "Destino ausente"],
+    cota: ["nao_enviada", "Cota esgotada"],
+  };
+  function andamento(plano, m, envio) {
+    if (entregue(m)) {
+      const conferida = envio?.conferida_em === ultimo(m).em;
+      return { fase: conferida ? "conferida" : "entregue", rotulo: conferida ? "Conferida por você" : "Entregue no plano",
+        orientacao: envio && !conferida ? "Registro anterior, sem conferência vinculada ao envio." : "", podeConferir: false, alerta: false };
+    }
+    const [fase, rotulo, orientacao] = !envio ? ["planejada", "Planejada"] :
+      Object.hasOwn(etapas, envio.estado) ? etapas[envio.estado] : ["desconhecida", "Estado do envio desconhecido"];
+    const bloqueio = ultimo(m).bloqueada ? "Bloqueada" : pendencia(plano, m) ? "Aguarda dependência" : "";
+    return { fase, rotulo: bloqueio && fase !== "enviando" ? bloqueio + (envio ? " · " + rotulo : "") : rotulo,
+      orientacao: orientacao || (fase === "nao_enviada" ? "Se o trabalho foi feito fora desta automação, verifique a entrega antes de confirmar." : ""),
+      podeConferir: !bloqueio && (!!orientacao || fase === "nao_enviada"), alerta: !!(bloqueio || envio) };
+  }
+
   function fachada(plano, { id, nome, estilo, cor }) {
     const p = { id, nome, estilo, cor };
     const indice = plano.projetos.findIndex(a => a.id === id);
@@ -98,6 +130,6 @@ const Missoes = (() => {
     const e = m?.eventos[i], de = m?.eventos[i - 1]?.projeto;
     return e?.acao === "transferir" && de && de !== e.projeto ? { de, para: e.projeto } : null;
   }
-  return { cores, estilos, vazio, ler, mudar, ultimo, entregue, pendencia, bloqueada, cidade, rota };
+  return { cores, estilos, vazio, ler, mudar, ultimo, entregue, pendencia, bloqueada, andamento, cidade, rota };
 })();
 if (typeof module !== "undefined") module.exports = Missoes;

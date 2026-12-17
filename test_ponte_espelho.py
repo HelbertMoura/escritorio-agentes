@@ -65,11 +65,74 @@ class Validacao(unittest.TestCase):
                                    "ferramenta": str(i)} for i in range(250)] +
                                  [{"ts": "2026-11-20T10:00:00Z", "morador_id": f"x{i}", "estado": "erro"} for i in range(250)]))
         self.assertEqual(len(v["moradores"]), 48)
+        self.assertTrue(v["parcial"], "o corte de moradores precisa chegar ao navegador")
         self.assertEqual(len(v["workspaces"]), 32)
         self.assertEqual(len(v["workspaces"][0]["bands"]), 32)
         m1 = [d for d in v["dia"] if d["morador_id"] == "m1"]
         self.assertEqual((len(m1), m1[-1]["ferramenta"]), (200, "249"), "os 200 mais novos")
         self.assertLessEqual(len({d["morador_id"] for d in v["dia"]}), 200)
+
+    def test_teto_por_fonte_nao_vira_zero_confirmado(self):
+        for provedor in ("tucano", "openbot", "mausbot"):
+            for quantidade in (23, 24, 25):
+                with self.subTest(provedor=provedor, quantidade=quantidade):
+                    lista = [morador(i, provedor=provedor) for i in range(quantidade)]
+                    v = pe.validar(corpo(moradores=lista))
+                    previsto = "pronto" if quantidade < 24 else "parcial"
+                    resumo = e.resumo_pendencias("principal", {}, {"ativo": True, **v}, 0, sem_agentes=True)
+                    self.assertEqual(resumo["fontes"]["ponte"], previsto)
+                    self.assertEqual(resumo["total"], 0, "não inventa pendência que a ponte não informou")
+
+    def test_teto_agregado_sobrevive_ao_corte_e_filtragem_e_mantem_item_visivel(self):
+        lista = [morador(0, estado="esperando_resposta")] + [morador(i) for i in range(1, 45)] + [None] * 4
+        v = pe.validar(corpo(moradores=lista))
+        self.assertEqual(len(v["moradores"]), 45)
+        self.assertTrue(v["parcial"])
+        resumo = e.resumo_pendencias("principal", {}, {"ativo": True, **v}, 0, sem_agentes=True)
+        self.assertEqual(resumo["fontes"]["ponte"], "parcial")
+        self.assertEqual(resumo["total"], 1)
+
+    def test_tucano_comprova_teto_exato_sem_validar_outras_fontes(self):
+        lista = [morador(i, provedor="tucano") for i in range(24)]
+        prova = {"tucano": {"estado": "pronto", "observados": 24, "visiveis": 24}}
+        foto = pe.validar(corpo(moradores=lista, cobertura=prova))
+        self.assertEqual(foto["cobertura"], prova)
+        self.assertNotIn("parcial", foto, "24 não implica corte quando a própria fonte confirma cobertura")
+        resumo = e.resumo_pendencias("principal", {}, {"ativo": True, **foto}, 0, sem_agentes=True)
+        self.assertEqual(resumo["fontes"]["ponte"], "pronto")
+        inteira = pe.validar(corpo(moradores=lista + [morador(i + 24, provedor="openbot") for i in range(24)],
+                                   cobertura=prova))
+        self.assertTrue(inteira["parcial"], "a prova do Tucano não confirma a ponte toda")
+
+    def test_tucano_perde_validade_sem_apagar_foto_e_esconde_espera_antiga_do_resumo(self):
+        lista = [morador(1, provedor="tucano", estado="esperando_resposta"),
+                 morador(2, estado="esperando_permissao")]
+        prova = {"tucano": {"estado": "indisponivel", "observados": 1, "visiveis": 1, "motivo": "leitura_incompleta"}}
+        agora = [1000.0]
+        esp = pe.Espelho(CHAVE, relogio=lambda: agora[0])
+        esp.receber(corpo(moradores=lista, cobertura=prova))
+        lida = esp.ler()
+        self.assertEqual(lida["cobertura"], prova)
+        self.assertTrue(lida["parcial"])
+        self.assertEqual(len(lida["moradores"]), 2, "as linhas antigas não precisam desaparecer do mapa")
+        resumo = e.resumo_pendencias("principal", {}, lida, 0, sem_agentes=True)
+        self.assertEqual(resumo["total"], 1, "não oferece uma espera histórica como atual")
+        agora[0] += 90
+        self.assertEqual(esp.ler(), {"ativo": False}, "a prova caduca junto com a leitura")
+
+    def test_prova_opcional_invalida_nao_vaza_nem_rejeita_snapshot(self):
+        lista = [morador(1, provedor="tucano")]
+        base = {"estado": "pronto", "observados": 1, "visiveis": 1}
+        for ruim in ({**base, "observados": True}, {**base, "observados": 501}, {**base, "visiveis": 0},
+                    {**base, "motivo": "fora"}, {**base, "nome": "fora do contrato"}, {"estado": []},
+                    {**base, "estado": "parcial", "motivo": "teto_ponte"},
+                    {**base, "observados": 25, "estado": "parcial", "motivo": "teto_fonte"}):
+            with self.subTest(ruim=ruim):
+                lida = pe.validar(corpo(moradores=lista, cobertura={"tucano": ruim}))
+                self.assertNotIn("cobertura", lida)
+                self.assertEqual(len(lida["moradores"]), 1)
+                self.assertTrue(lida["parcial"], "prova malformada não comprova completude")
+        self.assertNotIn("parcial", pe.validar(corpo(moradores=lista)), "pontes antigas seguem válidas")
 
     def test_formato_errado(self):
         for ruim in (None, [], {"v": 3, "moradores": []}, {"v": 1}, {"v": 1, "moradores": {}}):
@@ -165,7 +228,7 @@ class Http(unittest.TestCase):
         self.assertNotIn("espelho", d, "membro não vê de onde vem a chave")
         self.assertNotIn(CHAVE, json.dumps(d))
         self.agora[0] += 90
-        self.assertEqual(self.ler(ana)[1], {"ativo": False})
+        self.assertEqual(self.ler(ana)[1], {"ativo": False, "leitura": "indisponivel"})
 
     def test_anonimo_visita_e_outro_andar(self):
         self.enviar(corpo())

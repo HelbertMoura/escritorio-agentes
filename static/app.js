@@ -8,7 +8,9 @@ const ESTADOS = {
   waiting_approval: { texto: "Esperando aprovação", classe: "aprovacao",   balao: "!",  filtro: "esp" },
   waiting_input:    { texto: "Esperando resposta",  classe: "pergunta",    balao: "?",  filtro: "esp" },
 };
-const estadoDe = s => (Object.hasOwn(ESTADOS, s) ? ESTADOS[s] : { texto: "Trabalhando", classe: "trabalhando", balao: null, filtro: "trab" });
+const estadoDe = s => Object.hasOwn(ESTADOS, s) ? ESTADOS[s] : window.Recepcao?.esperaNaoClassificada(s) ?
+  { texto: "Espera não classificada", classe: "fora", balao: null, filtro: "nc" } :
+  { texto: "Trabalhando", classe: "trabalhando", balao: null, filtro: "trab" };
 
 const tela = document.getElementById("tela"), ctx = tela.getContext("2d");
 let config = null, atlas = null, predio = null, mundo = null, estado = null, estadoAndar = "", assinatura = "", logoImg = null, festa = null, dtQuadro = 0;
@@ -489,8 +491,9 @@ function assinaturaResumoSala(s) {
   for (const lista of [g.equipe, g.terminais, g.visitas]) partes.push(lista.map(p => p.id + "~" + p.nome).join(","));
   if (mesas) partes.push(mesas.ocupadas + "/" + mesas.total);
   if (s.tipo === "recepcao" && recepcaoPermitida()) {
-    const sit = estadoDaLeitura(), lida = recepcaoDoAndarAtual() && sit === "pronto";
-    partes.push(recepcaoOculta ? "oculta" : "mostra", lida ? "lida" : sit, lida ? ($("recepc-n").textContent || "0") : "");
+    const lida = recepcaoDoAndarAtual() && !!situacaoRecepcao;
+    partes.push(recepcaoOculta ? "oculta" : "mostra", lida ? situacaoRecepcao : "carregando",
+      lida ? filaRecepcao.length : 0, lida ? naoClassificadasRecepcao : 0);
   }
   if (window.Reunioes && Reunioes.ligado(config)) {
     const prox = Reunioes.proximaNaSala(s.chave);
@@ -577,10 +580,9 @@ function renderResumoSala(preservarFoco) {
     if (mesas.total) linha("Mesas", document.createTextNode(`${mesas.ocupadas} de ${mesas.total} com alguém`));
   }
   if (s.tipo === "recepcao" && recepcaoPermitida()) {
-    const sit = estadoDaLeitura(), lida = recepcaoDoAndarAtual() && sit === "pronto";
-    const n = lida ? Number.parseInt($("recepc-n").textContent, 10) || 0 : null;
-    const vazio = TEXTO_LEITURA[sit] ? TEXTO_LEITURA[sit].vazio : "Sem leitura de pendências agora.";
-    linha("Fila", document.createTextNode(recepcaoOculta ? "Oculta neste navegador" : !lida ? vazio : n ? `${n} ${n === 1 ? "pendência" : "pendências"}` : "Nada esperando você agora"));
+    const lida = recepcaoDoAndarAtual() && !!situacaoRecepcao, n = lida ? filaRecepcao.length : 0;
+    const resumo = Recepcao.resumoFila(lida ? situacaoRecepcao : "carregando", n, lida ? naoClassificadasRecepcao : 0);
+    linha("Fila", document.createTextNode(recepcaoOculta ? "Oculta neste navegador" : resumo.rotulo));
     if (recepcaoOculta) {   // o atalho está oculto: ir a Aprovações não mexe na preferência nem no que o perfil libera
       const abrir = elem("button", "botao", "Ver em Aprovações"); abrir.type = "button"; abrir.dataset.resumoFoco = "aprovacoes";
       abrir.addEventListener("click", () => { fecharResumoSala(false); location.hash = "#aprovacoes"; });
@@ -1448,7 +1450,8 @@ const horaDe = iso => (iso ? FMT_HORA.format(new Date(iso)) : "");
 // desde quando a tarefa está no estado atual (o servidor manda "desde"; sem ele, vale o início)
 const desdeDe = t => t.desde || t.inicio;
 function tempoNoEstado(t) {
-  const d = tempoDesde(desdeDe(t)), espera = /^waiting_/.test(t.status);
+  const d = tempoDesde(desdeDe(t)), espera = Recepcao.tipoEsperaAgente(t.status);
+  if (Recepcao.esperaNaoClassificada(t.status)) return d ? "observada " + d : "";
   return d === "agora" ? (espera ? "esperando agora" : "começou agora") : `${espera ? "esperando" : "rodando"} ${d}`;
 }
 
@@ -1496,7 +1499,7 @@ function situacao(b) {
   if ((b.lugar && b.lugar.tipo === "fora") || (b.destino && b.destino.tipo === "fora")) return "fora";
   return "livres";
 }
-function classeDe(b) { const sit = situacao(b); return sit === "trab" || sit === "esp" ? estadoDe(b.trabalho.status).classe : sit === "fora" ? "fora" : "livre"; }
+function classeDe(b) { const sit = situacao(b); return sit === "trab" || sit === "esp" || sit === "nc" ? estadoDe(b.trabalho.status).classe : sit === "fora" ? "fora" : "livre"; }
 function textoEstado(b) { return b.trabalho ? estadoDe(b.trabalho.status).texto : situacao(b) === "fora" ? "Fora" : "Livre"; }
 function ondeEsta(b) {
   if (situacao(b) === "fora") return b.rota.length ? "Indo para casa" : "Foi para casa";
@@ -1534,7 +1537,7 @@ function estadoDaLeitura() {
 
 // ---------- chips de estado (contam e filtram) ----------------------------------------
 function atualizarEstados() {
-  const n = { todos: 0, trab: 0, esp: 0, livres: 0, fora: 0 };
+  const n = { todos: 0, trab: 0, esp: 0, nc: 0, livres: 0, fora: 0 };
   if (mundo) {
     for (const b of mundo.bonecos.values()) { n.todos++; n[situacao(b)]++; }
     for (const d of terminaisDaPonte()) { n.todos++; n[situacaoTerminal(d)]++; }   // os terminais deste computador também
@@ -1592,17 +1595,27 @@ function sincronizarFiltros() {
 $("filtros-abrir").addEventListener("click", () => { filtrosAbertos = !filtrosAbertos; sincronizarFiltros(); });
 
 // ---------- painel: esperando você, agentes e pedidos ---------------------------------
+function coberturaFilaAtual(naoClassificadas = Recepcao.esperasNaoClassificadas(estado)) {
+  const fontes = Fontes.coberturaFila(estado, window.Ponte?.leituraFila?.(), falhou, !!(window.Brincar?.demo || config?.demo),
+    config?.agentes_chat);
+  if (naoClassificadas && fontes.agentes === "pronto") fontes.agentes = "parcial";
+  return fontes;
+}
 function desenharPainel() {
   if (!mundo) return;
   atualizarSalas();
+  const conversa = $("conversa");
+  if (!conversa.hidden && esperaSemTipoNoRun(conversa.dataset.run)) fecharConversa(true);
   const sit = estadoDaLeitura(), txt = TEXTO_LEITURA[sit], carregando = sit === "carregando" ? " carregando" : "";
   const ags = estado.agentes || [], trs = estado.trabalhos || [];
   const nomeDe = id => (ags.find(a => a.id === id) || {}).nome || "Agente";
   const handleDe = id => (ags.find(a => a.id === id) || {}).handle;
-  const esperandoFonte = trs.filter(t => /^waiting_/.test(t.status));
+  const esperandoFonte = trs.filter(t => Recepcao.tipoEsperaAgente(t.status) && !esperaSemTipoNoRun(t.run_id));
+  const naoClassificadas = Recepcao.esperasNaoClassificadas(estado);
   const termPonte = terminaisDaPonte();
-  const espTFonte = termPonte.filter(d => situacaoTerminal(d) === "esp"), trabT = termPonte.filter(d => situacaoTerminal(d) === "trab");
-  // a deduplicação roda nos arrays já filtrados: o widget, as Aprovações e o atalho contam exatamente a mesma fila
+  const espTFonte = terminaisParaFila(termPonte).filter(d => situacaoTerminal(d) === "esp");
+  const trabT = termPonte.filter(d => situacaoTerminal(d) === "trab");
+  // Widget e Recepção somam as fontes. Sino e Aprovações são só de pedidos do agentes.chat.
   const pend = window.Recepcao ? Recepcao.pendentes(esperandoFonte, espTFonte)
     : { agentes: esperandoFonte, terminais: espTFonte, total: esperandoFonte.length + espTFonte.length };
   const esperando = [...pend.agentes].sort((a, b) => Date.parse(desdeDe(a)) - Date.parse(desdeDe(b))), espT = pend.terminais;
@@ -1610,18 +1623,20 @@ function desenharPainel() {
   // sino da barra do celular: contador âmbar e o resumo no nome acessível
   const resumo = !esperando.length ? "" : aprov && perg ? `${esperando.length} esperando você` : aprov ? `${aprov} ${aprov === 1 ? "aprovação pendente" : "aprovações pendentes"}` : `${perg} ${perg === 1 ? "pergunta para você" : "perguntas para você"}`;
   $("pendencias-n").hidden = !esperando.length; $("pendencias-n").textContent = esperando.length;
-  $("pendencias").setAttribute("aria-label", resumo ? `Aprovações: ${resumo}` : "Aprovações");
+  const avisoNaoClassificadas = Recepcao.avisoEsperaNaoClassificada(naoClassificadas);
+  $("pendencias").setAttribute("aria-label", ["Aprovações do agentes.chat", resumo, avisoNaoClassificadas].filter(Boolean).join(" · "));
   $("nav-aprovacoes").hidden = !esperando.length; $("nav-aprovacoes").textContent = esperando.length;
-  $("nav-aprovacoes").setAttribute("aria-label", resumo);
+  $("nav-aprovacoes").setAttribute("aria-label", [resumo, avisoNaoClassificadas].filter(Boolean).join(" · "));
   // "Esperando você" no escritório: cartões de uma linha (2 no máximo a partir do 3º pedido, para o mapa
   // ficar na primeira dobra); a tela Aprovações mostra todos, completos
   // widgets embaixo do mapa: até 3 pedidos (a tela Aprovações mostra todos) e quem está trabalhando agora
   // os terminais da ponte local entram depois dos agentes (responder é no próprio terminal)
-  atualizarRecepcao(pend.agentes, espT, sit);
+  const fontes = coberturaFilaAtual(naoClassificadas), leitura = Recepcao.resumoFila(Fontes.situacaoFila(fontes), pend.total, naoClassificadas);
+  atualizarRecepcao(pend.agentes, espT, fontes, naoClassificadas);
   $("avisos").replaceChildren(...[...esperando.slice(0, 3).map(t => cartaoPedido(t, nomeDe(t.agente_id), handleDe(t.agente_id), true)),
     ...espT.slice(0, 3).map(d => linhaTerminal(d, true))].slice(0, 3));
-  if (!esperando.length && !espT.length) $("avisos").append(elem("p", "widget-vazio" + carregando, txt ? txt.vazio : "Nada esperando você agora."));
-  $("ver-pedidos").textContent = esperando.length > 3 ? `Ver todos (${esperando.length})` : "Ver todos";
+  if (leitura.aviso || !pend.total) $("avisos").append(elem("p", "widget-vazio" + carregando, leitura.aviso || "Nada esperando você agora."));
+  $("ver-pedidos").textContent = "Ver pedidos do agentes.chat" + (esperando.length > 3 ? ` (${esperando.length})` : "");
   $("esperando-n").textContent = esperando.length + espT.length || "";
   const rodando = trs.filter(t => !/^waiting_/.test(t.status)).sort((a, b) => Date.parse(desdeDe(a)) - Date.parse(desdeDe(b)));
   const nTrab = rodando.length + trabT.length;
@@ -1630,9 +1645,9 @@ function desenharPainel() {
   if (nTrab > 4) { const mais = elem("button", "widget-mais link-bt", `Mais ${nTrab - 4} trabalhando: mostrar no mapa`); mais.type = "button"; mais.addEventListener("click", () => filtrar("trab")); $("trabalhando-lista").append(mais); }
   if (!nTrab) $("trabalhando-lista").append(elem("p", "widget-vazio" + carregando, txt ? txt.vazio : "Ninguém trabalhando agora."));
   $("trabalhando-n").textContent = nTrab || "";
-  desenharAprovacoes(esperando, nomeDe, handleDe);
+  desenharAprovacoes(esperando, nomeDe, handleDe, fontes.agentes, naoClassificadas);
   // agentes na lateral: quem espera primeiro, depois quem trabalha, livres e fora (avatar com a luz do estado)
-  const ordem = { esp: 0, trab: 1, livres: 2, fora: 3 };
+  const ordem = { esp: 0, nc: 1, trab: 2, livres: 3, fora: 4 };
   const bs = [...mundo.bonecos.values()].sort((a, b) => ordem[situacao(a)] - ordem[situacao(b)] || a.nome.localeCompare(b.nome));
   let visiveis = 0;
   $("lista").replaceChildren(...bs.map(b => {
@@ -1660,7 +1675,9 @@ function desenharPainel() {
 }
 
 function cartaoPedido(t, nome, handle, compacto, navegar) {
-  const pergunta = t.status === "waiting_input";
+  const tipo = Recepcao.tipoEsperaAgente(t.status);
+  if (!tipo || esperaSemTipoNoRun(t.run_id)) return elem("p", "suave", "Espera não classificada, sem ação disponível.");
+  const pergunta = tipo === "pergunta";
   const c = elem("article", "pedido");
   c.setAttribute("aria-label", pergunta ? `${nome} tem uma pergunta para você` : `${nome} pede a sua aprovação`);
   const verNoMapa = () => { const b = boneco(t.agente_id); if (b) { irParaEscritorio(); focarAgente(b, { seguir: true, foco: true }); } };
@@ -1696,7 +1713,7 @@ function cartaoPedido(t, nome, handle, compacto, navegar) {
 // ---------- pendências na recepção (recepcao.js) -------------------------------------
 // A fila local conta o mesmo que o widget. O resumo do prédio só lê quando a vista por andar está aberta.
 let recepcaoUI = null, recepcaoOculta = false, recepcaoAssinatura = "";
-let filaRecepcao = [], filaFiltrada = [], situacaoRecepcao = "", ultimaPendencia = null;
+let filaRecepcao = [], filaFiltrada = [], situacaoRecepcao = "", naoClassificadasRecepcao = 0, ultimaPendencia = null;
 const CHAVE_RECEPC = "escritorio:recepcao";
 try { recepcaoOculta = localStorage.getItem(CHAVE_RECEPC) === "oculta"; } catch (e) { /* só nesta visita */ }
 
@@ -1706,7 +1723,8 @@ function recepcaoDoAndarAtual() { return !trocando && estadoAndar === Andar.atua
 // Some com o atalho e a fila de uma vez: troca de andar, saguão e perfil sem Aprovações não deixam fila antiga para trás.
 function limparFilaRecepcao() {
   recepcaoAssinatura = "";
-  filaRecepcao = []; filaFiltrada = []; situacaoRecepcao = ""; ultimaPendencia = null;
+  filaRecepcao = []; filaFiltrada = []; situacaoRecepcao = ""; naoClassificadasRecepcao = 0; ultimaPendencia = null;
+  window.Comando?.atualizarGargalos?.(null);
   $("recepc-origem").value = $("recepc-tipo").value = "";
   if (recepcaoUI) recepcaoUI.fechar(false);
   const b = $("recepc"), lista = $("recepc-lista"), n = $("recepc-n");
@@ -1772,21 +1790,23 @@ function montarRecepcao() {
   $("recepc-toggle").addEventListener("click", alternarRecepcao);
   aplicarRecepcaoToggle();
 }
-function atualizarRecepcao(esperando, espT, sit) {
+function atualizarRecepcao(esperando, espT, fontes, naoClassificadas = 0) {
   if (!window.Recepcao) return;
   if (!recepcaoDoAndarAtual()) { limparFilaRecepcao(); return; }
-  if (!recepcaoPermitida()) { posicionarRecepcao(); return; }
+  if (!recepcaoPermitida()) { window.Comando?.atualizarGargalos?.(null); posicionarRecepcao(); return; }
   const pedidos = d => window.Ponte && typeof Ponte.pendentes === "function" ? Ponte.pendentes(d.id) : [];
   filaRecepcao = Recepcao.normalizarFila(esperando, espT, pedidos);
-  if (!filaRecepcao.length && window.Ponte?.leituraDireta?.() === "carregando") sit = "carregando";
-  situacaoRecepcao = sit;
+  situacaoRecepcao = Fontes.situacaoFila(fontes);
+  naoClassificadasRecepcao = naoClassificadas;
+  const simulada = window.Brincar?.demo || config?.demo || config?.previa;
+  window.Comando?.atualizarGargalos?.(simulada || window.AcessoSessao?.paginaAtiva() === false ? null :
+    { fontes, fila: filaRecepcao, coberturaPonte: window.Ponte?.coberturaFontes?.() });
   const b = $("recepc"), n = $("recepc-n"), total = filaRecepcao.length;
-  const resumo = total ? `${total} ${total === 1 ? "pendência" : "pendências"}`
-    : sit === "pronto" ? "nenhuma pendência" : sit === "carregando" ? "carregando" : "leitura indisponível";
-  n.hidden = !total && sit !== "pronto";
+  const resumo = Recepcao.resumoFila(situacaoRecepcao, total, naoClassificadasRecepcao);
+  n.hidden = !total && !resumo.completa;
   if (n.textContent !== String(total)) n.textContent = String(total);
   b.toggleAttribute("data-vazio", !total);
-  const etiqueta = `Pendências: ${resumo}`;
+  const etiqueta = `Pendências: ${resumo.rotulo}`;
   if (b.getAttribute("aria-label") !== etiqueta) b.setAttribute("aria-label", etiqueta);
   posicionarRecepcao();
   desenharFilaRecepcao();
@@ -1810,7 +1830,7 @@ function desenharFilaRecepcao() {
   const agentes = estado?.agentes || [];
   const entradas = filaFiltrada.map(item => [item, item.origem === "agentes" ? agentes.find(a => a.id === item.dado.agente_id) : null]);
   // A leitura periódica só troca o DOM quando a fila visível muda. O foco e o scroll dos filtros ficam no lugar.
-  const assinatura = JSON.stringify([situacaoRecepcao, filaRecepcao.length, origem.value, tipo.value,
+  const assinatura = JSON.stringify([situacaoRecepcao, filaRecepcao.length, naoClassificadasRecepcao, origem.value, tipo.value,
     entradas.map(([p, a]) => p.origem === "agentes"
       ? [p.id, a?.nome, a?.handle, p.dado.status, p.dado.rotulo, p.dado.url, p.desde]
       : [p.id, p.dado.nome, p.dado.provedor, p.dado.estado, p.dado.projeto,
@@ -1826,13 +1846,10 @@ function desenharFilaRecepcao() {
     return el;
   });
   lista.replaceChildren(...linhas);
-  const vazio = Recepcao.classeVazio(situacaoRecepcao, filaRecepcao.length);
-  const msg = vazio === "sem-pendencias" ? "Nada esperando você agora."
-    : vazio === "carregando" ? TEXTO_LEITURA.carregando.vazio
-    : vazio ? "Sem leitura de pendências agora."
-    : linhas.length ? "" : "Nenhuma pendência para estes filtros.";
-  status.toggleAttribute("data-vazio", !!msg);
-  const anuncio = msg || `${linhas.length} ${linhas.length === 1 ? "pendência" : "pendências"} na lista.`;
+  const cobertura = Recepcao.resumoFila(situacaoRecepcao, filaRecepcao.length, naoClassificadasRecepcao);
+  const msg = !linhas.length ? cobertura.aviso || (filaRecepcao.length ? "Nenhuma pendência para estes filtros." : "Nada esperando você agora.") : "";
+  status.toggleAttribute("data-vazio", !!msg || naoClassificadasRecepcao > 0);
+  const anuncio = msg || "Na lista: " + Recepcao.resumoFila(situacaoRecepcao, linhas.length, naoClassificadasRecepcao).rotulo;
   if (status.textContent !== anuncio) status.textContent = anuncio;
   if (chaveFoco || (foco === proxima && proxima.disabled)) {
     const mesma = linhas.find(el => el.dataset.recepcKey === chaveFoco);
@@ -1915,7 +1932,7 @@ function desenharResumoPredio(mensagem = "Nenhum andar disponível.") {
     const andar = andares.find(a => a.id === l.andar);
     if (!andar) return [];
     const linha = diretaResumo && l.andar === Andar.atual && ponteDiretaNoAndar()
-      ? Recepcao.juntarPonteDireta(l, terminaisDaPonte(), Ponte.leituraDireta()) : l;
+      ? Recepcao.juntarPonteDireta(l, terminaisParaFila(), Ponte.leituraDireta()) : l;
     return [{ ...linha, nome: andar.nome }];
   });
   const assinatura = JSON.stringify([permitidos.map(l => [l, tempoDesde(l.maisAntiga?.desde)]), mensagem]);
@@ -1940,6 +1957,7 @@ function desenharResumoPredio(mensagem = "Nenhum andar disponível.") {
         estado ? `${nome} (${window.Fontes.rotulo(estado, true)})` : nome));
     });
     linha.append(faixa);
+    if (l.naoClassificadas > 0) linha.append(elem("span", "recepc-andar-total", Recepcao.avisoEsperaNaoClassificada(l.naoClassificadas)));
     if (l.total) {
       const p = l.maisAntiga, sit = l.fontes[p?.origem];
       const alvo = p && (sit === "pronto" || sit === "parcial") ? p : null;
@@ -2019,6 +2037,7 @@ addEventListener("acesso:suspender", () => {
 // ---------- terminais deste computador (ponte.js): contam nos chips e entram nos widgets, de qualquer programa ----------
 const ESPERA_TERM = { aprovacao: "pede aprovação", pergunta: "tem uma pergunta", erro: "parou com um erro" };
 const terminaisDaPonte = () => (window.Ponte && window.Sprites ? Ponte.terminais() : []);
+const terminaisParaFila = (lista = terminaisDaPonte()) => window.Ponte?.terminaisParaFila?.(lista) || lista;
 const situacaoTerminal = d => (d.estado === "ocupado" ? "trab" : Object.hasOwn(ESPERA_TERM, d.estado) ? "esp" : "livres");
 // as fontes que a ponte lê de fora (Tucano, OpenBot e MausBot): o widget e a ficha dizem onde resolver, sem prometer resposta por aqui
 const FONTES_DA_PONTE = new Set(["Tucano", "OpenBot", "MausBot"]);
@@ -2253,7 +2272,8 @@ function renderFicha() {
   if (!selecionado) return;   // a leitura fechou a ficha de uma pendência substituída
   const t = item?.dado || b.trabalho;
   const contexto = t === b.trabalho ? b : { ...b, trabalho: t };
-  const resp = itemParaResponder(contexto), social = socialLigada(), motivo = social ? motivoRingue(b) : "";
+  const semTipo = Recepcao.esperaNaoClassificada(t?.status) || esperaSemTipoNoRun(t?.run_id);
+  const resp = semTipo ? null : itemParaResponder(contexto), social = socialLigada(), motivo = social ? motivoRingue(b) : "";
   const extra = Vida.horaExtra(b, mundo.fora);
   const chave = [b.id, t && t.run_id, t && t.status, t && t.rotulo, t && t.url, ondeEsta(b), extra, seguir === b.id, resp && resp.id,
     social && (amizades && amizades.id === b.id ? amizades.v : 0), motivo].join("|");
@@ -2271,7 +2291,7 @@ function renderFicha() {
   const acrescentar = (destino, rot, conteudo) => { const dd = elem("dd"); dd.append(...conteudo); destino.append(elem("dt", null, rot), dd); };
   const linha = (rot, ...conteudo) => acrescentar(dl, rot, conteudo);
   const linhaDetalhe = detalhe ? (rot, ...conteudo) => acrescentar(detalhe, rot, conteudo) : linha;
-  const chip = elem("span", `chip ${classeDe(contexto)}`, textoEstado(contexto));
+  const chip = elem("span", `chip ${semTipo ? "fora" : classeDe(contexto)}`, semTipo ? "Espera não classificada" : textoEstado(contexto));
   linha("Estado", chip, ...(extra ? [document.createTextNode(" "), elem("span", "chip hora-extra", "Hora extra")] : []),
     ...(t ? [document.createTextNode(" "), elem("span", "ficha-tempo suave", tempoNoEstado(t))] : []));
   if (t) linha("Fazendo", document.createTextNode(t.rotulo || "Tarefa sem descrição"));
@@ -2291,15 +2311,15 @@ function renderFicha() {
     const rb = elem("button", "botao", "Responder"); rb.type = "button"; rb.setAttribute("aria-label", `Responder ${b.nome} na página Conversas`);
     rb.addEventListener("click", () => irParaResposta(resp.id)); acoes.append(rb);
   }
-  if (t && t.url) {
-    const espera = /^waiting_/.test(t.status) && !resp, a = elem("a", espera ? "botao" : "botao fantasma", t.status === "waiting_approval" ? "Revisar pedido" : t.status === "waiting_input" && !resp ? "Responder no agentes.chat" : "Abrir no agentes.chat");
+  if (t?.url && !semTipo) {
+    const espera = Recepcao.tipoEsperaAgente(t.status) && !resp, a = elem("a", espera ? "botao" : "botao fantasma", t.status === "waiting_approval" ? "Revisar pedido" : t.status === "waiting_input" && !resp ? "Responder no agentes.chat" : "Abrir no agentes.chat");
     a.href = t.url; a.target = "_blank"; a.rel = "noopener"; acoes.append(a);
   }
   const seg = elem("button", "botao fantasma seguir"); seg.type = "button"; seg.setAttribute("aria-pressed", String(seguir === b.id));
   const ic = elem("span", "ic"); ic.append(iconeSvg("alvo")); seg.append(ic, document.createTextNode(seguir === b.id ? "Seguindo" : "Seguir"));
   seg.addEventListener("click", () => { seguir = seguir === b.id ? null : b.id; renderFicha(); $("ficha").querySelector(".seguir").focus(); });   // a ficha é refeita: o foco volta ao botão novo
   acoes.append(seg);
-  if (t && t.url && conversaLigada()) {
+  if (t?.url && !semTipo && conversaLigada()) {
     const vc = elem("button", "botao fantasma ver-conversa", "Ver conversa"); vc.type = "button"; vc.setAttribute("aria-haspopup", "dialog");
     vc.addEventListener("click", () => abrirConversa(contexto)); acoes.append(vc);
   }
@@ -2658,7 +2678,8 @@ function secaoAmizades(b) {
 }
 function motivoRingue(b) { // por que o botão está desabilitado agora ("" = pode mandar)
   if (Expediente.fora(Ceu.agora().h)) return "Fora do expediente: o ringue está fechado.";
-  if (b.trabalho) return /^waiting_/.test(b.trabalho.status) ? `${b.nome} está esperando você agora.` : `${b.nome} está trabalhando agora.`;
+  if (Recepcao.esperaNaoClassificada(b.trabalho?.status)) return `${b.nome} tem uma espera não classificada.`;
+  if (b.trabalho) return Recepcao.tipoEsperaAgente(b.trabalho.status) ? `${b.nome} está esperando você agora.` : `${b.nome} está trabalhando agora.`;
   if (situacao(b) === "fora") return `${b.nome} não está no escritório agora.`;
   if (estado.social.cena) return estado.social.cena.tipo === "greve" ? "Tem greve na Sala comunal; o ringue espera." : "Já tem briga no ringue; espere acabar.";
   return "";
@@ -2842,8 +2863,14 @@ const conversaLigada = () => !!config && !souMembro() && (config.conversas === "
 const ERROS_CONVERSA = { 404: "Esta conversa não está disponível agora: a tarefa pode ter terminado.", 429: "Muitas leituras de conversa agora. Tente de novo em um minuto.",
   503: "O agentes.chat pediu uma pausa nas leituras. Tente de novo daqui a pouco.", 502: "O agentes.chat não respondeu agora. Tente de novo daqui a pouco." };
 let pedidoConversa = 0;
+function esperaSemTipoNoRun(run) {
+  return !!run && [estado?.trabalhos, estado?.tarefas].some(lista =>
+    Array.isArray(lista) && lista.some(t => t?.run_id === run && Recepcao.esperaNaoClassificada(t.status)));
+}
 function abrirConversa(b) {
   const c = $("conversa"), t = b.trabalho;
+  if (!t || Recepcao.esperaNaoClassificada(t.status) || esperaSemTipoNoRun(t.run_id)) return;
+  c.dataset.run = t.run_id || "";
   const topo = elem("div", "conversa-topo"), nomes = elem("div");
   const volta = elem("button", "fechar", "←"); volta.type = "button"; volta.setAttribute("aria-label", "Voltar à ficha"); volta.addEventListener("click", () => fecharConversa(true));
   const h = elem("h2", null, "Conversa"); h.id = "conversa-titulo";
@@ -2862,7 +2889,7 @@ function abrirConversa(b) {
 }
 function fecharConversa(voltar) {
   const c = $("conversa"); if (c.hidden) return;
-  c.hidden = true; c.replaceChildren(); pedidoConversa++;   // uma leitura que ainda volte é descartada
+  c.hidden = true; delete c.dataset.run; c.replaceChildren(); pedidoConversa++;   // uma leitura que ainda volte é descartada
   if (!voltar) return;
   if (boneco(selecionado)) { assinaturaFicha = ""; renderFicha(); $("ficha").hidden = false; ($("ficha").querySelector(".ver-conversa") || $("ficha")).focus(); }
   else focoNoMapa();   // o agente saiu da leitura enquanto a conversa estava aberta
@@ -2905,12 +2932,13 @@ function itemMensagem(m) {
 // A lista do dia vem pronta no /api/estado.conversas: ordenada, 7 campos, sem url nem canal. A conversa abre pelo id
 // estável (GET /api/conversa?id=) e só é relida quando o item muda (run_id, status ou fim) com a página à vista, ou
 // no "Atualizar": cada leitura conta no teto de 200 por dia, dividido com a ficha. Sem timer próprio.
-const GRUPOS_CONV = [["Esperando você", s => /^waiting_/.test(s), "Ninguém esperando você agora."],
+const GRUPOS_CONV = [["Esperando você", s => !!Recepcao.tipoEsperaAgente(s), "Ninguém esperando você agora."],
   ["Trabalhando", s => s === "running" || s === "still_running", "Ninguém trabalhando agora."],
   ["Terminadas hoje", s => s === "terminou", "Nenhuma tarefa terminou hoje."]];
 const LED_CONV = { waiting_approval: "aprovacao", waiting_input: "pergunta", running: "trabalhando", still_running: "trabalhando", terminou: "fora" };
 let convAberta = null, convLida = "", convDesenho = "", pedidoConv = 0;   // id aberto; versão do item na última leitura pedida; lista desenhada
-const itensConv = () => (estado && Array.isArray(estado.conversas) ? estado.conversas.filter(i => i && typeof i.id === "string") : []);
+const itensConv = () => (estado && Array.isArray(estado.conversas) ? estado.conversas.filter(i => i && typeof i.id === "string" &&
+  !Recepcao.esperaNaoClassificada(i.status) && !esperaSemTipoNoRun(i.run_id)) : []);
 const versaoConv = it => `${it.run_id}|${it.status}|${it.terminou_em}`;
 const nomeConv = it => { const b = boneco(it.agente_id); return b ? b.nome : ((estado.agentes || []).find(a => a.id === it.agente_id) || {}).nome || "Agente"; };
 const rotuloConv = it => (typeof it.rotulo === "string" && it.rotulo) || "Tarefa sem título";
@@ -2932,18 +2960,19 @@ function paginaConversas() {
   const ligada = conversaLigada(), pronta = ligada && !!estado, itens = pronta ? itensConv() : [];
   $("conv-breve").hidden = ligada;   // desligada, demonstração e Simulação: o "em breve" de antes
   $("conv-reconectar").hidden = !(ligada && config.conversas === "responder" && config.pode_responder === false && !config.previa);   // a prévia nunca tem escrita
-  $("conv-pagina").hidden = !itens.length; $("conv-vazio").hidden = !pronta || itens.length > 0;
+  const semTipo = Recepcao.esperasNaoClassificadas(estado), aviso = Recepcao.avisoEsperaNaoClassificada(semTipo);
+  $("conv-pagina").hidden = !itens.length; $("conv-vazio").hidden = !pronta || itens.length > 0 || !!semTipo;
   const n = f => itens.filter(i => f(i.status)).length, term = n(GRUPOS_CONV[2][1]);
   textoSe($("conv-resumo"), !ligada ? "Ler e responder os agentes por aqui ainda não está disponível." : !pronta ? "Carregando as conversas…"
-    : !itens.length ? "Hoje · nenhuma conversa ainda"
-    : `Hoje · ${n(GRUPOS_CONV[0][1])} esperando você · ${n(GRUPOS_CONV[1][1])} trabalhando · ${term} ${term === 1 ? "terminada" : "terminadas"}`);
+    : !itens.length ? aviso || "Hoje · nenhuma conversa ainda"
+    : `Hoje · ${n(GRUPOS_CONV[0][1])} esperando você · ${n(GRUPOS_CONV[1][1])} trabalhando · ${term} ${term === 1 ? "terminada" : "terminadas"}${aviso ? " · " + aviso : ""}`);
   if (!pronta) return;
   // a lista só é refeita quando algo nela muda (o foco no item continua no lugar)
   const desenho = itens.map(i => `${i.id}|${versaoConv(i)}|${i.rotulo}|${i.desde}|${nomeConv(i)}`).join("\n") + `|${convAberta}`;
   if (desenho !== convDesenho) { convDesenho = desenho; desenharListaConv(itens); }
   if (!convAberta) { if (!$("conv-aberta").childElementCount) escolhaConv(); return; }
   const it = itens.find(i => i.id === convAberta);
-  if (!it) { fecharConvPagina("Essa conversa saiu da lista de hoje (a lista recomeça à meia-noite e quando o serviço reinicia)."); return; }
+  if (!it) { fecharConvPagina(aviso || "Essa conversa saiu da lista de hoje (a lista recomeça à meia-noite e quando o serviço reinicia)."); return; }
   const st = $("conv-aberta").querySelector(".cp-status"); if (st) textoSe(st, situacaoConv(it));
   pintarCaixa(it);
   // o item mudou (tarefa nova, outro status, terminou): relê, mas só com a página à vista. A conversa só é montada de
@@ -3070,7 +3099,13 @@ async function carregarConvPagina(it) {
   catch (e) { r = null; }
   if (n !== pedidoConv) return;   // fechou ou pediu de novo enquanto esperava
   lista.removeAttribute("aria-busy"); bt.removeAttribute("aria-disabled");
-  const atual = itensConv().find(x => x.id === it.id) || it;
+  const atual = itensConv().find(x => x.id === it.id);
+  if (!atual) { fecharConvPagina("A conversa mudou; nenhuma ação disponível."); return; }
+  if (versaoConv(atual) !== versaoConv(it)) {
+    ext.hidden = true; ext.removeAttribute("href"); sec.dataset.run = "";
+    est.textContent = "A conversa mudou. Atualize para ver o estado atual.";
+    pintarCaixa(atual); return;
+  }
   if (r && r.status === 401) { if (!sec.querySelector(".cp-texto").value) location.href = "/entrar"; else avisoEnvio("ruim", "Sua sessão acabou. Copie o texto e entre de novo."); return; }   // com rascunho, não some com ele
   const tinha = lista.childElementCount > 0;
   if (!r || !r.ok || !d || !Array.isArray(d.mensagens)) {
@@ -3226,6 +3261,7 @@ function contarResposta() {
 function motivoCaixa(it, sec) { // "" quando dá para enviar
   if (!respostaLigada()) return config.conversas === "responder" ? "Responder por aqui não está disponível agora (a conexão com o agentes.chat é só de leitura). Use o agentes.chat."
     : "Responder por aqui está desligado neste escritório. Use o agentes.chat.";
+  if (Recepcao.esperaNaoClassificada(it.status) || esperaSemTipoNoRun(it.run_id)) return "Espera não classificada, sem ação disponível.";
   if (it.status === "waiting_approval") return "Pedido de aprovação: revise no agentes.chat.";
   if (it.status === "running" || it.status === "still_running") return "Espere o agente terminar para responder, ou mande no agentes.chat.";
   if (it.responder !== true) return "Esta conversa só recebe mensagens no agentes.chat (por enquanto, só as conversas diretas aceitam resposta por aqui).";
@@ -3266,6 +3302,9 @@ async function enviarResposta() {
   const texto = ta.value.trim();
   if (!texto) { avisoEnvio("ruim", "Escreva a mensagem antes de enviar."); ta.focus(); return; }
   if (!modoAberto() && !(await pedirSenha())) { ta.focus(); return; }   // cancelou a senha: o texto fica
+  const mesmoPedido = () => convAberta === it.id && sec.dataset.run === it.run_id &&
+    itensConv().some(atual => atual.id === it.id && atual.run_id === it.run_id && atual.status === it.status && atual.responder === true);
+  if (!mesmoPedido()) return;
   const t = tentativaResp, mesmo = t && t.id === it.id && t.run_id === sec.dataset.run && t.texto === texto;
   const corpo = { id: it.id, run_id: sec.dataset.run, texto, chave: mesmo ? t.chave : chaveEnvio() };
   tentativaResp = { ...corpo };
@@ -3279,6 +3318,7 @@ async function enviarResposta() {
     modoMudou = performance.now(); modoAte = 0; pintarSelo();
     ocupado(false);
     if (!(await pedirSenha())) { avisoEnvio("neutro", "O modo resposta fechou. A mensagem não saiu; ela continua na caixa."); ta.focus(); return; }
+    if (!mesmoPedido()) return;
     ocupado(true);
     r = await postarResposta("api/conversa/responder", corpo);
   }
@@ -3310,6 +3350,7 @@ async function enviarResposta() {
 function itemParaResponder(b) {
   if (!respostaLigada()) return null;
   const t = b.trabalho;
+  if (Recepcao.esperaNaoClassificada(t?.status) || esperaSemTipoNoRun(t?.run_id)) return null;
   return itensConv().find(i => i.agente_id === b.id && i.responder === true && (!t || i.run_id === t.run_id)) || null;
 }
 function irParaResposta(id) {
@@ -3528,7 +3569,8 @@ function deduzirEventos(e) {
   const agora = new Map((e.trabalhos || []).map(t => [t.agente_id, t.status]));
   const handle = id => ((e.agentes || []).find(a => a.id === id) || {}).handle;
   if (statusAnterior) for (const id of new Set([...agora.keys(), ...statusAnterior.keys()])) {
-    const a = statusAnterior.get(id), d = agora.get(id); if (a === d || (/running/.test(a) && /running/.test(d))) continue;
+    const a = statusAnterior.get(id), d = agora.get(id);
+    if (a === d || (/running/.test(a) && /running/.test(d)) || Recepcao.esperaNaoClassificada(d)) continue;
     const tipo = !d ? "terminou" : d === "waiting_approval" ? "pediu_aprovacao" : d === "waiting_input" ? "pediu_resposta" : a ? "voltou_a_trabalhar" : "comecou";
     eventosLocais.unshift({ em: e.atualizado || new Date().toISOString(), tipo, agente: handle(id) });
   }
@@ -3546,12 +3588,12 @@ function deduzirResolvidos(e) {
   const handle = id => ((e.agentes || []).find(a => a.id === id) || {}).handle;
   const agora = new Map((e.trabalhos || []).map(t => [t.agente_id, t]));
   if (pedidosAnteriores) for (const [id, p] of pedidosAnteriores) {
-    const t = agora.get(id); if (t && t.status === p.status) continue;
-    const desfecho = !t ? "terminou" : /^waiting_/.test(t.status) ? "outro_pedido" : "voltou_a_trabalhar";
+    const t = agora.get(id); if (t && (t.status === p.status || Recepcao.esperaNaoClassificada(t.status))) continue;
+    const desfecho = !t ? "terminou" : Recepcao.tipoEsperaAgente(t.status) ? "outro_pedido" : "voltou_a_trabalhar";
     resolvidosLocais.unshift({ run_id: p.run_id || id, agente: handle(id), tipo: p.status === "waiting_input" ? "pergunta" : "aprovacao", rotulo: p.rotulo || "",
       pediu_em: desdeDe(p), resolvido_em: e.atualizado || new Date().toISOString(), desfecho, desde_inicio: false });
   }
-  pedidosAnteriores = new Map([...agora].filter(([, t]) => /^waiting_/.test(t.status)));
+  pedidosAnteriores = new Map([...agora].filter(([, t]) => Recepcao.tipoEsperaAgente(t.status)));
   resolvidosLocais = resolvidosLocais.slice(0, 50);
   return resolvidosLocais;
 }
@@ -3586,24 +3628,26 @@ function linhaResolvido(r) {
   return li;
 }
 let abaAprov = "esperando", chaveAprov = "";
-function desenharAprovacoes(esperando, nomeDe, handleDe) {
+function desenharAprovacoes(esperando, nomeDe, handleDe, situacao, naoClassificadas) {
   const q = normalizar($("busca-pedidos").value.trim()), res = resolvidosHoje();
   const bate = (...txt) => !q || normalizar(txt.join(" ")).includes(q);
   const esp = esperando.filter(t => bate(nomeDe(t.agente_id), t.rotulo, salaDoAgente(handleDe(t.agente_id))));
   const rs = res.filter(r => bate((porHandle(r.agente) || {}).nome || r.agente, r.rotulo, salaDoAgente(r.agente)));
   const n = { esperando: esperando.length, resolvidos: res.length, todos: esperando.length + res.length };
   for (const b of document.querySelectorAll("#abas-aprov [data-aba]")) textoSe(b.querySelector(".n"), String(n[b.dataset.aba]));
-  textoSe($("resumo-aprov"), esperando.length ? `${esperando.length} esperando você. Aprovar acontece no agentes.chat; o botão abre o pedido certo.` : "Nada esperando você agora. Aprovar acontece no agentes.chat; o botão abre o pedido certo.");
+  const cobertura = Recepcao.resumoFila(situacao, esperando.length, naoClassificadas);
+  textoSe($("resumo-aprov"), cobertura.aviso ? "agentes.chat · " + cobertura.rotulo : esperando.length ?
+    esperando.length + " esperando você. Aprovar acontece no agentes.chat; o botão abre o pedido certo." : "Nada esperando você agora no agentes.chat.");
   const vistos = (abaAprov === "resolvidos" ? 0 : esp.length) + (abaAprov === "esperando" ? Math.min(3, rs.length) : rs.length);   // só o que a aba mostra
   textoSe($("aprov-busca-total"), q ? (vistos ? `${vistos} ${vistos === 1 ? "pedido" : "pedidos"} com “${$("busca-pedidos").value.trim()}”` : `Nenhum pedido com “${$("busca-pedidos").value.trim()}”.`) : "");
   // mesma lista: só o "há quanto tempo" anda (refazer as linhas tiraria o foco de quem está nelas)
-  const chave = [abaAprov, q, ...esp.map(t => [t.run_id, t.agente_id, t.status, t.rotulo, t.url, desdeDe(t)].join("|")), ...rs.map(r => `${r.run_id}|${r.resolvido_em}|${r.desfecho}`)].join("¦");
+  const chave = [abaAprov, q, situacao, naoClassificadas, ...esp.map(t => [t.run_id, t.agente_id, t.status, t.rotulo, t.url, desdeDe(t)].join("|")), ...rs.map(r => `${r.run_id}|${r.resolvido_em}|${r.desfecho}`)].join("¦");
   if (chave === chaveAprov) { for (const m of $("aprov-esperando").querySelectorAll(".meta")) metaPedido(m); return; }
   chaveAprov = chave;
   const mostraEsp = abaAprov !== "resolvidos";
   $("aprov-esperando").replaceChildren(...esp.map(t => cartaoPedido(t, nomeDe(t.agente_id), handleDe(t.agente_id))));
   $("aprov-esperando").hidden = !mostraEsp || !esp.length;
-  $("aprov-vazio").hidden = !mostraEsp || esperando.length > 0 || !!q;
+  $("aprov-vazio").hidden = !mostraEsp || esperando.length > 0 || !!q || !cobertura.completa;
   if (!$("aprov-mascote").firstChild) $("aprov-mascote").append(mini(Avatar.padrao("tudo-decidido")));
   const lista = abaAprov === "esperando" ? rs.slice(0, 3) : rs;
   textoSe($("t-hist"), abaAprov === "esperando" ? "Resolvidos há pouco" : "Resolvidos hoje");
@@ -3640,11 +3684,13 @@ function desenharEventos() {
   $("agora-tudo").hidden = todos.length <= 5;
   $("agora-tudo").textContent = eventosTodos ? "Ver menos" : "Ver tudo"; $("agora-tudo").setAttribute("aria-expanded", String(eventosTodos));
   if (!evs.length) { // sem eventos: diz isso sem negar quem está esperando você
-    const n = (estado.trabalhos || []).filter(t => /^waiting_/.test(t.status)).length, chaveVazio = `vazio:${n}`;
+    const n = (estado.trabalhos || []).filter(t => Recepcao.tipoEsperaAgente(t.status) && !esperaSemTipoNoRun(t.run_id)).length;
+    const naoClassificadas = Recepcao.esperasNaoClassificadas(estado), chaveVazio = `vazio:${n}:${naoClassificadas}`;
     if (lista.dataset.chave === chaveVazio) return;
     lista.dataset.chave = chaveVazio;
     const li = elem("li", "vazio-linha", n ? "Sem novidades agora · " : "Sem novidades agora. Quando alguém começar, terminar ou pedir algo, aparece aqui.");
     if (n) { const a = elem("a", "link-suave espera", `${n} esperando você`); a.href = "#aprovacoes"; li.append(a); }
+    if (naoClassificadas) li.append(" " + Recepcao.avisoEsperaNaoClassificada(naoClassificadas));
     lista.replaceChildren(li); return;
   }
   const chave = v => `${v.em}|${v.tipo}|${v.agente}|${v.run_id || ""}`;
@@ -3812,7 +3858,7 @@ function terminalEm(p) {
   return melhor;
 }
 function seloEm(p) { return [...mundo.bonecos.values()].find(b => b.selo && visivel(b) && Math.hypot(b.selo.x - p.x, b.selo.y - p.y) < b.selo.r) || null; }
-function esperaVoce(b) { return !!(b.trabalho && b.trabalho.url && /^waiting_/.test(b.trabalho.status)); }
+function esperaVoce(b) { return !!(b.trabalho?.url && Recepcao.tipoEsperaAgente(b.trabalho.status) && !esperaSemTipoNoRun(b.trabalho.run_id)); }
 
 const dedos = new Map();   // pointerId -> último ponto na tela
 let arrasto = null, pinca = null;

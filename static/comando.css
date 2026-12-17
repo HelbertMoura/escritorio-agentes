@@ -33,6 +33,20 @@ body:has(#cidade[open]) { overflow:hidden; }
 .cid-projeto { justify-content:space-between; padding:14px 18px; background:var(--campo); }
 #cidade #cid-contagem { margin-top:4px; }
 #cid-aviso:not(:empty) { background:var(--ambar-fundo); color:var(--ambar-texto); padding:9px 18px; }
+#cid-farol { padding:6px 16px 12px; background:var(--cartao2); border-block:1px solid var(--borda); }
+#cid-farol summary { min-height:44px; padding-block:12px; color:var(--creme); cursor:pointer; font-weight:700; }
+#cid-farol-form { margin-block:8px; }
+#cid-farol-form label { flex:1 1 280px; min-width:0; max-width:100%; }
+#cid-farol-url { width:100%; min-height:44px; padding:8px; background:var(--campo); color:var(--texto); border:2px solid var(--borda-forte); font-size:16px; }
+#cidade #cid-farol-resultado:not(:empty) { margin-top:8px; }
+#cidade #cid-farol-resultado[data-estado="acao_necessaria"] { padding:6px 8px; background:var(--ambar-fundo); color:var(--ambar-texto); }
+#cid-gargalos { padding:6px 16px 12px; background:var(--campo); border-block:1px solid var(--borda); }
+#cid-gargalos summary { min-height:44px; padding-block:12px; color:var(--creme); cursor:pointer; font-weight:700; }
+#cid-gargalos-lista { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:8px; margin:8px 0; padding:0; list-style:none; }
+#cid-gargalos-lista li { min-width:0; padding:8px 10px; border:1px solid var(--borda); background:var(--cartao); overflow-wrap:anywhere; }
+#cid-gargalos-lista p { margin-top:4px; color:var(--texto); }
+.cid-gargalos-cabeca { justify-content:space-between; }
+.cid-gargalos-cabeca strong { color:var(--creme); }
 #cid-form, #cid-automacao { display:grid; gap:12px; padding:16px 18px; border-bottom:3px solid var(--destaque); background:var(--cartao2); }
 #cid-automacao label, #cid-form label, #cid-cores { display:grid; gap:4px; min-width:0; font-size:14px; font-weight:700; }
 #cid-automacao select, #cid-form :is(select,input:not([type=radio])) { min-width:0; max-width:100%; color:var(--texto); background:var(--campo); padding:8px; border:2px solid var(--borda-forte); min-height:44px; font-size:16px; }

@@ -56,6 +56,7 @@ from acesso import (ARQ_CODIGO, ARQ_USUARIOS, Acesso, DURACAO, ContaExiste, Conv
 import acesso_webauthn  # noqa: E402
 import ajustes  # noqa: E402
 import cidade  # noqa: E402
+import farol  # noqa: E402
 import vapid  # noqa: E402
 from ajustes import (ACESSORIOS, CLIMA_BYTES, CORES, EQUIPE_BYTES, FESTAS_BYTES, HANDLE_OK, ICONES_OK, OLHOS,  # noqa: E402
                      ROTULO_OK, limpa_texto, texto_do_chat)
@@ -76,7 +77,7 @@ import tucano_respostas as tucano  # noqa: E402
 from voz import Fora as ForaVoz, Limite as LimiteVoz, Voz  # noqa: E402
 from temas import TemaInvalido, Temas  # noqa: E402
 
-VERSAO = "3.2.0"
+VERSAO = "3.3.0"
 AGENTES_PADRAO = "https://app.agentes.chat"
 # a nuvem ou a sua instalação self-host (o PUBLIC_URL dela): o main() confere (erro_agentes)
 AGENTES = os.environ.get("AGENTES_URL", "").strip().rstrip("/") or AGENTES_PADRAO
@@ -264,6 +265,8 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "sala_projeto.js": "text/javascript; charset=utf-8",
     "missoes.js": "text/javascript; charset=utf-8",
     "cidade_sync.js": "text/javascript; charset=utf-8",
+    "farol.js": "text/javascript; charset=utf-8",
+    "gargalos.js": "text/javascript; charset=utf-8",
     "comando.js": "text/javascript; charset=utf-8",
     "guia_salas.js": "text/javascript; charset=utf-8",
     "recepcao.js": "text/javascript; charset=utf-8",
@@ -834,6 +837,13 @@ def _iso(t):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
 
+_ESPERAS_AGENTES = {"waiting_approval": "aprovacao", "waiting_input": "pergunta"}
+
+
+def _espera_nao_classificada(status):
+    return isinstance(status, str) and status.startswith("waiting_") and status not in _ESPERAS_AGENTES
+
+
 try:  # "hoje" dos resolvidos, no fuso de Brasília como o relógio da página
     from zoneinfo import ZoneInfo
     FUSO = ZoneInfo("America/Sao_Paulo")
@@ -890,11 +900,13 @@ class Diario:
                 continue
             vistos.add(rid)
             antes = self.runs.get(rid)
-            if not antes or self.PEDIDO.get(antes["status"]) != self.PEDIDO.get(st):  # running e still_running são o mesmo estado
+            if (not antes or self.PEDIDO.get(antes["status"]) != self.PEDIDO.get(st) or
+                    _espera_nao_classificada(antes["status"]) != _espera_nao_classificada(st)):
                 agente = handles.get(t["agente_id"], "")
-                if self.base:
+                if self.base and not _espera_nao_classificada(st):
                     self._transicao(em, agente, t["agente_id"], rid, antes and antes["status"], st)
-                    self.transicoes.append((t["agente_id"], self._linha(antes and antes["status"]), self._linha(st)))
+                    if not antes or not _espera_nao_classificada(antes["status"]):
+                        self.transicoes.append((t["agente_id"], self._linha(antes and antes["status"]), self._linha(st)))
                     if antes and antes["status"] in self.PEDIDO:
                         self._resolvido(agora, antes, rid, "outro_pedido" if st in self.PEDIDO else "voltou_a_trabalhar")
                 antes = self.runs[rid] = {"status": st, "desde": em, "agente": agente, "agente_id": t["agente_id"],
@@ -905,7 +917,8 @@ class Diario:
         for rid in [r for r in self.runs if r not in vistos] if completa else []:
             if self.base:
                 self._evento(em, "terminou", self.runs[rid]["agente"], rid, self.runs[rid]["agente_id"])
-                self.transicoes.append((self.runs[rid]["agente_id"], self._linha(self.runs[rid]["status"]), "livre"))
+                if not _espera_nao_classificada(self.runs[rid]["status"]):
+                    self.transicoes.append((self.runs[rid]["agente_id"], self._linha(self.runs[rid]["status"]), "livre"))
                 if self.runs[rid]["status"] in self.PEDIDO:
                     self._resolvido(agora, self.runs[rid], rid, "terminou")
             del self.runs[rid]
@@ -3526,7 +3539,6 @@ def andares_acessiveis(srv, pode):
     return [a for a in (AndarPrincipal(srv), *getattr(srv, "andares", {}).values()) if pode(a.id)]
 
 
-_ESPERAS_AGENTES = {"waiting_approval": "aprovacao", "waiting_input": "pergunta"}
 _ESPERAS_PONTE = {"esperando_permissao": "aprovacao", "esperando_resposta": "pergunta", "erro": "erro"}
 
 
@@ -3554,6 +3566,16 @@ def resumo_pendencias(andar, foto, espelho, agora, sem_agentes=False):
         agentes = "desatualizado"
     else:
         agentes = "pronto" if foto.get("leitura_completa") is True else "parcial"
+    sem_tipo = set()
+    if not sem_agentes and agentes in ("pronto", "parcial", "desatualizado"):
+        for lista in (foto.get("trabalhos", ()), foto.get("tarefas", ())):
+            for t in lista or ():
+                if isinstance(t, dict) and _espera_nao_classificada(t.get("status")):
+                    rid = t.get("run_id")
+                    sem_tipo.add(("run", rid) if isinstance(rid, str) and rid else
+                                 ("agente", str(t.get("agente_id") or ""), str(t.get("started_at") or t.get("inicio") or "")))
+    if sem_tipo and agentes == "pronto":
+        agentes = "parcial"
     fontes = {"agentes": agentes}
     itens = {}
 
@@ -3566,18 +3588,25 @@ def resumo_pendencias(andar, foto, espelho, agora, sem_agentes=False):
     if agentes in ("pronto", "parcial", "desatualizado"):
         for t in foto.get("trabalhos", ()):
             run = t.get("run_id")
+            if isinstance(run, str) and ("run", run) in sem_tipo:
+                continue   # para o mesmo run, a foto informou uma espera que não sabemos classificar
             # Leitor.normalizar dá run_id inclusive quando a origem precisa derivá-lo. Nunca usar rótulo como id.
             juntar("agentes", "run:" + run if isinstance(run, str) and run else None, _ESPERAS_AGENTES.get(t.get("status")),
                    t.get("desde"), t.get("inicio"), t.get("started_at"))
     if espelho is not None:
         moradores = espelho.get("moradores", ())
-        fontes["ponte"] = ("parcial" if len(moradores) >= ponte_espelho.MAX_MORADORES else "pronto") \
-            if espelho.get("ativo") else "indisponivel"
+        cobertura = espelho.get("cobertura") or {}
+        tucano_fora = cobertura.get("tucano", {}).get("estado") == "indisponivel"
+        parcial = espelho.get("parcial") is True or ponte_espelho.cobertura_parcial(moradores, cobertura)
+        fontes["ponte"] = ("parcial" if parcial else "pronto") if espelho.get("ativo") else "indisponivel"
         if espelho.get("ativo"):
             for m in moradores:
+                if m.get("provedor") == "tucano" and tucano_fora:
+                    continue   # evidência antiga continua no mapa, não nas esperas observadas agora
                 juntar("ponte", "term:" + m["id"], _ESPERAS_PONTE.get(m["estado"]), m.get("desde"))
     antiga = min((par for par in itens.values() if par[0] is not None), key=lambda par: par[0], default=(None, None))[1]
-    return {"andar": andar, "fontes": fontes, "total": len(itens), "maisAntiga": antiga}
+    return {"andar": andar, "fontes": fontes, "total": len(itens), "maisAntiga": antiga,
+            **({"naoClassificadas": len(sem_tipo)} if sem_tipo else {})}
 
 
 VISITANTES_MAX = 50
@@ -4821,6 +4850,8 @@ class Pagina(BaseHTTPRequestHandler):
                 return self._json(415, {"erro": "formato"})
             if not pedido or not isinstance(pedido.get("op"), dict):
                 return self._json(400, {"erro": "pedido"})
+            if pedido["op"].get("acao") == "verificar_pr":
+                return self._cidade_farol(usuario, andar, pedido)
         acesso = self.server.acesso
         try:
             # Mesma ordem que a remoção de andar. Nada de rede com as travas em mãos.
@@ -4848,6 +4879,37 @@ class Pagina(BaseHTTPRequestHandler):
         except (OSError, TypeError, KeyError):
             status, resposta = 503, {"erro": "armazenamento"}
         return self._json(status, resposta, andar_acesso=andar)
+
+    def _cidade_farol(self, usuario, andar, pedido):
+        acesso = self.server.acesso
+
+        def vinculo():
+            with TRAVA_ANDARES, acesso.trava:
+                self._revalidar_acesso()
+                if not self._andar_ainda_acessivel(andar) or self._usuario() != usuario:
+                    return None
+                sal = acesso.usuarios[usuario]["sal"]
+                dono = hashlib.sha256(f"cidade|{sal}|{andar.id}|{andar.org}".encode()).hexdigest()
+                plano = cidade.consultar(acesso.pasta, usuario, andar.id, dono)
+                return cidade.vinculo_farol(plano, pedido)
+
+        try:
+            ref = vinculo()
+            if ref is None:
+                return self._sem_andar()
+            resultado = farol.verificar(ref["url"])   # nenhuma trava do plano ou conta durante rede
+            if vinculo() is None:
+                return self._sem_andar()
+        except cidade.Conflito:
+            return self._json(409, {"erro": "conflito"}, andar_acesso=andar)
+        except ValueError:
+            return self._json(400, {"erro": "pedido"}, andar_acesso=andar)
+        except (SessaoTravada, SessaoAusente):
+            raise
+        except (OSError, TypeError, KeyError):
+            return self._json(503, {"erro": "armazenamento"}, andar_acesso=andar)
+        return self._json(200, {**resultado, "projeto": pedido["op"]["id"], "geracao": ref["geracao"],
+                                "em": int(time.time() * 1000)}, andar_acesso=andar)
 
     def _post_planta(self, rota):
         """Modo construção: Origin obrigatório e igual à BASE (sem a volta para o Referer), sessão (ou a prévia), JSON
@@ -5201,7 +5263,12 @@ class Pagina(BaseHTTPRequestHandler):
         resposta = {"ativo": False}
         decide = self._decide_pela_ponte(andar)
         if espelho is not None and self._andar_da_ponte(andar):
-            resposta = espelho.ler(decide)   # os pedidos de permissão, só para quem decide
+            foto = espelho.ler(decide)   # os pedidos de permissão, só para quem decide
+            # Uma foto sem estado explícito não pode interromper a revalidação de acesso em _json.
+            if isinstance(foto, dict) and type(foto.get("ativo")) is bool:
+                resposta = foto
+            if not resposta["ativo"] and espelho.ligado():
+                resposta["leitura"] = "indisponivel"
         if self._admin_do_predio():   # a tela mostra o gerar/desligar só a quem pode; a chave nunca volta aqui
             resposta["espelho"] = espelho.origem() if espelho is not None else ""
         if decide:

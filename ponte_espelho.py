@@ -30,6 +30,8 @@ CORPO_MAX = 256 * 1024            # o corpo do POST
 FRESCOR_S = 90                    # sem envio há mais que isso: {"ativo": false}
 INTERVALO_MIN_S = 1.0             # entre dois envios aceitos (a ponte manda a cada ~2 s, no mínimo a cada 30 s)
 MAX_MORADORES, MAX_WS, MAX_DIA, MAX_EVENTOS = 48, 32, 200, 200   # os do static/ponte.js
+FONTES_COM_TETO = ("tucano", "openbot", "mausbot")
+TETO_DA_FONTE = 24  # cada leitor da ponte corta antes de nos mandar os moradores
 ESTADOS = frozenset({"ocupado", "ocioso", "esperando_permissao", "esperando_resposta", "erro"})
 PROVEDORES = frozenset({"claude_code", "codex", "open_code", "antigravity_cli", "minimax_code", "tucano", "openbot", "mausbot"})
 _CONTROLE = re.compile(r"[\x00-\x1f\x7f]")
@@ -192,6 +194,39 @@ def _pendentes(lista, agora):
     return saida
 
 
+def _cobertura_tucano(bruta, moradores):
+    """Aceita evidência apenas da fonte desta foto, sem aceitar nomes ou campos livres."""
+    if (not isinstance(bruta, dict) or not isinstance(t := bruta.get("tucano"), dict)
+            or set(t) - {"estado", "observados", "visiveis", "motivo"}):
+        return None
+    estado, obs, vis, motivo = t.get("estado"), t.get("observados"), t.get("visiveis"), t.get("motivo")
+    if (type(obs) is not int or type(vis) is not int or not 0 <= vis <= TETO_DA_FONTE or not vis <= obs <= 500
+            or vis != sum(m.get("provedor") == "tucano" for m in moradores)):
+        return None
+    if estado == "pronto" and ("motivo" in t or obs != vis):
+        return None
+    if estado == "parcial" and "motivo" in t and motivo not in ("teto_fonte", "teto_ponte", "leitura_incompleta"):
+        return None
+    if (motivo == "teto_fonte" and not (obs > TETO_DA_FONTE and vis == TETO_DA_FONTE)
+            or motivo == "teto_ponte" and obs <= vis):
+        return None
+    if estado == "indisponivel" and "motivo" in t and (motivo not in ("leitura_incompleta", "fora")
+                                                      or (motivo == "fora" and (obs or vis))):
+        return None
+    if estado not in ("pronto", "parcial", "indisponivel"):
+        return None
+    return {"tucano": {"estado": estado, "observados": obs, "visiveis": vis,
+                       **({"motivo": motivo} if "motivo" in t else {})}}
+
+
+def cobertura_parcial(moradores, cobertura=None):
+    """A prova do Tucano substitui apenas o seu teto anterior, não o teto global nem de outras fontes."""
+    tucano = (cobertura or {}).get("tucano")
+    return len(moradores) >= MAX_MORADORES or (tucano is not None and tucano["estado"] != "pronto") or any(
+        (fonte != "tucano" or tucano is None) and sum(m.get("provedor") == fonte for m in moradores) >= TETO_DA_FONTE
+        for fonte in FONTES_COM_TETO)
+
+
 def validar(dados, agora=None):
     """O corpo da ponte já conferido e cortado, ou ValueError (400). v1 sem os pedidos; v2 com eles."""
     if not isinstance(dados, dict) or type(dados.get("v")) is not int or dados.get("v") not in (1, 2) or not isinstance(dados.get("moradores"), list):
@@ -203,8 +238,12 @@ def validar(dados, agora=None):
             ids.add(t["id"])
             moradores.append(t)
     pendentes = _pendentes(dados.get("pendentes"), agora or datetime.now(timezone.utc)) if dados["v"] == 2 else []
+    cobertura = _cobertura_tucano(dados.get("cobertura"), moradores)
+    parcial = (len(dados["moradores"]) != len(moradores) or cobertura_parcial(moradores, cobertura)
+               or ("cobertura" in dados and cobertura is None))
     return {"moradores": moradores, "workspaces": _workspaces(dados.get("workspaces")), "dia": _dia(dados.get("dia")),
-            "pendentes": pendentes}
+            "pendentes": pendentes, **({"parcial": True} if parcial else {}),
+            **({"cobertura": cobertura} if cobertura is not None else {})}
 
 
 class Espelho:

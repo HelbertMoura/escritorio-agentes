@@ -14,14 +14,14 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=173">
-  <link rel="stylesheet" href="comando.css?v=173">
-  <link rel="stylesheet" href="estudio.css?v=173">
-  <link rel="stylesheet" href="chat_sala.css?v=173">
-  <link rel="stylesheet" href="reunioes.css?v=173">
-  <link rel="stylesheet" href="linha_tempo.css?v=173">
-  <link rel="stylesheet" href="/acesso.css?v=173">
-  <script src="/acesso.js?v=173"></script>
+  <link rel="stylesheet" href="estilo.css?v=180">
+  <link rel="stylesheet" href="comando.css?v=180">
+  <link rel="stylesheet" href="estudio.css?v=180">
+  <link rel="stylesheet" href="chat_sala.css?v=180">
+  <link rel="stylesheet" href="reunioes.css?v=180">
+  <link rel="stylesheet" href="linha_tempo.css?v=180">
+  <link rel="stylesheet" href="/acesso.css?v=180">
+  <script src="/acesso.js?v=180"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="atlas-menu" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -825,7 +825,7 @@
           </div>
           <h2 class="faq-grupo">Segurança e instalação</h2>
           <div class="cartao faq-lista">
-            <details><summary>Como sincronizo e automatizo uma missão?</summary><p>Abra Cidade com a mesma conta e no mesmo andar nos dois aparelhos. No computador com a ponte local pareada e permissão para decidir, escolha a missão, clique em Automatizar e confirme o destino. O título será enviado uma vez ao MausBot ou ao OpenBot quando a missão estiver livre. Mantenha o escritório visível nesse computador. Você pode liberar a dependência e conferir a resposta no celular. Marque Entregar depois de revisar o resultado.</p></details>
+            <details><summary>Como sincronizo e automatizo uma missão?</summary><p>Abra Cidade com a mesma conta e no mesmo andar nos dois aparelhos. No computador com a ponte local pareada e permissão para decidir, escolha a missão, clique em Automatizar e confirme o destino. O título será enviado uma vez ao MausBot ou ao OpenBot quando a missão estiver livre. Mantenha o escritório visível nesse computador. Você pode liberar a dependência e conferir a resposta no celular. Para missões automatizadas, abra Conferir entrega e confirme só depois de revisar o resultado. Isso pode liberar uma dependente já autorizada. Para missões manuais, use Entregar.</p></details>
             <details><summary>Isso gasta tokens ou usa IA?</summary><p>Ver o mapa, os estados e as animações não consome tokens. A leitura das fontes não chama modelos de IA. Se você configurar as Ações dos bots e enviar uma mensagem ao MausBot ou uma tarefa ao OpenBot, o provedor pode usar IA e cobrar pela execução. A revisão da mesa é local. O debate opcional usa o Ollama ou, com confirmação, clientes e APIs externos que podem consumir créditos.</p></details>
             <details><summary>Quem consegue abrir o escritório?</summary><p>Quem chega ao endereço e tem usuário e senha. Instalado com o <code>instalar.sh</code>, o escritório fica só na sua rede Tailscale: no celular, basta ligar o app da Tailscale e abrir o endereço.</p><p>Num endereço público (Docker ou Coolify), qualquer pessoa vê a tela de entrar, com o nome e o logo, e a senha passa a ser a única barreira. Use uma senha longa (14 caracteres ou mais, ou uma frase) e crie o usuário logo depois de instalar. Se puder, ponha uma camada na frente, como Cloudflare Access, Tailscale ou uma lista de IPs no proxy. Os detalhes estão na seção Segurança do README.</p></details>
             <details><summary>Esqueci a senha. E agora?</summary><p>Apague o usuário e as sessões, reinicie o serviço e leia o novo código de primeiro acesso para criar o usuário de novo.</p><p>Instalado com o <code>instalar.sh</code>:</p><p class="comandos"><code class="cmd">sudo rm /var/lib/escritorio/usuarios.json /var/lib/escritorio/sessoes.json</code> <code class="cmd">sudo systemctl restart escritorio</code> <code class="cmd">sudo cat /var/lib/escritorio/codigo-primeiro-acesso.txt</code></p><p>No Docker, troque <code>&lt;container&gt;</code> pelo nome que aparece em <code>docker ps</code> (no Coolify, rode no Terminal do serviço só o que vem depois de <code>&lt;container&gt;</code> e reinicie pelo painel):</p><p class="comandos"><code class="cmd">docker exec &lt;container&gt; rm /dados/usuarios.json /dados/sessoes.json</code> <code class="cmd">docker restart &lt;container&gt;</code> <code class="cmd">docker exec -it &lt;container&gt; python3 -I -B escritorio.py codigo</code></p></details>
@@ -1266,41 +1266,41 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=173"></script>
-  <script src="avatar.js?v=173"></script>
-  <script src="regiao.js?v=173"></script>
-  <script src="mapa.js?v=173"></script>
-  <script src="expediente.js?v=173"></script>
-  <script src="vida.js?v=173"></script>
-  <script src="apresentacao.js?v=173"></script>
-  <script src="sprites.js?v=173"></script>
-  <script src="fontes.js?v=173"></script>
-  <script src="ponte.js?v=173"></script>
-  <script src="acoes_bots.js?v=173"></script>
-  <script src="sala_mesa.js?v=173"></script>
-  <script src="debate.js?v=173"></script>
-  <script src="mesa.js?v=173"></script>
-  <script src="zeladoria.js?v=173"></script>
-  <script src="som.js?v=173"></script>
-  <script src="radio.js?v=173"></script>
-  <script src="ceu.js?v=173"></script>
-  <script src="clima.js?v=173"></script>
-  <script src="festas.js?v=173"></script>
-  <script src="simular.js?v=173"></script>
-  <script src="efeitos.js?v=173"></script>
-  <script src="brincar.js?v=173"></script>
-  <script src="tv.js?v=173"></script>
-  <script src="jornal.js?v=173"></script>
-  <script src="novidades.js?v=173"></script>
-  <script src="timelapse.js?v=173"></script>
-  <script src="avisar.js?v=173"></script>
-  <script src="resposta_rapida.js?v=173"></script>
-  <script src="linha_tempo.js?v=173"></script>
-  <script src="reunioes.js?v=173"></script>
-  <script src="times_auto.js?v=173"></script>
-  <script src="recepcao.js?v=173"></script>
-  <script src="voz.js?v=173"></script>
-  <script src="guia_salas.js?v=173"></script>
+  <script src="abertura.js?v=180"></script>
+  <script src="avatar.js?v=180"></script>
+  <script src="regiao.js?v=180"></script>
+  <script src="mapa.js?v=180"></script>
+  <script src="expediente.js?v=180"></script>
+  <script src="vida.js?v=180"></script>
+  <script src="apresentacao.js?v=180"></script>
+  <script src="sprites.js?v=180"></script>
+  <script src="fontes.js?v=180"></script>
+  <script src="ponte.js?v=180"></script>
+  <script src="acoes_bots.js?v=180"></script>
+  <script src="sala_mesa.js?v=180"></script>
+  <script src="debate.js?v=180"></script>
+  <script src="mesa.js?v=180"></script>
+  <script src="zeladoria.js?v=180"></script>
+  <script src="som.js?v=180"></script>
+  <script src="radio.js?v=180"></script>
+  <script src="ceu.js?v=180"></script>
+  <script src="clima.js?v=180"></script>
+  <script src="festas.js?v=180"></script>
+  <script src="simular.js?v=180"></script>
+  <script src="efeitos.js?v=180"></script>
+  <script src="brincar.js?v=180"></script>
+  <script src="tv.js?v=180"></script>
+  <script src="jornal.js?v=180"></script>
+  <script src="novidades.js?v=180"></script>
+  <script src="timelapse.js?v=180"></script>
+  <script src="avisar.js?v=180"></script>
+  <script src="resposta_rapida.js?v=180"></script>
+  <script src="linha_tempo.js?v=180"></script>
+  <script src="reunioes.js?v=180"></script>
+  <script src="times_auto.js?v=180"></script>
+  <script src="recepcao.js?v=180"></script>
+  <script src="voz.js?v=180"></script>
+  <script src="guia_salas.js?v=180"></script>
   <dialog data-sensivel id="cidade" aria-labelledby="cid-titulo">
     <div class="cid-barra">
       <h2 id="cid-titulo">Sala de comando</h2>
@@ -1324,6 +1324,26 @@
         </div>
       </div>
       <p id="cid-aviso" role="status"></p>
+      <details id="cid-farol" hidden>
+        <summary>Farol de entrega</summary>
+        <p id="cid-farol-orientacao">Guarde um PR público no seu plano e consulte as verificações do commit atual quando precisar. O Farol não verifica regras para mesclar o PR.</p>
+        <form id="cid-farol-form" class="cid-linha">
+          <label>Link do PR público <input type="url" id="cid-farol-url" autocomplete="off" placeholder="https://github.com/dono/repo/pull/1" maxlength="220" required></label>
+          <button class="botao fantasma" id="cid-farol-salvar" type="submit">Vincular PR</button>
+        </form>
+        <div id="cid-farol-acoes" class="cid-linha" hidden>
+          <button class="botao" type="button" id="cid-farol-verificar">Verificar no GitHub</button>
+          <a id="cid-farol-link" target="_blank" rel="noopener noreferrer">Abrir PR ↗</a>
+          <button class="botao fantasma" type="button" id="cid-farol-remover">Desvincular</button>
+        </div>
+        <p id="cid-farol-resultado" role="status"></p>
+      </details>
+      <details id="cid-gargalos" hidden>
+        <summary>Gargalos · esperas observadas agora</summary>
+        <p>Pedidos de aprovação e perguntas visíveis neste andar, por fonte. Não é histórico nem mede tempo parado.</p>
+        <ul id="cid-gargalos-lista" aria-label="Esperas observadas por fonte"></ul>
+        <p>Os horários são da leitura, no fuso deste aparelho. A cobertura pode ser parcial; os pedidos não são atribuídos a projetos. Para agir, abra Pendências no mapa.</p>
+      </details>
       <section id="cid-filme" aria-label="Etapas da missão" hidden></section>
       <form id="cid-form" autocomplete="off" hidden>
         <h3 id="cid-form-titulo"></h3>
@@ -1352,16 +1372,18 @@
       </div>
     </div>
   </dialog>
-  <script src="missoes.js?v=173"></script>
-  <script src="distrito.js?v=173"></script>
-  <script src="sala_projeto.js?v=173"></script>
-  <script src="cidade_sync.js?v=173"></script>
-  <script src="comando.js?v=173"></script>
-  <script src="cenografia.js?v=173"></script>
-  <script src="app.js?v=173"></script>
-  <script src="personalizar.js?v=173"></script>
-  <script src="ajustes.js?v=173"></script>
-  <script src="assistente.js?v=173"></script>
-  <script src="chat_sala.js?v=173"></script>
+  <script src="missoes.js?v=180"></script>
+  <script src="distrito.js?v=180"></script>
+  <script src="sala_projeto.js?v=180"></script>
+  <script src="cidade_sync.js?v=180"></script>
+  <script src="farol.js?v=180"></script>
+  <script src="gargalos.js?v=180"></script>
+  <script src="comando.js?v=180"></script>
+  <script src="cenografia.js?v=180"></script>
+  <script src="app.js?v=180"></script>
+  <script src="personalizar.js?v=180"></script>
+  <script src="ajustes.js?v=180"></script>
+  <script src="assistente.js?v=180"></script>
+  <script src="chat_sala.js?v=180"></script>
 </body>
 </html>

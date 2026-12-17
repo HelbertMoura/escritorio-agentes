@@ -21,12 +21,14 @@
 const Ponte = (() => {
   const URL_PONTE = "ws://127.0.0.1:47820/ws", PROTOCOLO = "firmopolis.v1";
   const MAX = 48, ESPERA_MIN = 3000, ESPERA_MAX = 60000, MAX_WS = 32, MAX_DIA = 200;
+  const TETO_DA_FONTE = 24, FONTES_COM_TETO = ["tucano", "openbot", "mausbot"], FRESCOR_SRV = 90000;
   const URL_SRV = "api/ponte", SRV_ATIVO = 3000, SRV_PARADO = 30000, SRV_ERRO = 60000;
   const ESTADOS = { ocupado: "ocupado", ocioso: "livre", esperando_permissao: "aprovacao", esperando_resposta: "pergunta", erro: "erro" };
   const PROVEDORES = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode", antigravity_cli: "agy", minimax_code: "MiniMax", tucano: "Tucano", openbot: "OpenBot", mausbot: "MausBot" };
   const MAX_PEND = 16, PRAZO_MAX = 600000;
   const st = { ws: null, token: "", situacao: "desligada", falhas: 0, timer: 0, moradores: new Map(), workspaces: new Map(), dia: new Map(), v: 0,
     servidor: false, snapshotDireto: false, srvTimer: 0, srvLido: "", srvGeracao: -1, espelho: null,
+    parcial: false, cobertura: null, geracaoProvaDireta: -1, srvCobertura: "carregando", srvCoberturaGeracao: -1, srvFrescoAte: 0,
     pendentes: new Map(), decide: false, conferida: false };
 
   const tokenOk = t => typeof t === "string" && /^[0-9a-f]{64}$/.test(t);
@@ -77,11 +79,50 @@ const Ponte = (() => {
     const ord = ok.map(e => ({ id: texto(e.morador_id, 200), ts: Date.parse(e.ts), estado: ESTADOS[e.estado], ferramenta: texto(e.ferramenta, 40) })).sort((a, b) => a.ts - b.ts);
     for (const e of ord) anotar(e.id, e.ts, e.estado, e.ferramenta);
   }
-  function esquecer() { const tinha = st.moradores.size; st.moradores.clear(); st.workspaces.clear(); st.dia.clear(); return tinha; }
+  function esquecer() {
+    const tinha = st.moradores.size || st.parcial || st.cobertura;
+    st.moradores.clear(); st.workspaces.clear(); st.dia.clear(); st.parcial = false; st.cobertura = null;
+    return tinha;
+  }
   function mudou() { st.v++; window.dispatchEvent(new CustomEvent("ponte")); }
-  function guardarSnapshot(d) {
-    st.moradores.clear(); guardarWorkspaces(d.workspaces);
-    for (const m of d.moradores.slice(0, MAX)) { const t = terminal(m); if (t) st.moradores.set(t.id, t); }
+  function validarCobertura(bruta, moradores) {
+    const t = bruta?.tucano;
+    if (!t || typeof t !== "object" || Array.isArray(t)
+      || Object.keys(t).some(k => !["estado", "observados", "visiveis", "motivo"].includes(k))) return null;
+    const { estado, observados, visiveis, motivo } = t;
+    const temMotivo = Object.hasOwn(t, "motivo");
+    if (!Number.isInteger(observados) || !Number.isInteger(visiveis) || visiveis < 0 || visiveis > TETO_DA_FONTE
+      || observados < visiveis || observados > 500 || visiveis !== moradores.filter(m => m.provedor === "Tucano").length) return null;
+    if (estado === "pronto" && (temMotivo || observados !== visiveis)) return null;
+    if (estado === "parcial" && temMotivo && !["teto_fonte", "teto_ponte", "leitura_incompleta"].includes(motivo)) return null;
+    if (motivo === "teto_fonte" && !(observados > TETO_DA_FONTE && visiveis === TETO_DA_FONTE)
+      || motivo === "teto_ponte" && observados <= visiveis) return null;
+    if (estado === "indisponivel" && temMotivo && (!["leitura_incompleta", "fora"].includes(motivo)
+      || (motivo === "fora" && (observados !== 0 || visiveis !== 0)))) return null;
+    if (!["pronto", "parcial", "indisponivel"].includes(estado)) return null;
+    return { tucano: { estado, observados, visiveis, ...(temMotivo ? { motivo } : {}) } };
+  }
+  function noTeto(moradores, cobertura) {
+    const tucano = cobertura?.tucano;
+    return moradores.length >= MAX || (!!tucano && tucano.estado !== "pronto") || FONTES_COM_TETO.some(fonte =>
+      (fonte !== "tucano" || !tucano) && moradores.filter(m => m.provedor.toLowerCase() === fonte).length >= TETO_DA_FONTE);
+  }
+  function fotoPonte(d) {
+    const moradores = new Map();
+    for (const m of d.moradores.slice(0, MAX)) { const t = terminal(m); if (t && !moradores.has(t.id)) moradores.set(t.id, t); }
+    const lista = [...moradores.values()], cobertura = validarCobertura(d.cobertura, lista);
+    const parcial = d.parcial === true || d.moradores.length !== moradores.size || noTeto(lista, cobertura)
+      || Object.hasOwn(d, "cobertura") && !cobertura;
+    return { moradores, cobertura, parcial };
+  }
+  function guardarSnapshot(d, foto = fotoPonte(d)) {
+    guardarWorkspaces(d.workspaces);
+    st.moradores = foto.moradores; st.cobertura = foto.cobertura; st.parcial = foto.parcial;
+  }
+  function invalidarProvaEmDelta(antes, depois) {
+    if (st.cobertura && (antes?.provedor === "Tucano") !== (depois?.provedor === "Tucano")) {
+      st.cobertura = null; st.parcial = true;
+    }
   }
   // ---------- pedidos de permissão: id → { id, morador, ferramenta, resumo, ate (ms), local } ----------------------
   const ID_PEDIDO = /^[A-Za-z0-9_-]{22}$/;
@@ -183,20 +224,29 @@ const Ponte = (() => {
       if (p) { p.enviando = false; p.erro = RECUSAS[d.motivo] || "Não deu certo agora. Responda no terminal."; mudou(); }
       return;
     }
-    if (d.tipo === "snapshot" && Array.isArray(d.moradores)) { guardarSnapshot(d); st.snapshotDireto = true; mudou(); }
+    if (d.tipo === "snapshot" && Array.isArray(d.moradores)) {
+      guardarSnapshot(d); st.snapshotDireto = true; st.geracaoProvaDireta = geracaoAndar(); mudou();
+    }
     else if (d.tipo === "dia") { guardarDia(d.eventos); mudou(); }
     else if (d.tipo === "morador") {
       const t = terminal(d.morador), antes = t && st.moradores.get(t.id);
       if (t && (antes || st.moradores.size < MAX)) {
         if (!antes || antes.estado !== t.estado || antes.atividade !== t.atividade) anotar(t.id, Date.now(), t.estado, t.atividade);   // a linha do dia segue viva
-        st.moradores.set(t.id, t); mudou();
+        st.moradores.set(t.id, t);
+        // Um delta não prova que quem ficou fora do teto reapareceu. Só um novo snapshot pode limpar o aviso.
+        invalidarProvaEmDelta(antes, t);
+        st.parcial ||= noTeto([...st.moradores.values()], st.cobertura);
+        mudou();
       }
-    } else if (d.tipo === "saiu" && st.moradores.delete(texto(d.id, 200))) mudou();
+    } else if (d.tipo === "saiu") {
+      const id = texto(d.id, 200), antes = st.moradores.get(id);
+      if (st.moradores.delete(id)) { invalidarProvaEmDelta(antes); mudou(); }
+    }
   }
 
   // a faixa "nenhuma fonte" e o assistente (app.js, assistente.js) ouvem "ponte-situacao": ligou, caiu, espelho ou a 1ª conferência
   const avisarSituacao = () => window.dispatchEvent(new CustomEvent("ponte-situacao"));
-  function situar(s) { if (st.situacao !== s) { st.situacao = s; mostrar(); avisarSituacao(); } }
+  function situar(s) { if (st.situacao !== s) { st.situacao = s; mostrar(); avisarSituacao(); mudou(); } }
   function conectar() {
     clearTimeout(st.timer); st.timer = 0;
     if (!podeDireto() || !st.token || st.ws) return;
@@ -215,7 +265,7 @@ const Ponte = (() => {
     ws.onmessage = e => { if (st.ws === ws && podeDireto() && typeof e.data === "string" && e.data.length < 4 << 20) { try { receber(JSON.parse(e.data)); } catch (x) { /* ignora */ } } };
     ws.onclose = () => {
       if (st.ws !== ws) return;
-      st.ws = null;
+      st.ws = null; st.snapshotDireto = false;
       if (esquecerPedidos(true)) mudou();   // os pedidos da ponte local saem (o terminal segue com o dele)
       if (!st.servidor && esquecer()) mudou();   // ponte caiu: os terminais saem do mapa (os do espelho ficam)
       religar(); lerServidor();
@@ -229,6 +279,7 @@ const Ponte = (() => {
   }
   function desligar() {
     clearTimeout(st.timer); st.timer = 0; st.falhas = 0;
+    st.snapshotDireto = false;
     const ws = st.ws; st.ws = null; if (ws) ws.close();
     esquecerPedidos(true);
     if (!st.servidor && esquecer()) mudou();
@@ -253,6 +304,10 @@ const Ponte = (() => {
     for (const [id, p] of st.pendentes) if (!p.local && !vistos.has(id) && !p.enviando) { st.pendentes.delete(id); mudouAlgo = true; }
     return mudouAlgo;
   }
+  function marcarCoberturaServidor(cobertura, geracao) {
+    if (st.srvCobertura === cobertura && st.srvCoberturaGeracao === geracao) return;
+    st.srvCobertura = cobertura; st.srvCoberturaGeracao = geracao; mudou();
+  }
   function aplicarServidor(d, geracao) {
     if (d && typeof d === "object" && typeof d.espelho === "string" && d.espelho !== st.espelho) { st.espelho = d.espelho; mostrarEspelho(); }
     if (d && typeof d === "object") {
@@ -262,16 +317,21 @@ const Ponte = (() => {
     if (!d || d.ativo !== true || !Array.isArray(d.moradores) || st.situacao === "ligada") {
       if (esquecerPedidos(false)) mudou();
       if (st.servidor) { st.servidor = false; st.srvLido = ""; if (esquecer()) mudou(); mostrar(); avisarSituacao(); }
+      marcarCoberturaServidor(!d || d.leitura === "indisponivel" ? "indisponivel" : "desligada", geracao);
       return false;
     }
     if (pedidosDoServidor(st.decide ? d.pendentes : [], geracao)) mudou();
-    const lido = JSON.stringify([d.moradores, d.workspaces, d.dia]);   // sem a idade: só o que muda a tela
+    const idade = Number.isFinite(d.idade_s) ? Math.max(0, d.idade_s * 1000) : 0;
+    st.srvFrescoAte = Date.now() + Math.max(0, FRESCOR_SRV - idade);
+    const foto = fotoPonte(d);
+    const lido = JSON.stringify([d.moradores, d.workspaces, d.dia, foto.parcial, foto.cobertura]);   // sem a idade
     if (lido !== st.srvLido || !espelhoAtual()) {
-      st.srvLido = lido; guardarSnapshot(d); guardarDia(d.dia);
+      st.srvLido = lido; guardarSnapshot(d, foto); guardarDia(d.dia);
       st.srvGeracao = geracao;
       if (!st.servidor) { st.servidor = true; mostrar(); avisarSituacao(); }
       mudou();
     }
+    marcarCoberturaServidor(st.parcial ? "parcial" : "pronto", geracao);
     return true;
   }
   let leituraServidor = 0;
@@ -290,8 +350,16 @@ const Ponte = (() => {
         if (leitura !== leituraServidor) return;
         if (!mesmoAndar()) espera = SRV_ATIVO;
         else if (!r.ok || texto.length > 4 << 20) { espera = SRV_ERRO; aplicarServidor(null, geracao); }
-        else if ((ativo = aplicarServidor(JSON.parse(texto), geracao))) espera = SRV_ATIVO;
-      } catch (e) { espera = mesmoAndar() ? SRV_ERRO : SRV_ATIVO; }
+        else {
+          const d = JSON.parse(texto);
+          if (!d || (d.ativo !== false && (d.ativo !== true || !Array.isArray(d.moradores)))) throw new Error("Espelho inválido");
+          if ((ativo = aplicarServidor(d, geracao))) espera = SRV_ATIVO;
+        }
+      } catch (e) {
+        if (leitura !== leituraServidor) return;
+        espera = mesmoAndar() ? SRV_ERRO : SRV_ATIVO;
+        if (mesmoAndar()) marcarCoberturaServidor(espelhoAtual() ? "desatualizado" : "indisponivel", geracao);
+      }
     }
     if (leitura !== leituraServidor) return;
     clearTimeout(st.srvTimer);
@@ -424,11 +492,36 @@ const Ponte = (() => {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar); else iniciar();
 
   const moradores = () => leituraDisponivel() ? [...st.moradores.values()] : [];
+  function leituraDireta() {
+    if (st.situacao !== "ligada") return null;
+    if (!st.snapshotDireto || st.cobertura && st.geracaoProvaDireta !== geracaoAndar()) return "carregando";
+    return st.parcial ? "parcial" : "pronto";
+  }
+  function leituraFila() {
+    const direta = leituraDireta();
+    if (direta) return direta;
+    if (espelhoAtual()) {
+      if (st.srvCobertura === "desatualizado" || Date.now() >= st.srvFrescoAte) return "desatualizado";
+      return st.parcial || st.situacao === "sem-ponte" ? "parcial" : "pronto";
+    }
+    if (st.situacao === "sem-ponte") return "indisponivel";
+    if (st.situacao === "conectando" || st.srvCoberturaGeracao !== geracaoAndar()) return "carregando";
+    return st.srvCobertura === "pronto" || st.srvCobertura === "parcial" ? "carregando" : st.srvCobertura;
+  }
+  function coberturaFontes() {
+    const leitura = leituraFila();
+    return st.cobertura && (leitura === "pronto" || leitura === "parcial") ? { tucano: { ...st.cobertura.tucano } } : null;
+  }
   const ws = id => leituraDisponivel() ? st.workspaces.get(id) : undefined;
   // o tucaninho leva o nome do setor dele (quem.setor, para o sprite): resolvido na hora, porque o morador pode chegar
   // antes do snapshot que traz o Ninho
   const comSetor = m => (m.provedor === "Tucano" ? { ...m, setor: ws(m.workspace)?.bands.get(m.band) || "" } : m);
-  return { terminais: () => moradores().map(comSetor),
+  const terminais = () => moradores().map(comSetor);
+  function terminaisParaFila(lista = terminais()) {
+    // Uma fonte sem leitura nova não ganha pendências atuais só porque a foto antiga ainda está no mapa.
+    return st.cobertura?.tucano?.estado === "indisponivel" ? lista.filter(t => t.provedor !== "Tucano") : lista;
+  }
+  return { terminais, terminaisParaFila,
     versao: () => st.v, situacao,
     // fonte ativa: a ponte deste computador ligada, ou a de outra máquina pelo espelho; conferida: já houve a 1ª leitura
     // com token, a conferência espera também a 1ª saída do WebSocket local (ligou ou falhou), senão a faixa piscaria
@@ -439,7 +532,7 @@ const Ponte = (() => {
       if (!podeDireto() || coberta() || window.Brincar?.demo || !st.token || st.ws?.readyState !== 1 || st.situacao !== "ligada") return null;
       return new WebSocket(URL_PONTE, [PROTOCOLO, "token." + st.token]);
     },
-    leituraDireta: () => st.situacao !== "ligada" ? null : !st.snapshotDireto ? "carregando" : st.moradores.size < MAX ? "pronto" : "parcial",
+    leituraDireta, leituraFila, coberturaFontes,
     texto: () => (SITUACOES[situacao()] || SITUACOES.desligada)[0],
     // responder pelo escritório: os pedidos ainda no prazo de um terminal, se quem está aqui decide
     podeDecidir: () => st.decide,

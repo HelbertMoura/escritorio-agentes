@@ -157,6 +157,98 @@ func TestLeitorLeESoChamaAListaFixa(t *testing.T) {
 	}
 }
 
+func TestCoberturaDistingue24ObservadosDe25ComCorte(t *testing.T) {
+	f := novoFalso(t)
+	now := time.Now()
+	l := &leitor{op: padroes(Opcoes{Agora: func() time.Time { return now }}), cliente: NovoCliente(f.config()), vistoEm: map[string]time.Time{}}
+	set := func(n int) {
+		f.mudar(func() {
+			agentes := []any{map[string]any{"id": "arquivado", "name": "Não entra", "archived": true}}
+			for i := range n {
+				agentes = append(agentes, map[string]any{"id": fmt.Sprint("ag_", i), "name": fmt.Sprint("A", i)})
+			}
+			f.estado["agents"] = agentes
+		})
+	}
+	set(24)
+	l.ciclo(context.Background())
+	if r := l.atual.Cobertura; r.Estado != "pronto" || r.Observados != 24 || r.Visiveis != 24 || r.Motivo != "" {
+		t.Fatalf("um 24 bem observado não é corte: %+v", r)
+	}
+	set(25)
+	now = now.Add(l.op.PassoEquipe)
+	l.ciclo(context.Background())
+	if r := l.atual.Cobertura; r.Estado != "parcial" || r.Observados != 25 || r.Visiveis != 24 || r.Motivo != "teto_fonte" {
+		t.Fatalf("25 observados com corte do mapa: %+v", r)
+	}
+}
+
+func TestCoberturaNaoRenovaFotoQuandoSoGetStateFunciona(t *testing.T) {
+	f := novoFalso(t)
+	now := time.Now()
+	l := &leitor{op: padroes(Opcoes{Agora: func() time.Time { return now }}), cliente: NovoCliente(f.config()), vistoEm: map[string]time.Time{}}
+	f.execucoes = []map[string]any{execucao("Ana", "waiting_input", now, -1)}
+	l.ciclo(context.Background())
+	boa := l.boa
+	if got := l.atual.Cobertura.Estado; got != "pronto" {
+		t.Fatalf("foto inicial: %s", got)
+	}
+	f.mudar(func() {
+		f.falhaRuns = 500
+		f.estado["agents"] = []any{}
+	})
+	now = now.Add(l.op.PassoEquipe)
+	l.ciclo(context.Background())
+	if !l.boa.Equal(boa) || l.atual.Workspace == nil || len(l.atual.Moradores) != 3 {
+		t.Fatalf("o get_state sozinho mudou a última foto: %+v, %v", l.atual, l.boa)
+	}
+	if got := l.atual.Cobertura; got.Estado != "indisponivel" || got.Motivo != "leitura_incompleta" || got.Observados != 3 || got.Visiveis != 3 {
+		t.Fatalf("os números preservados são da foto anterior: %+v", got)
+	}
+	l.expirar(boa.Add(l.op.Fora))
+	if got := l.atual.Cobertura; got.Estado != "indisponivel" || got.Motivo != "fora" || got.Observados != 0 || got.Visiveis != 0 || l.atual.Workspace != nil {
+		t.Fatalf("o quadro expirado não é zero confirmado: %+v", got)
+	}
+	f.mudar(func() {
+		f.falhaRuns = 0
+		f.execucoes = nil // a recuperação vazia exige também uma leitura sem execuções
+	})
+	l.ciclo(context.Background())
+	if got := l.atual.Cobertura; got.Estado != "pronto" || got.Observados != 0 || got.Visiveis != 0 {
+		t.Fatalf("zero só depois das duas leituras: %+v", got)
+	}
+}
+
+func TestCoberturaDaJanelaDeExecucoesNoTeto(t *testing.T) {
+	f := novoFalso(t)
+	now := time.Now()
+	l := &leitor{op: padroes(Opcoes{Agora: func() time.Time { return now }}), cliente: NovoCliente(f.config()), vistoEm: map[string]time.Time{}}
+	for range 100 {
+		f.execucoes = append(f.execucoes, execucao("Ana", "done", now, 1))
+	}
+	l.ciclo(context.Background())
+	if got := l.atual.Cobertura; got.Estado != "parcial" || got.Motivo != "leitura_incompleta" || got.Observados != 3 || got.Visiveis != 3 {
+		t.Fatalf("a janela recente no limite não prova completude: %+v", got)
+	}
+}
+
+func TestCoberturaDeEsperaSemAgenteNaEquipeObservada(t *testing.T) {
+	f := novoFalso(t)
+	now := time.Now()
+	l := &leitor{op: padroes(Opcoes{Agora: func() time.Time { return now }}), cliente: NovoCliente(f.config()), vistoEm: map[string]time.Time{}}
+	f.execucoes = []map[string]any{execucao("Agente novo", "waiting_approval", now, -1), execucao("Ana", "waiting_input", now, -1)}
+	l.ciclo(context.Background())
+	if got := l.atual.Cobertura; got.Estado != "parcial" || got.Motivo != "leitura_incompleta" || got.Observados != 3 || got.Visiveis != 3 {
+		t.Fatalf("espera ativa sem associação indica leitura incompleta: %+v", got)
+	}
+	for _, m := range l.atual.Moradores {
+		if m.ID == "tucano:ag_ana" && m.Estado == mundo.EsperandoResposta {
+			return
+		}
+	}
+	t.Fatal("uma espera reconhecida continua visível")
+}
+
 func TestLeitorEntregaSoMudancasEReforca(t *testing.T) {
 	f := novoFalso(t)
 	l := rodar(t, f.config(), Opcoes{PassoEquipe: time.Hour})

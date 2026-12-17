@@ -33,6 +33,7 @@ type falso struct {
 	talk       bool                        // o tools/list mostra o send_message
 	cursor     string                      // o nextCursor do tools/list
 	status     int                         // diferente de zero: responde este status
+	falhaRuns  int                         // erro só no list_runs, com get_state funcionando
 	retryAfter string                      // com o status
 	cerca      func(corpo string) string   // troca o texto do get_state
 	cru        func(w http.ResponseWriter) // responde no lugar de tudo
@@ -130,6 +131,10 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			res = texto(cerca(string(b)))
 		case "list_runs":
+			if f.falhaRuns != 0 {
+				w.WriteHeader(f.falhaRuns)
+				return
+			}
 			runs := f.execucoes
 			if runs == nil {
 				runs = []map[string]any{}

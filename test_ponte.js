@@ -501,5 +501,114 @@ assert.equal(religar().ms, 6000, "a espera dobra");
     assert.equal(atual, TOKEN, "o token anterior permanece ativo");
   }
 
+  {
+    respostaSrv = { status: 200, corpo: JSON.stringify({ ativo: false }) };
+    const q = criar(TOKEN), socket = abertos[0];
+    socket.onopen();
+    assert.equal(q.Ponte.leituraFila(), "carregando");
+    const tirarFoto = moradores => mensagem(socket, { v: 1, tipo: "snapshot", moradores });
+    const vinteQuatro = Array.from({ length: 24 }, (_, i) => morador("maus" + i, "ocioso", { provedor: "mausbot" }));
+    tirarFoto(vinteQuatro.slice(1));
+    assert.equal(q.Ponte.leituraFila(), "pronto");
+    tirarFoto([...vinteQuatro.slice(1), vinteQuatro[1]]);
+    assert.equal(q.Ponte.leituraFila(), "parcial", "não declara completo se a normalização reduziu os registros");
+    tirarFoto(vinteQuatro);
+    assert.equal(q.Ponte.leituraDireta(), "parcial");
+    mensagem(socket, { v: 1, tipo: "saiu", id: "maus0" });
+    assert.equal(q.Ponte.leituraFila(), "parcial", "um delta não garante que todos os moradores foram observados");
+    tirarFoto(vinteQuatro.slice(1));
+    assert.equal(q.Ponte.leituraFila(), "pronto");
+    const vizinhos = Array.from({ length: 47 }, (_, i) => morador("local" + i, "ocioso"));
+    tirarFoto(vizinhos);
+    assert.equal(q.Ponte.leituraFila(), "pronto");
+    mensagem(socket, { v: 1, tipo: "morador", morador: morador("local47", "ocioso") });
+    assert.equal(q.Ponte.leituraFila(), "parcial");
+    tirarFoto([...vizinhos, morador("local47", "ocioso"), morador("local48", "esperando_permissao")]);
+    assert.equal(q.Ponte.leituraFila(), "parcial");
+    assert.equal(q.Ponte.terminais().some(d => d.id === "local48"), false, "sem prometer cobertura fora do teto");
+    tirarFoto([]);
+    assert.equal(q.Ponte.leituraFila(), "pronto");
+    socket.onclose();
+    assert.equal(q.Ponte.leituraFila(), "indisponivel");
+  }
+  {
+    respostaSrv = { status: 200, corpo: JSON.stringify({ ativo: true, parcial: true, moradores: [morador("m1", "esperando_resposta")] }) };
+    const q = criar(null);
+    await solta();
+    assert.equal(q.Ponte.leituraFila(), "parcial");
+    assert.equal(q.Ponte.terminais()[0].estado, "pergunta");
+    respostaSrv = { status: 200, corpo() { throw new Error("rede interrompida"); } };
+    await q.Ponte.atualizarEspelho();
+    assert.equal(q.Ponte.leituraFila(), "desatualizado");
+    assert.equal(q.Ponte.terminais()[0].estado, "pergunta", "mantém a última leitura sinalizada");
+    respostaSrv = { status: 200, corpo: JSON.stringify({ ativo: false, leitura: "indisponivel" }) };
+    await q.Ponte.atualizarEspelho();
+    assert.equal(q.Ponte.leituraFila(), "indisponivel");
+    assert.equal(q.Ponte.terminais().length, 0);
+    for (const formatoInvalido of [{}, { ativo: true }]) {
+      respostaSrv = { status: 200, corpo: JSON.stringify(formatoInvalido) };
+      await q.Ponte.atualizarEspelho();
+      assert.equal(q.Ponte.leituraFila(), "indisponivel", "uma resposta incompleta não confirma que o espelho foi desligado");
+    }
+  }
+
+  {
+    respostaSrv = { status: 200, corpo: JSON.stringify({ ativo: false }) };
+    const q = criar(TOKEN), socket = abertos[0];
+    socket.onopen();
+    const moradores = Array.from({ length: 24 }, (_, i) => morador("tucano" + i, "ocioso", { provedor: "tucano" }));
+    const tirarFoto = cobertura => mensagem(socket, { v: 1, tipo: "snapshot", moradores, ...(cobertura === undefined ? {} : { cobertura }) });
+    const prova = { tucano: { estado: "pronto", observados: 24, visiveis: 24 } };
+    tirarFoto(prova);
+    assert.equal(q.Ponte.leituraFila(), "pronto", "a prova supera só o cap exato da fonte");
+    assert.equal(q.Ponte.coberturaFontes()?.tucano?.visiveis, 24);
+    mensagem(socket, { v: 1, tipo: "snapshot", moradores: [morador("tucano0", "ocioso"), ...moradores], cobertura: prova });
+    assert.notEqual(q.Ponte.terminais().find(t => t.id === "tucano0")?.provedor, "Tucano", "o primeiro ID prevalece como no espelho");
+    assert.equal(q.Ponte.coberturaFontes(), null, "uma colisão de IDs não permite ligar a prova ao outro provedor");
+    assert.equal(q.Ponte.leituraFila(), "parcial");
+    tirarFoto(prova);
+    mensagem(socket, { v: 1, tipo: "morador", morador: { ...moradores[0], estado: "esperando_resposta" } });
+    assert.equal(q.Ponte.coberturaFontes()?.tucano?.estado, "pronto", "delta de estado não muda a cobertura");
+    q.Andar.definir("bbbbbbbb");
+    assert.equal(q.Ponte.coberturaFontes(), null, "a prova direta não atravessa andares");
+    assert.equal(q.Ponte.leituraFila(), "carregando");
+    tirarFoto(prova);
+    assert.equal(q.Ponte.coberturaFontes()?.tucano?.visiveis, 24);
+    tirarFoto({ tucano: { ...prova.tucano, estado: "parcial", motivo: "teto_fonte" } });
+    assert.equal(q.Ponte.coberturaFontes(), null, "o teto de listagem exige que pelo menos um observado não caiba");
+    tirarFoto({ tucano: { ...prova.tucano, estado: "parcial", motivo: "teto_ponte" } });
+    assert.equal(q.Ponte.coberturaFontes(), null, "o teto da ponte exige corte real da amostra");
+    tirarFoto({ tucano: { ...prova.tucano, motivo: "invasor" } });
+    assert.equal(q.Ponte.coberturaFontes(), null, "campo inválido não herda prova anterior");
+    assert.equal(q.Ponte.leituraFila(), "parcial");
+    tirarFoto(prova);
+    mensagem(socket, { v: 1, tipo: "saiu", id: "tucano0" });
+    assert.equal(q.Ponte.coberturaFontes(), null, "delta de Tucano não prova cobertura da foto nova");
+    assert.equal(q.Ponte.leituraFila(), "parcial");
+    tirarFoto();
+    assert.equal(q.Ponte.coberturaFontes(), null);
+    assert.equal(q.Ponte.leituraFila(), "parcial", "produtor legado preserva a heurística");
+  }
+
+  {
+    const moradores = [morador("tucano1", "esperando_resposta", { provedor: "tucano" })];
+    const prova = { tucano: { estado: "parcial", observados: 1, visiveis: 1, motivo: "leitura_incompleta" } };
+    respostaSrv = espelho(moradores, { cobertura: prova });
+    const q = criar(null);
+    await solta();
+    assert.equal(q.Ponte.leituraFila(), "parcial");
+    assert.equal(q.Ponte.coberturaFontes()?.tucano?.motivo, "leitura_incompleta");
+    const v = q.Ponte.versao();
+    respostaSrv = espelho(moradores, { cobertura: { tucano: { ...prova.tucano, estado: "indisponivel" } } });
+    await q.Ponte.atualizarEspelho();
+    assert.ok(q.Ponte.versao() > v, "uma mudança só na cobertura deve notificar");
+    assert.equal(q.Ponte.coberturaFontes()?.tucano?.estado, "indisponivel");
+    assert.equal(q.Ponte.terminais().length, 1, "a foto anterior ainda pode ser exibida no mapa");
+    assert.equal(q.Ponte.terminaisParaFila().length, 0, "mas uma espera antiga do Tucano não entra na fila atual");
+    respostaSrv = { status: 200, corpo() { throw new Error("rede interrompida"); } };
+    await q.Ponte.atualizarEspelho();
+    assert.equal(q.Ponte.coberturaFontes(), null, "não serve prova de um espelho desatualizado");
+  }
+
   console.log("test_ponte.js: ok");
 })().catch(e => { console.error(e); process.exit(1); });

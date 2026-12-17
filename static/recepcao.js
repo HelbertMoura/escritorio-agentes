@@ -3,19 +3,30 @@
 // Sem dependência do app.js — funções puras e um controlador de abrir/fechar para poder testar sem navegador.
 "use strict";
 (function (global) {
-  // Uma pendência de agente é um trabalho em waiting_*; a chave do run evita contar o mesmo pedido duas vezes.
+  const tipoEsperaAgente = s => s === "waiting_input" ? "pergunta" : s === "waiting_approval" ? "aprovacao" : null;
+  const esperaNaoClassificada = s => typeof s === "string" && s.startsWith("waiting_") && !tipoEsperaAgente(s);
+  function esperasNaoClassificadas(estado) {
+    const vistos = new Set();
+    // trabalhos mostra só uma tarefa por agente; tarefas conserva os status dos demais runs.
+    for (const lista of [estado?.trabalhos, estado?.tarefas]) for (const t of Array.isArray(lista) ? lista : []) {
+      if (esperaNaoClassificada(t?.status)) vistos.add(t.run_id ? "run:" + t.run_id :
+        "ag:" + (t.agente_id || "") + "|" + (t.started_at || t.inicio || ""));
+    }
+    return vistos.size;
+  }
+
+  // A chave do run evita contar o mesmo pedido duas vezes.
   function chaveAgente(t) {
     if (t.run_id != null) return "run:" + t.run_id;
     if (t.id != null) return "id:" + t.id;
     return "ag:" + (t.agente_id != null ? t.agente_id : "") + "|" + (t.rotulo || "") + "|" + (t.inicio || t.started_at || t.desde || "");
   }
 
-  // Os arrays chegam JÁ filtrados pela fonte (renders atuais do widget). Aqui só tiramos a duplicata, sem refiltrar
-  // nem buscar nada: a contagem do atalho é a mesma do widget, inclusive para os terminais da ponte.
+  // Cada aprovação/pergunta conhecida tem uma chave. Estado novo não entra na fila de ações.
   function pendentes(agentesFonte, terminaisFonte) {
     const agentes = [], vistos = new Set();
     for (const t of Array.isArray(agentesFonte) ? agentesFonte : []) {
-      if (!t) continue;
+      if (!tipoEsperaAgente(t?.status)) continue;
       const k = chaveAgente(t);
       if (vistos.has(k)) continue;
       vistos.add(k); agentes.push(t);
@@ -37,9 +48,9 @@
   // Um terminal tem uma linha e pode corresponder a vários tipos de pedido da ficha.
   function normalizarFila(agentes, terminais, pedidosDoTerminal) {
     const fila = [
-      ...agentes.map(dado => ({
+      ...agentes.filter(dado => tipoEsperaAgente(dado?.status)).map(dado => ({
         id: chaveAgente(dado), origem: "agentes", dado,
-        tipos: [dado.status === "waiting_input" ? "pergunta" : "aprovacao"],
+        tipos: [tipoEsperaAgente(dado.status)],
         desde: horario(dado.desde, dado.inicio, dado.started_at),
       })),
       ...terminais.map(dado => {
@@ -87,6 +98,26 @@
     if (situacao === "carregando") return "carregando";
     if (situacao === "pronto") return "sem-pendencias";
     return "indisponivel";
+  }
+  function avisoEsperaNaoClassificada(total) {
+    return total > 0 ? (total === 1 ? "1 espera não classificada, sem ação disponível." :
+      total + " esperas não classificadas, sem ação disponível.") : "";
+  }
+  function resumoFila(situacao, total, naoClassificadas = 0) {
+    const completa = situacao === "pronto" && !naoClassificadas;
+    const avisos = {
+      parcial: "Leitura parcial. Pode haver pendências fora da lista.",
+      desatualizado: "Inclui dados da última leitura de pelo menos uma fonte. Confira a origem.",
+      indisponivel: "Sem leitura completa das fontes agora.",
+      carregando: "Ainda conferindo as fontes.",
+      desligada: "Nenhuma fonte ligada para conferir a fila.",
+    };
+    const aviso = completa ? "" : [situacao === "pronto" ? avisos.parcial : avisos[situacao] || avisos.indisponivel,
+      avisoEsperaNaoClassificada(naoClassificadas)].filter(Boolean).join(" ");
+    const quantidade = total === 1 ? "1 pendência" : total + " pendências";
+    const rotulo = total ? (completa ? quantidade : quantidade + (total === 1 ? " visível" : " visíveis") + " · " + aviso)
+      : completa ? "nenhuma pendência" : aviso;
+    return { completa, rotulo, aviso };
   }
 
   function cruza(x, y, w, h, r) {
@@ -157,6 +188,7 @@
     return { abrir, fechar, alternar, estaAberto: () => aberto };
   }
 
-  global.Recepcao = { pendentes, normalizarFila, filtrarFila, identidadePendencia, localizarPendencia, juntarPonteDireta, proximaPendencia, classeVazio,
+  global.Recepcao = { pendentes, normalizarFila, filtrarFila, identidadePendencia, localizarPendencia, juntarPonteDireta, proximaPendencia, classeVazio, resumoFila,
+    tipoEsperaAgente, esperaNaoClassificada, esperasNaoClassificadas, avisoEsperaNaoClassificada,
     encaixar, criar, marcarFichaDaRecepcao, consumirFichaDaRecepcao };
 })(typeof window !== "undefined" ? window : globalThis);

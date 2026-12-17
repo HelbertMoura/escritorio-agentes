@@ -146,6 +146,62 @@ func TestTucanoDesligadoNaDemo(t *testing.T) {
 	s.lerTucano(ctx)
 }
 
+func TestCoberturaTucanoMudaMesmoSemMudarOsMoradoresERespeitaEspelho(t *testing.T) {
+	a := subir(t, Opcoes{}, false)
+	c, _, err := a.conectar(t, comToken())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ler(t, c) // snapshot inicial
+	ler(t, c) // dia
+	r := ninho(mundo.EsperandoResposta, "a")
+	r.Cobertura = mundo.Cobertura{Estado: "pronto", Observados: 1, Visiveis: 1}
+	a.s.definirTucano(r)
+	ler(t, c) // novo morador
+	snap := ler(t, c)
+	validar := func(s map[string]any, estado, motivo string) {
+		t.Helper()
+		fontes, _ := s["cobertura"].(map[string]any)
+		v, _ := fontes["tucano"].(map[string]any)
+		if v["estado"] != estado || v["observados"] != float64(1) || v["visiveis"] != float64(1) ||
+			(motivo == "" && v["motivo"] != nil) || (motivo != "" && v["motivo"] != motivo) {
+			t.Fatalf("cobertura: %v", s)
+		}
+	}
+	validar(snap, "pronto", "")
+	r.Cobertura.Estado, r.Cobertura.Motivo = "indisponivel", "leitura_incompleta"
+	a.s.definirTucano(r)
+	validar(ler(t, c), "indisponivel", "leitura_incompleta")
+	r.Moradores = ninho(mundo.EsperandoResposta, "b").Moradores
+	a.s.definirTucano(r) // troca os IDs mantendo workspace e contagens
+	if m := ler(t, c); m["tipo"] != "morador" {
+		t.Fatalf("morador novo: %v", m)
+	}
+	if m := ler(t, c); m["tipo"] != "saiu" {
+		t.Fatalf("morador anterior: %v", m)
+	}
+	validar(ler(t, c), "indisponivel", "leitura_incompleta")
+	for _, antiga := range []bool{false, true} {
+		b, err := a.s.corpoDoEspelho(ConfigEspelho{}, antiga)
+		var d map[string]any
+		if err != nil || json.Unmarshal(b, &d) != nil {
+			t.Fatalf("espelho: %s %v", b, err)
+		}
+		validar(d, "indisponivel", "leitura_incompleta")
+	}
+}
+
+func TestCoberturaTucanoAposTetoAgregado(t *testing.T) {
+	s := Novo(Opcoes{})
+	s.tucano = ninho(mundo.Ocioso, "a", "b")
+	s.tucano.Cobertura = mundo.Cobertura{Estado: "pronto", Observados: 2, Visiveis: 2}
+	visiveis := append(make([]mundo.Morador, 47), s.tucano.Moradores...)
+	r := s.coberturaSnapshot(visiveis)["tucano"]
+	if r.Estado != "parcial" || r.Motivo != "teto_ponte" || r.Observados != 2 || r.Visiveis != 1 {
+		t.Fatalf("a ponte só deixa um tucaninho à vista: %+v", r)
+	}
+}
+
 // saida junta o log sem corrida.
 type saida struct {
 	mu sync.Mutex

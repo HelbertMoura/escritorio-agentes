@@ -96,7 +96,10 @@ h1 em {
   line-height: 1.55;
   margin: 24px 0 32px;
 }
-.convites { display: flex; gap: 16px; }
+.convites { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; max-width: min(48vw, 520px); }
+.convites .visita { margin-right: auto; }
+.convites .instalar-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 700; }
+.convites .assistir { min-height: 44px; }
 .convites .botao span { font-size: 1.5rem; line-height: 1; }
 .assistir { gap: 10px; background: var(--ceu); }
 .assistir span { border-block: 7px solid transparent; border-left: 11px solid var(--ambar); }
@@ -227,7 +230,8 @@ details p { padding-left: 0; }
   .chamada { padding: 36px 0 0; }
   h1 { margin-inline: auto; font-size: clamp(2.625rem, 12vw, 4rem); }
   .chamada p { width: min(100%, 456px); margin: 20px auto 24px; font-size: 1.0625rem; line-height: 1.48; }
-  .convites { justify-content: center; }
+  .convites { justify-content: center; max-width: none; }
+  .convites .visita { flex-basis: min(100%, 310px); justify-content: center; margin: 0; }
   .convites a { min-height: 52px; }
   .assistir small { display: inline; }
   .paisagem { position: relative; width: 166%; margin: 16px 0 0; align-self: flex-end; }

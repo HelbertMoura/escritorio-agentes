@@ -59,10 +59,12 @@ class ChangelogReal(unittest.TestCase):
     def test_entradas_titulos_e_secoes(self):
         primeira = self.entradas[0]
         self.assertEqual((primeira["titulo"], primeira["versao"], primeira["data"]),
-                         ("Cada projeto, um prédio", e.VERSAO, "2026-12-16"))
+                         ("Saiba o que pede sua atenção", e.VERSAO, "2026-12-17"))
         secao_padrao = ["Adicionado", "Mudado", "Corrigido"]
         secao_seguranca = secao_padrao + ["Segurança"]
         historico = [
+            ("Cada projeto, um prédio", "3.2.0", "2026-12-16",
+             ["Cidade e missões", "Escritório e Mundo", "TV e replay", "Corrigido"]),
             ("Cotas na ponte e histórico local da Mesa", "3.1.0", "2026-12-16", ["Adicionado", "Segurança"]),
             ("Cinco fontes e uma mesa de agentes", "3.0.0", "2026-12-12",
              ["Seu time no mapa", "Reuniões e decisões", "Conexão e custos"]),
@@ -73,10 +75,9 @@ class ChangelogReal(unittest.TestCase):
              secao_padrao + ["Agradecimentos"]),
             ("Festas pelo mundo e os tucaninhos", "2.4.0", "2026-11-28", secao_padrao),
             ("O escritório mais leve e seguro", "2.3.0", "2026-11-22", secao_seguranca),
-            ("Responder do escritório", "2.2.0", "2026-11-20", secao_seguranca),
         ]
         self.assertEqual([s["nome"] for s in primeira["secoes"]],
-                         ["Cidade e missões", "Escritório e Mundo", "TV e replay", "Corrigido"])
+                         secao_padrao)
         self.assertEqual([(ent["titulo"], ent["versao"], ent["data"], [s["nome"] for s in ent["secoes"]])
                           for ent in self.entradas[1:]], historico)
         # o teto de 10 deixa de fora as entradas mais antigas
@@ -91,16 +92,16 @@ class ChangelogReal(unittest.TestCase):
 
     def test_itens_em_markdown_cru_e_links_so_do_repositorio(self):
         itens = [i for ent in self.entradas for sec in ent["secoes"] for i in sec["itens"]]
-        self.assertTrue(itens[0].startswith("**Abra Cidade**"))
-        self.assertTrue(itens[1].startswith("**Planeje uma missão**"))
-        self.assertTrue(itens[2].startswith("**Continue em outro dispositivo**"))
+        self.assertTrue(itens[0].startswith("**Destrave o dia:**"))
+        self.assertTrue(itens[1].startswith("**Farol de entrega:**"))
+        self.assertTrue(itens[2].startswith("**Recepção:**"))
         self.assertTrue(any(i.startswith("**Cotas na ponte e barra de uso ao vivo:**") for i in itens))
         self.assertTrue(any(i.startswith("**Térreo renovado:**") for i in itens))
         self.assertFalse(any("] (" in i for i in itens))   # nenhum "](" do changelog real foi desarmado
         todos = [u for i in itens for u in links(i)]
         self.assertTrue(todos)
         self.assertTrue(all(u.startswith(REPO) for u in todos), todos)
-        self.assertIn(REPO + "blob/main/README.pt-BR.md#responder-uma-pergunta", todos)   # o relativo ./README…
+        self.assertNotIn(REPO + "blob/main/README.pt-BR.md#responder-uma-pergunta", todos)   # o relativo ./README…
         self.assertIn(REPO + "blob/main/README.pt-BR.md#modo-apresentação", todos)   # âncora com acento
         self.assertIn(REPO + "blob/main/docs/provedores.md", todos)
         self.assertFalse(any("./" in u for u in todos))

@@ -48,6 +48,25 @@ const Fontes = (() => {
     if (s === "conectando" || s === "sem-ponte") return { estado: RECONECTANDO, detalhe: "aguardando nova tentativa" };
     return { estado: DESLIGADA };
   }
+  // O rodapé pode estar conectado com dados antigos; a fila exige prova de uma leitura recente e completa.
+  function coberturaFila(estado, ponte, erroServidor = false, demo = false, agentesConfigurado) {
+    const temFoto = Number.isFinite(Date.parse(estado?.atualizado));
+    const conexao = estado?.conexao;
+    let agentes = "indisponivel";
+    if (demo) agentes = "pronto";
+    else if (erroServidor) agentes = temFoto ? "desatualizado" : "indisponivel";
+    else if (conexao === "sem_conexao") agentes = agentesConfigurado === false ? "desligada" : "indisponivel";
+    else if (!estado || conexao === "carregando" || conexao === "conferindo") agentes = "carregando";
+    else if (temFoto && (conexao === "pausa" || conexao === "falha" || conexao === "conectado")) {
+      agentes = conexao !== "conectado" || vencida(estado) || estado.erro ? "desatualizado" :
+        estado.leitura_completa === true ? "pronto" : "parcial";
+    }
+    return { agentes, ponte: Object.hasOwn(DO_SERVIDOR, ponte) ? ponte : "indisponivel" };
+  }
+  function situacaoFila(fontes) {
+    const estados = Object.values(fontes);
+    return ["desatualizado", "parcial", "indisponivel", "carregando", "pronto"].find(s => estados.includes(s)) || "desligada";
+  }
   // o Tucano não tem conexão própria: chega pela ponte, então só está ligado com tucaninhos no mapa
   function doTucano(ponte, n) {
     if (n > 0) return { estado: LIGADA };
@@ -57,6 +76,6 @@ const Fontes = (() => {
   // as fontes que ainda não existem aparecem desligadas, sem alarme
   const emBreve = () => ({ estado: DESLIGADA, detalhe: "Em breve" });
   return { LIGADA, DESLIGADA, RECONECTANDO, INDISPONIVEL, DESATUALIZADO, PARCIAL, CARREGANDO,
-    doServidor, rotulo, tipo, texto, vencida, doConexao, daPonte, doTucano, emBreve };
+    doServidor, rotulo, tipo, texto, vencida, doConexao, daPonte, coberturaFila, situacaoFila, doTucano, emBreve };
 })();
 window.Fontes = Fontes;

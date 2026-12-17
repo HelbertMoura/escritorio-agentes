@@ -8,17 +8,31 @@
 
 *Antes chamado Escritório de agentes. Agora junta também o Escritório Vivo.*
 
-**Veja quem está na mesa, quem joga sinuca na sala comunal e quem espera a sua aprovação. Só leitura (fora do modo opcional de responder), a cada 30 segundos, sem IA e sem gastar tokens.**
+**Veja quem está na mesa, quem joga sinuca na sala comunal e quem espera a sua aprovação. Consultar o mapa não chama modelos de IA nem gasta tokens.**
 
 [![Licença: AGPL-3.0](https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-blue)](./LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776ab?labelColor=1a1a1d)
 ![Sem build](https://img.shields.io/badge/front--end-JS%20puro%20%2B%20canvas-f7df1e?labelColor=1a1a1d)
 [![Feito para o agentes.chat](https://img.shields.io/badge/feito%20para-agentes.chat-f5b83d?labelColor=1a1a1d)](https://agentes.chat)
 
+[Comece aqui: tour e instalação](#primeiros-passos)
+
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="./docs/screenshots/01-escritorio-dia.png">
   <img src="./docs/demo.gif" alt="Demonstração animada do escritório no modo demonstração, com agentes fictícios: o mapa em pixel art de dia, com agentes andando e trabalhando; a câmera aproxima de um agente com um balão de pergunta '?'; depois o cursor vai até um pedido da lista Esperando você (um clique leva até esse agente). Legendas curtas explicam cada passo." width="900">
 </picture>
+
+</div>
+
+## Primeiros passos
+
+1. **Experimente sem conta.** Abra o [tour local](#tour-local) com dados fictícios. Encontre quem precisa de você, o que está esperando e onde revisar.
+2. **Conecte uma fonte em modo leitura.** Na [sua instalação](#instalar-a-versão-publicada), no passo **De onde vêm os seus agentes?**, escolha **Conectar ao agentes.chat**. Autorize apenas leitura e espere a primeira leitura válida: compare um agente e seu estado com o workspace de origem. Não ligue o modo `responder`.
+3. **Ligue ações só se precisar.** A leitura não exige a [ponte local](#ponte-local-os-terminais-deste-computador), o espelho, permissões remotas ou chaves de bots. A configuração da ponte pode instalar hooks que habilitam decisões neste PC; veja o plano com `ponte setup --plano` antes de aplicar.
+
+Quer avaliar o primeiro uso com voluntários? Use a [ficha manual do piloto](./docs/piloto-primeiro-uso.md).
+
+<div align="center">
 
 [Já usa o Maestri?](#já-usa-o-maestri) · [Recursos](#recursos) · [Capturas](#capturas) · [Instalar](#instalar) · [Andares](#andares-vários-workspaces-no-mesmo-prédio) · [Equipe](#equipe) · [Personalizar](#personalizar-white-label) · [Vida social](#vida-social) · [Zeladoria](#zeladoria) · [Rádio da firma](#rádio-da-firma) · [Modo construção](#modo-construção) · [Modo TV](#modo-tv) · [Modo apresentação](#modo-apresentação) · [App instalável](#app-instalável-pwa) · [Visitantes](#visitantes) · [Visitas por convite](#visitas-por-convite) · [Ponte local](#ponte-local-os-terminais-deste-computador) · [Jornal](#jornal) · [Time-lapse](#time-lapse) · [Avisar no celular](#avisar-no-celular) · [Segurança](#segurança) · [Arquitetura](#arquitetura) · [Desenvolvimento](#desenvolvimento) · [Histórico de mudanças](./CHANGELOG.pt-BR.md) · [Contribuir](./CONTRIBUTING.md) · [Código de conduta](./CODE_OF_CONDUCT.md)
 
@@ -98,10 +112,12 @@ O passo a passo, com o comando de cada sistema, está em [Ponte local](#ponte-lo
 - **Projetos e missões** — Crie um projeto e escolha a fachada e o ambiente. Selecione os retratos e use **+ Missão** ou **Reunir na sala**. Para alterar uma missão aberta, arraste-a até um agente ou marque a equipe e use **Salvar equipe**. Uma dependência pendente impede a entrega. **Bloquear** abre a reunião de emergência. **Transferir** move a missão para outro prédio do mesmo andar. **Replay** percorre os eventos registrados. Com movimento reduzido, escolha cada etapa na lista.
 - **Seu plano nos dispositivos** — Entre com a mesma conta no mesmo andar. A Cidade sincroniza projetos, fachadas, missões, equipes, eventos e respostas pelo servidor a cada cinco segundos enquanto aberta e visível. Se outra tela salvar antes, confira a versão atualizada e refaça sua alteração. Sem conexão, as edições ficam pausadas. Com a conta ainda vazia, **Importar deste navegador** traz o plano antigo deste andar. Faça isso antes de criar o primeiro projeto ou sair da conta. Demonstração e prévia usam planos temporários.
 - **Executar uma missão** — Em um computador com a [ponte local e os destinos configurados](ponte/README.md#10-conversar-com-o-mausbot-e-enviar-tarefas-ao-openbot), abra a missão, use **Automatizar**, escolha o agente e revise o título. **Autorizar envio automático** libera um único envio desse título, que pode consumir créditos. É necessário poder decidir pela ponte no andar, com bloqueio automático desativado. Deixe o escritório visível nesse computador. Você pode fechar a Cidade e liberar a dependência pelo celular. A troca de equipe ou de projeto e a entrega cancelam o agendamento pendente. Para trocar de ponte ou após reiniciá-la, use **Cancelar envio** e autorize de novo.
-- **Conferência** — O recebimento pelo OpenBot não garante a execução da rotina. A resposta do MausBot fica no plano, limitada aos primeiros 4.000 caracteres. Se ainda estiver trabalhando ou aguardando aprovação, acompanhe pelo MausBot. Em caso de envio sem confirmação, confira o provedor. A Cidade não repete a tentativa automaticamente. Use **Entregar** ao conferir o resultado. As tarefas das fontes permanecem intactas. Evite segredos em títulos e respostas.
+- **Conferência** — O recebimento pelo OpenBot não garante a execução da rotina. A resposta do MausBot fica no plano, limitada aos primeiros 4.000 caracteres. Se ainda estiver trabalhando ou aguardando aprovação, acompanhe pelo MausBot. Em caso de envio sem confirmação, confira o provedor. A Cidade não repete a tentativa automaticamente. Em missões automatizadas, use **Conferir entrega → Confirmo a conclusão** só depois de revisar o resultado. Uma dependente já autorizada pode ser enviada ao ser liberada. Para missões manuais, use **Entregar**. As tarefas das fontes permanecem intactas. Evite segredos em títulos e respostas.
+- **Farol de entrega** — Ligue um PR público a um projeto. Uma consulta manual mostra as verificações do commit atual, separadas da entrega da missão. Não aprova PRs nem executa ações no GitHub. [Como interpretar a leitura](./docs/farol-de-entrega.md).
 - **Explorar salas** — A faixa abaixo do mapa mostra a ocupação de cada sala e sinaliza pendências. Use as setas ou selecione uma sala para focar. Selecione a sala ativa para abrir o resumo. O retângulo claro na miniatura acompanha a câmera. Em telas de até 375 px, use as setas e a faixa deslizante. **Ver tudo** (tecla `0`) enquadra o andar inteiro. Quando o prédio fica muito pequeno, toque na sala para aproximar antes de interagir com os objetos.
 - 🎥 **Câmera:** zoom em degraus inteiros (1x, 2x, 3x...) com a roda, a pinça ou os botões, arrastar, duplo clique para focar uma sala, "Ir para…" um agente (`/` ou `Ctrl+K`) e atalhos (`+`, `-`, `0`).
 - **Favoritos:** use **Ir para… → Adicionar** para salvar salas e andares. As salas aparecem no próprio andar, e os atalhos de andar acompanham seu acesso. A lista fica neste navegador, para sua conta nesta instalação.
+- **Gargalos observados agora:** na Cidade, veja as aprovações e perguntas observadas nas fontes deste andar. Leituras parciais não comprovam o total, e dados antigos não contam como pendências atuais. [Como interpretar e testar](./docs/ler-pendencias-e-gargalos.md). Piloto: [Cobertura da ponte no Tucano](./docs/cobertura-da-ponte.md).
 - **Pendências do prédio:** abra **Pendências → Ver por andar** para consultar os andares permitidos e abrir a pendência mais antiga com horário conhecido após nova conferência. No saguão, o painel abre no resumo do prédio. A lista sinaliza leituras parciais, antigas e indisponíveis.
 - 📱 **Funciona no celular**, com objetos clicáveis que também respondem ao teclado e ao toque.
 - 🔒 **Login** com usuário e senha, publicado **só na sua rede Tailscale**.
@@ -196,17 +212,33 @@ Todas as capturas saem do **modo demonstração** ou de uma prévia com **dados 
 
 ## Instalar
 
-**Só quer ver como é?** Abra `static/index.html?demo=1` com qualquer servidor estático (por exemplo, `cd static && python3 -m http.server 8000` e `http://127.0.0.1:8000/index.html?demo=1`). É o modo demonstração, com agentes fictícios, sem instalar nada.
+### Tour local
+
+Em uma cópia do código que inclua `site/demo/index.html`, rode `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` na raiz e abra <http://127.0.0.1:8000/demo/>. O endereço é só deste computador; o tour não pede conta nem executa ações reais. Para encerrar, pressione Ctrl+C no terminal.
+
+Na tag v3.2.0, o tour guiado ainda não está incluído. Para ver o mapa simulado dessa versão, sirva `static/` em vez de `site/` no mesmo comando e abra <http://127.0.0.1:8000/index.html?demo=1>. Os estados desse mapa mudam durante a simulação.
+
+### Instalar a versão publicada
+
+Use o código da [v3.2.0](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v3.2.0), não a ponta de `main`:
+
+```bash
+git clone --depth 1 --branch v3.2.0 https://github.com/HelbertMoura/escritorio-agentes.git firmopolis-v3.2.0
+cd firmopolis-v3.2.0
+git rev-parse HEAD
+```
+
+Antes de prosseguir, confira se o commit é [`62135e44afc8dfc456fce20727feb3b8a0a9217b`](https://github.com/HelbertMoura/escritorio-agentes/commit/62135e44afc8dfc456fce20727feb3b8a0a9217b). Leia o [instalador dessa versão](https://github.com/HelbertMoura/escritorio-agentes/blob/v3.2.0/instalar.sh) antes de autorizar `sudo`: ele instala um serviço e configura a porta 443 da máquina na sua rede Tailscale. Para experimentar, prefira uma máquina de teste.
 
 **Para o seu time, em 4 passos** (Linux com systemd, Python 3.10+ com `venv` e [Tailscale](https://tailscale.com) com MagicDNS e HTTPS ligados; sem Tailscale, veja [Docker e Coolify](#docker-e-coolify)):
 
 1. **Com o agentes.chat (opcional), pegue o id da organização:** é o que vem depois de `/org/` no endereço do agentes.chat. Sem ele, o escritório mostra os moradores da ponte local.
 2. **Rode o instalador** na pasta do repositório (sem o agentes.chat, tire o `AGENTES_ORG=...`):
    ```bash
-   sudo AGENTES_ORG=<id da sua organização> bash instalar.sh
+   sudo AGENTES_ORG='COLE_AQUI_O_ID_DA_ORGANIZACAO' bash ./instalar.sh
    ```
 3. **Crie a sua conta:** abra `https://<sua-máquina>.<sua-tailnet>.ts.net/` e use o **código de primeiro acesso** que o instalador mostrou no fim (para ver de novo: `sudo escritorio-codigo`). No celular, basta o app da Tailscale ligado.
-4. **Ligue as fontes:** o assistente de instalação abre no passo **De onde vêm os seus agentes?**, com um cartão e um guia curto por fonte: agentes.chat, ponte local, Tucano, MausBot e OpenBot. No mapa, cada bot do MausBot aparece como um ratinho de lenço verde e cada dono de tarefa do OpenBot como um robô cor de cobre. No guia do agentes.chat, use **Conectar ao agentes.chat** e autorize a leitura; os agentes aparecem na hora. O instalador já configura o endereço de volta (`ESCRITORIO_BASE`).
+4. **Conecte uma fonte:** no passo **De onde vêm os seus agentes?**, escolha a fonte que você já usa. Para agentes.chat, use **Conectar ao agentes.chat** e autorize a leitura. Aguarde a primeira leitura válida e confira o estado de um agente na origem. O instalador já configura o endereço de volta (`ESCRITORIO_BASE`).
 
 Pronto. O resto (marca, cidade, times, rádio, andares) se ajusta pela tela **Personalizar**, sem mexer em arquivo. Para ver também os terminais do seu computador, siga a [Ponte local](#ponte-local-os-terminais-deste-computador). Os detalhes do instalador estão abaixo; só precisa deles se algo sair do comum.
 
@@ -360,10 +392,10 @@ Fora do Docker, rode `python3 -I -B escritorio.py demo criar revisao` com o serv
 
 ## Docker e Coolify
 
-O repositório traz um `Dockerfile` e um `docker-compose.yml`. Não há imagem publicada: o Coolify (ou você) constrói a imagem direto do Git. O build usa `pip` para instalar as dependências WebAuthn com hashes fixados. O serviço roda com um usuário próprio, sem shell. O `.dockerignore` é uma lista de permissão: mesmo construída de uma pasta que tem `dados/` ou `times.json`, a imagem não leva nada disso.
+O repositório traz um `Dockerfile` e um `docker-compose.yml`. O procedimento desta seção compila a imagem a partir do código da [versão escolhida](#instalar-a-versão-publicada). A [CI publica tags de build](./.github/workflows/imagem.yml) no GHCR (`main` e o SHA do commit); este procedimento não depende de acesso ao registro nem usa a tag mutável `main`. O build usa `pip` para instalar as dependências WebAuthn com hashes fixados. O serviço roda com um usuário próprio, sem shell. O `.dockerignore` é uma lista de permissão: mesmo construída de uma pasta que tem `dados/` ou `times.json`, a imagem não leva nada disso.
 
 **No Coolify:**
-1. Crie um recurso a partir do repositório, com o build pack **Docker Compose** e o arquivo `docker-compose.yml`.
+1. Crie um recurso a partir do repositório, com o build pack **Docker Compose** e o arquivo `docker-compose.yml`. Use a revisão da versão escolhida; se o ambiente só aceitar `main`, siga o procedimento fora do Coolify a partir da cópia fixada.
 2. No domínio do serviço `escritorio`, ponha `https://escritorio.exemplo.com:7371`. O `:7371` só diz ao proxy do Coolify em que porta o container escuta; quem visita continua no `https://` normal.
 3. Nas variáveis, defina `ESCRITORIO_BASE=https://escritorio.exemplo.com` (o mesmo domínio, **sem** a porta e sem barra no fim) e, se for usar o agentes.chat, `AGENTES_ORG=<id da sua organização>`. O Coolify não deixa publicar sem a `ESCRITORIO_BASE`; a `AGENTES_ORG` é opcional.
 4. Publique. Depois, no **Terminal** do serviço, rode `python3 -I -B escritorio.py codigo` para ver o código de primeiro acesso. Ele não vai para o log.

@@ -85,6 +85,26 @@ function criarPonte(respostaSrv, tokenSalvo) {
   const Fontes = criarFontes();
   const sed = o => [o.estado, o.detalhe];   // os objetos nascem no contexto do vm: compara os campos, não o protótipo
   {
+    const hoje = new Date().toISOString();
+    const agentes = { conexao: "conectado", atualizado: hoje, leitura_completa: true };
+    const fila = (a, p, offline = false, configurada) => Fontes.situacaoFila(Fontes.coberturaFila(a, p, offline, false, configurada));
+    assert.equal(fila(agentes, "desligada"), "pronto");
+    assert.equal(fila(agentes, undefined), "indisponivel");
+    assert.equal(fila(agentes, "parcial"), "parcial");
+    assert.equal(fila(agentes, "indisponivel"), "indisponivel");
+    assert.equal(fila(agentes, "desatualizado"), "desatualizado");
+    assert.equal(fila(agentes, "carregando"), "carregando");
+    assert.equal(fila({ ...agentes, leitura_completa: false }, "desligada"), "parcial");
+    assert.equal(fila({ ...agentes, leitura_completa: undefined }, "desligada"), "parcial");
+    assert.equal(fila({ ...agentes, atualizado: "2000-01-01T00:00:00Z" }, "pronto"), "desatualizado");
+    assert.equal(fila({ ...agentes, conexao: "falha" }, "desligada"), "desatualizado");
+    assert.equal(fila(agentes, "pronto", true), "desatualizado");
+    assert.equal(fila({ conexao: "sem_conexao" }, "desligada", false, false), "desligada");
+    assert.equal(fila({ conexao: "sem_conexao" }, "pronto", false, false), "pronto");
+    assert.equal(fila({ conexao: "sem_conexao" }, "pronto", false, true), "indisponivel");
+    assert.equal(fila({ conexao: "sem_conexao" }, "pronto"), "indisponivel");
+  }
+  {
     // o mapa "fontes" do servidor (resumo_pendencias) vira o nome canônico mostrado na recepção
     assert.deepEqual(["pronto", "parcial", "desatualizado", "indisponivel", "carregando", "desligada"].map(v => Fontes.doServidor(v)),
       ["ligada", "parcial", "desatualizado", "indisponivel", "carregando", "desligada"]);

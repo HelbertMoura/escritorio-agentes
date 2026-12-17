@@ -31,7 +31,7 @@ import (
 const ArquivoEspelho = "espelho.json"
 
 // Versao vai no User-Agent (a Cloudflare barra o do Go).
-const Versao = "3.2.0"
+const Versao = "3.3.0"
 
 const (
 	// MaxEspelho é o teto do corpo; o servidor aceita até 256 KiB. Acima, o dia vai
@@ -127,12 +127,13 @@ func GravarEspelho(dir string, c ConfigEspelho) error {
 // corpoEspelho é o que vai ao servidor: a visão do navegador, num objeto só. Na v2, também os
 // pedidos de permissão esperando (só a ferramenta e o resumo mascarado, até 300 caracteres).
 type corpoEspelho struct {
-	V          int                    `json:"v"`
-	Teste      bool                   `json:"teste,omitempty"`
-	Moradores  []mundo.Morador        `json:"moradores"`
-	Workspaces []maestri.Workspace    `json:"workspaces"`
-	Dia        []historico.EventoHist `json:"dia"`
-	Pendentes  []decisao.Pendente     `json:"pendentes,omitempty"`
+	V          int                        `json:"v"`
+	Teste      bool                       `json:"teste,omitempty"`
+	Moradores  []mundo.Morador            `json:"moradores"`
+	Cobertura  map[string]mundo.Cobertura `json:"cobertura,omitempty"`
+	Workspaces []maestri.Workspace        `json:"workspaces"`
+	Dia        []historico.EventoHist     `json:"dia"`
+	Pendentes  []decisao.Pendente         `json:"pendentes,omitempty"`
 }
 
 // ErrFormato é o 400 do servidor: um servidor anterior à v2 recusa o corpo com os pedidos.
@@ -212,7 +213,7 @@ func (s *Servidor) corpoDoEspelho(c ConfigEspelho, v1 bool) ([]byte, error) {
 	snap := paraNavegador(s.snapshot()).(msgSnapshot)
 	dia := paraNavegador(s.dia()).(msgDia)
 	s.mu.Unlock()
-	corpo := corpoEspelho{V: 2, Moradores: snap.Moradores, Workspaces: snap.Workspaces, Dia: dia.Eventos}
+	corpo := corpoEspelho{V: 2, Moradores: snap.Moradores, Cobertura: snap.Cobertura, Workspaces: snap.Workspaces, Dia: dia.Eventos}
 	if c.DecidirRemoto && s.atendidoRemoto() {
 		corpo.Pendentes = s.dec.Lista()
 	}

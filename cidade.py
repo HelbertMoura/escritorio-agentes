@@ -11,11 +11,13 @@ import secrets
 import time
 
 from acesso import ANDAR_OK, ANDAR_PRINCIPAL, gravar
+from farol import canonica as pr_canonica
 
 CORES = ("#eb7957", "#648be1", "#48b993", "#e6ad48", "#ac80df", "#e26b97")
 ACOES = ("criar", "bloquear", "liberar", "transferir", "entregar", "equipe", "reunir")
 EXECUCAO = ("programar", "reservar", "resultado")
 FALHAS = ("desligado", "invalido", "ocupado", "recusado", "ausente", "cota")
+CONFERIVEIS = (*FALHAS, "incerto", "recebido", "duplicado", "resposta", "working", "needs_approval")
 LIMITE = 1024 * 1024
 JANELA = 90_000
 
@@ -181,6 +183,18 @@ def esquecer(pasta, usuario, andar):
         pass
 
 
+def vinculo_farol(dados, pedido):
+    """Só admite a geração da referência que a pessoa viu neste projeto."""
+    op = pedido["op"]
+    exigir(pedido.keys() == {"usuario", "andar", "rev", "op"} and type(pedido["rev"]) is int and
+           op.keys() == {"acao", "id", "geracao"} and texto(op["id"]) and texto(op["geracao"], 24))
+    ref = dados["farol"].get(op["id"])
+    if (pedido["usuario"] != dados["usuario"] or pedido["andar"] != dados["andar"] or
+            not ref or ref["geracao"] != op["geracao"]):
+        raise Conflito()
+    return ref
+
+
 def consultar(pasta, usuario, andar, identidade, pedido=None, agora=None):
     """Sob a trava do acesso, uma leitura e no máximo uma substituição atômica."""
     arquivo = caminho(pasta, usuario, andar)
@@ -191,6 +205,11 @@ def consultar(pasta, usuario, andar, identidade, pedido=None, agora=None):
             exigir(len(bruto) <= LIMITE)
             dados = json.loads(bruto)
         exigir(type(dados["rev"]) is int and isinstance(dados["fila"], dict) and isinstance(dados["plano"], dict))
+        refs = dados.get("farol", {})
+        exigir(isinstance(refs, dict) and len(refs) <= 200)
+        for ref in refs.values():
+            exigir(isinstance(ref, dict) and ref.keys() == {"url", "geracao"} and
+                   pr_canonica(ref["url"]) == ref["url"] and texto(ref["geracao"], 24))
         for x in dados["fila"].values():
             exigir(isinstance(x, dict) and isinstance(x.get("estado"), str) and type(x.get("em")) is int)
             if x["estado"] == "enviando":
@@ -204,6 +223,7 @@ def consultar(pasta, usuario, andar, identidade, pedido=None, agora=None):
     if dados is None:
         dados = {"dono": identidade, "rev": 0, "plano": {"projetos": [], "tarefas": []}, "fila": {}}
     fila, plano = dados["fila"], dados["plano"]
+    refs = dados.setdefault("farol", {})
     ticket = None
     for x in fila.values():
         if x["estado"] == "enviando" and agora - x["em"] >= JANELA:
@@ -223,15 +243,37 @@ def consultar(pasta, usuario, andar, identidade, pedido=None, agora=None):
             dados["plano"] = op["plano"]
         elif acao in (*EXECUCAO, "cancelar"):
             ticket = executar(fila, op, tarefas, agora)
+        elif acao == "vincular_pr":
+            exigir(op.keys() == {"acao", "id", "url"} and texto(op["id"]))
+            mid = op["id"]
+            if not any(p["id"] == mid for p in plano["projetos"]):
+                raise Conflito()
+            if op["url"] == "":
+                refs.pop(mid, None)
+            else:
+                url = pr_canonica(op["url"])
+                if refs.get(mid, {}).get("url") != url:
+                    refs[mid] = {"url": url, "geracao": secrets.token_hex(12)}
         else:
             mid = op.get("id")
             exigir(mid is None or texto(mid, 64))
             x = fila.get(mid)
             if x and x["estado"] == "enviando":
                 raise Conflito()
-            if x and x["estado"] == "agendada" and acao in ("transferir", "equipe", "entregar"):
-                del fila[mid]
-            editar(plano, op, agora, tarefas)
+            if acao == "conferir_entrega":
+                exigir(op.keys() == {"acao", "id"} and texto(mid, 64))
+                if not x or x["estado"] not in CONFERIVEIS or mid not in tarefas or tarefas[mid]["eventos"][-1]["acao"] == "entregar":
+                    raise Conflito()
+                # Um retorno do provedor nunca entrega a missão. Só a conferência humana,
+                # que preserva o último retorno e libera dependências no mesmo salvamento.
+                editar(plano, {"acao": "entregar", "id": mid}, agora, tarefas)
+                x["conferida_em"] = agora
+            else:
+                if x and acao == "entregar":
+                    raise Conflito()   # cancele o agendamento ou confira o trabalho fora da fila
+                if x and x["estado"] == "agendada" and acao in ("transferir", "equipe"):
+                    del fila[mid]
+                editar(plano, op, agora, tarefas)
         dados["rev"] += 1
         corpo = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).encode()
         # Uma edição paralela não pode ocupar o espaço de uma resposta já reservada.
@@ -240,5 +282,5 @@ def consultar(pasta, usuario, andar, identidade, pedido=None, agora=None):
         gravar(arquivo, corpo)
     for x in fila.values():
         x.pop("ticket", None)
-    return {"usuario": usuario, "andar": andar, "plano": dados["plano"], "fila": fila, "rev": dados["rev"],
+    return {"usuario": usuario, "andar": andar, "plano": dados["plano"], "fila": fila, "farol": refs, "rev": dados["rev"],
             **({"ticket": ticket} if ticket else {})}
