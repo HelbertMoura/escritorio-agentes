@@ -57,6 +57,7 @@ function ambiente(opcoes = {}) {
       const { rev, op } = JSON.parse(opt.body);
       posts.push(op);
       if (rev !== dados.rev || opcoes.conflito) return { ok: false, status: 409 };
+      if (op.acao === "verificar_pr") return ok({ projeto: op.id, geracao: op.geracao, estado: "sem_checks", sha: "c".repeat(40) });
       if (op.acao === "fachada") await new Promise(resolve => { a.liberar = resolve; });
       dados.rev++;
       if (op.acao === "reservar") {
@@ -131,5 +132,18 @@ test("aba oculta não dispara e perda de conexão após envio nunca repete a tar
   await ate(() => a.dados.fila.m.estado === "incerto");
   await a.sync.atualizar();
   assert.equal(a.envios.length, 1);
+  a.sync.encerrar();
+});
+
+test("verificar PR consulta só uma referência e não atualiza plano nem envia para a ponte", async () => {
+  const a = ambiente();
+  a.dados.fila = {};
+  await a.sync.atualizar();
+  const foto = await a.sync.verificarPR(projeto.id, "d".repeat(24));
+  assert.equal(foto.estado, "sem_checks");
+  assert.deepEqual(a.posts, [{ acao: "verificar_pr", id: projeto.id, geracao: "d".repeat(24) }]);
+  assert.equal(a.dados.rev, 1);
+  assert.equal(a.mudancas.length, 1);
+  assert.deepEqual(a.envios, []);
   a.sync.encerrar();
 });

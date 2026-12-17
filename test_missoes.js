@@ -1,6 +1,39 @@
 "use strict";
 const assert = require("node:assert/strict");
 const M = require("./static/missoes.js");
+
+{
+  const p = { id: "sede", nome: "Sede", cor: M.cores[0], estilo: "torre" };
+  const plano = M.mudar(M.vazio(), { acao: "criar", id: "a", titulo: "Revisar", projeto: p, equipe: [] }, 1);
+  const m = plano.tarefas[0];
+  const caso = (estado, provedor, em = 2) => ({ estado, provedor, em, nome: "Revisão" });
+  for (const [estado, provedor, fase, confere] of [
+    ["agendada", "OpenBot", "agendada", false],
+    ["enviando", "OpenBot", "enviando", false],
+    ["recebido", "OpenBot", "recebida", true],
+    ["duplicado", "OpenBot", "recebida", true],
+    ["resposta", "MausBot", "a_conferir", true],
+    ["working", "MausBot", "em_andamento", true],
+    ["needs_approval", "MausBot", "aguarda_aprovacao", true],
+    ["incerto", "OpenBot", "sem_confirmacao", true],
+    ["recusado", "OpenBot", "nao_enviada", true],
+  ]) {
+    const visao = M.andamento(plano, m, caso(estado, provedor));
+    assert.equal(visao.fase, fase);
+    assert.equal(visao.podeConferir, confere);
+    assert.equal(M.entregue(m), false);
+  }
+  assert.equal(M.andamento(plano, m, null).fase, "planejada");
+  assert.equal(M.andamento(plano, m, caso("novo_estado", "OpenBot")).fase, "desconhecida");
+  const entregue = M.mudar(plano, { acao: "entregar", id: "a" }, 3);
+  const anterior = M.andamento(entregue, entregue.tarefas[0], caso("recebido", "OpenBot"));
+  assert.equal(anterior.fase, "entregue");
+  assert.equal(anterior.podeConferir, false);
+  assert.equal(M.andamento(entregue, entregue.tarefas[0], {
+    ...caso("recebido", "OpenBot"), conferida_em: 3
+  }).fase, "conferida");
+}
+
 const a = { id: "a", nome: "Arte", cor: M.cores[0], estilo: "jardim", sala: { privada: 1 }, membros: ["a:lia"] };
 const b = { id: "b", nome: "Dados", cor: M.cores[1], estilo: "torre", esperas: 1 };
 const inicial = M.ler(null);

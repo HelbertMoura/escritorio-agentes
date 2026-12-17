@@ -9,6 +9,19 @@ const contexto = { window: {}, Date, console };
 vm.runInNewContext(fs.readFileSync("static/recepcao.js", "utf8"), contexto);
 const { pendentes, normalizarFila, filtrarFila, localizarPendencia, juntarPonteDireta, proximaPendencia, classeVazio, encaixar, criar, marcarFichaDaRecepcao, consumirFichaDaRecepcao } = contexto.window.Recepcao;
 
+{
+  const { resumoFila } = contexto.window.Recepcao;
+  assert.equal(resumoFila("pronto", 0).completa, true);
+  for (const situacao of ["parcial", "desatualizado", "indisponivel", "desligada", "carregando"]) {
+    const vazia = resumoFila(situacao, 0);
+    assert.equal(vazia.completa, false);
+    assert.doesNotMatch(vazia.rotulo, /nenhuma pendência|nada esperando/i);
+    assert.ok(vazia.aviso);
+  }
+  assert.match(resumoFila("parcial", 2).rotulo, /2 pendências visíveis.*parcial/i);
+  assert.match(resumoFila("desatualizado", 1).rotulo, /1 pendência visível.*última leitura/i);
+}
+
 const trabalho = (id, status, extra = {}) => ({ id, agente_id: `agente-${id}`, status, rotulo: `Tarefa ${id}`, started_at: "2026-11-25T10:00:00Z", ...extra });
 
 // Um mesmo id de terminal pode permanecer e mudar o pedido: compara o estado principal, não as decisões da ficha.

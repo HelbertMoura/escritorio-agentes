@@ -15,6 +15,7 @@ P = {"nome": "Projeto", "id": "sede", "cor": "#eb7957", "estilo": "torre"}
 CRIAR = {"acao": "criar", "id": "a", "titulo": "Revisar", "projeto": P, "equipe": [], "depende": ""}
 PROGRAMAR = {"acao": "programar", "id": "a", "nome": "Pesquisa", "provedor": "MausBot", "vinculo": "a" * 64}
 RESERVAR = {"acao": "reservar", "id": "a", "vinculo": "a" * 64}
+CONFERIR = {"acao": "conferir_entrega", "id": "a"}
 
 
 class Cidade(unittest.TestCase):
@@ -57,7 +58,77 @@ class Cidade(unittest.TestCase):
         self.salvar(3, fim, 409)
         self.salvar(5, PROGRAMAR, 409)
         self.assertEqual(self.get(ROTA, outra)[1]["fila"]["a"]["resposta"], "Ok!")
-        self.assertEqual(self.salvar(5, {"acao": "entregar", "id": "a"})["rev"], 6)
+        self.salvar(5, {"acao": "entregar", "id": "a"}, 409)
+        self.assertEqual(self.salvar(5, CONFERIR)["rev"], 6)
+
+    def test_recebimento_nao_conta_como_entrega_nem_libera_dependencia(self):
+        self.salvar(0, CRIAR)
+        self.salvar(1, {**CRIAR, "id": "b", "depende": "a"})
+        self.salvar(2, {**PROGRAMAR, "provedor": "OpenBot"})
+        ticket = self.salvar(3, RESERVAR)["ticket"]
+        recibo = self.salvar(4, {"acao": "resultado", "id": "a", "ticket": ticket,
+                                "estado": "recebido", "resposta": ""})
+        self.assertEqual(recibo["plano"]["tarefas"][0]["eventos"][-1]["acao"], "criar")
+        self.assertNotIn("conferida_em", recibo["fila"]["a"])
+        self.salvar(5, {"acao": "entregar", "id": "b"}, 409)
+        self.salvar(5, {"acao": "entregar", "id": "a"}, 409)
+        self.salvar(4, CONFERIR, 409)
+        # Conferir o plano não executa nada e não exige que o computador com ponte esteja conectado.
+        with mock.patch.object(tm.e.Pagina, "_decide_pela_ponte", return_value=False):
+            entrega = self.salvar(5, CONFERIR)
+        self.assertFalse(entrega["executar"])
+        evento = entrega["plano"]["tarefas"][0]["eventos"][-1]
+        self.assertEqual(evento["acao"], "entregar")
+        self.assertEqual(entrega["fila"]["a"], {**recibo["fila"]["a"], "conferida_em": evento["em"]})
+        self.assertEqual(self.get(ROTA, self.dono)[1]["fila"]["a"], entrega["fila"]["a"])
+        self.salvar(6, CONFERIR, 409)
+        self.salvar(6, {**PROGRAMAR, "nome": "Outro destino", "vinculo": "b" * 64}, 409)
+        self.salvar(6, RESERVAR, 409)
+        self.salvar(6, {"acao": "entregar", "id": "b"})
+
+    def test_entrega_legada_continua_valida_sem_conferencia_retroativa(self):
+        self.salvar(0, CRIAR)
+        self.salvar(1, {**PROGRAMAR, "provedor": "OpenBot"})
+        ticket = self.salvar(2, RESERVAR)["ticket"]
+        self.salvar(3, {"acao": "resultado", "id": "a", "ticket": ticket, "estado": "recebido", "resposta": ""})
+        arq = cidade.caminho(self.srv.acesso.pasta, "dono", "principal")
+        with open(arq, encoding="utf-8") as f:
+            dados = json.load(f)
+        eventos = dados["plano"]["tarefas"][0]["eventos"]
+        eventos.append({**eventos[-1], "acao": "entregar", "em": eventos[-1]["em"] + 1})
+        cidade.gravar(arq, json.dumps(dados).encode())
+        self.salvar(4, CONFERIR, 409)
+        self.salvar(4, {**CRIAR, "id": "b", "depende": "a"})
+        entrega = self.salvar(5, {"acao": "entregar", "id": "b"})
+        self.assertEqual(entrega["plano"]["tarefas"][0]["eventos"], eventos)
+        self.assertEqual(entrega["fila"]["a"]["estado"], "recebido")
+        self.assertNotIn("conferida_em", entrega["fila"]["a"])
+
+    def test_agendada_precisa_ser_cancelada_antes_de_entregar_manualmente(self):
+        self.salvar(0, CRIAR)
+        self.salvar(1, CONFERIR, 409)
+        self.salvar(1, PROGRAMAR)
+        self.salvar(2, CONFERIR, 409)
+        self.salvar(2, {"acao": "entregar", "id": "a"}, 409)
+        self.salvar(2, {"acao": "cancelar", "id": "a"})
+        entregue = self.salvar(3, {"acao": "entregar", "id": "a"})
+        self.assertFalse(entregue["fila"])
+
+    def test_envio_incerto_so_permite_conferencia_explicita_sem_reenvio(self):
+        self.salvar(0, CRIAR)
+        self.salvar(1, PROGRAMAR)
+        ticket = self.salvar(2, RESERVAR)["ticket"]
+        self.salvar(3, CONFERIR, 409)
+        self.salvar(3, {"acao": "resultado", "id": "a", "ticket": ticket, "estado": "incerto", "resposta": ""})
+        self.salvar(4, RESERVAR, 409)
+        self.salvar(4, PROGRAMAR, 409)
+        self.salvar(4, {"acao": "entregar", "id": "a"}, 409)
+        self.salvar(4, {"acao": "bloquear", "id": "a"})
+        self.salvar(5, CONFERIR, 409)
+        self.salvar(5, {"acao": "liberar", "id": "a"})
+        entrega = self.salvar(6, CONFERIR)
+        self.assertEqual(entrega["fila"]["a"]["estado"], "incerto")
+        self.assertIn("conferida_em", entrega["fila"]["a"])
 
     def test_isolamento(self):
         ana = self.membro("cidana")
@@ -74,6 +145,57 @@ class Cidade(unittest.TestCase):
         self.assertEqual(self.get(ROTA, self.membro("cidana"))[1]["rev"], 0)
         with mock.patch.object(tm.e.Pagina, "_previa", return_value=True):
             self.assertNotEqual(self.get(ROTA, self.dono)[0], 200)
+
+    def test_farol_so_consulta_vinculo_privado_atual_apos_acao_explicita(self):
+        url = "https://github.com/dev/projeto/pull/25"
+        ligar = {"acao": "vincular_pr", "id": "sede", "url": url}
+        self.salvar(0, CRIAR)
+        with mock.patch.object(tm.e.farol, "verificar", return_value={"estado": "sem_checks", "sha": "c" * 40}) as verificar:
+            d = self.salvar(1, ligar)
+            self.assertEqual(self.get(ROTA, self.dono)[1]["farol"], d["farol"])
+            verificar.assert_not_called()
+            ana = self.membro("cidfarol")
+            self.assertFalse(self.get(ROTA, ana)[1]["farol"])
+            self.assertFalse(self.get(ROTA + "?andar=" + self.extra, self.dono)[1]["farol"])
+            checar = {"acao": "verificar_pr", "id": "sede", "geracao": d["farol"]["sede"]["geracao"]}
+            self.salvar(0, checar, 409, ana, usuario="cidfarol")
+            verificar.assert_not_called()
+            resultado = self.salvar(2, checar)
+            self.assertEqual(resultado["estado"], "sem_checks")
+            self.assertEqual(resultado["geracao"], checar["geracao"])
+            self.assertEqual(resultado["projeto"], "sede")
+            verificar.assert_called_once_with(url)
+            self.assertEqual(self.get(ROTA, self.dono)[1]["rev"], 2)
+            self.salvar(2, {**ligar, "url": ""})
+            self.salvar(3, ligar)
+            self.salvar(4, checar, 409)
+            verificar.assert_called_once_with(url)
+
+    def test_farol_descarta_resposta_se_referencia_mudou_durante_leitura(self):
+        self.salvar(0, CRIAR)
+        ligar = {"acao": "vincular_pr", "id": "sede", "url": "https://github.com/dev/projeto/pull/25"}
+        d = self.salvar(1, ligar)
+        checar = {"acao": "verificar_pr", "id": "sede", "geracao": d["farol"]["sede"]["geracao"]}
+
+        def trocar(_):
+            self.salvar(2, {**ligar, "url": "https://github.com/dev/projeto/pull/26"})
+            return {"estado": "passou", "sha": "c" * 40}
+
+        # A operação chamada dentro da leitura precisa concluir, pois a rede nunca segura as travas.
+        with mock.patch.object(tm.e.farol, "verificar", side_effect=trocar):
+            self.salvar(2, checar, 409)
+
+    def test_farol_nao_entrega_resultado_para_uma_sessao_revogada_na_consulta(self):
+        self.salvar(0, CRIAR)
+        d = self.salvar(1, {"acao": "vincular_pr", "id": "sede", "url": "https://github.com/dev/projeto/pull/25"})
+        checar = {"acao": "verificar_pr", "id": "sede", "geracao": d["farol"]["sede"]["geracao"]}
+
+        def sair(_):
+            self.srv.acesso.sair(self.dono["Cookie"].partition("=")[2])
+            return {"estado": "passou", "sha": "c" * 40}
+
+        with mock.patch.object(tm.e.farol, "verificar", side_effect=sair):
+            self.assertEqual(self.salvar(2, checar, 401), {"erro": "entre de novo"})
 
     def test_espera_cancelamento_e_timeout(self):
         self.salvar(0, {**CRIAR, "id": "b"})

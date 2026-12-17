@@ -6,6 +6,23 @@ All notable changes to this project are listed here, newest first. The format fo
 
 ## Unreleased
 
+## 3.3.0 · 2026-12-17 · Know what needs your attention
+
+### Added
+- **Unblock the day:** explore Flora's fictional demo without connecting a live source.
+- **Delivery signal:** track checks for the current commit of a public pull request. A failure and a check that requires action can appear together.
+
+### Changed
+- **Reception:** distinguish approvals, questions and unclassified waits. A partial or unavailable source is not treated as an empty queue.
+- **Delivery confirmation:** a provider acknowledgment does not prove execution. Human confirmation is required to unblock dependent tasks.
+- **Source coverage:** distinguish complete, partial and unavailable readings without assuming a complete history.
+- **City bottlenecks:** see approvals and questions observed in the current reading, not team performance or historical totals.
+- **Tucano:** see how many observed agents appear in the City and distinguish a read limit from a failed read. Recent results are not the global queue.
+- **Commit changes:** stale delivery checks are discarded when the pull request head changes.
+
+### Fixed
+- **Installation:** the installer includes the sample files used by the authenticated demo without replacing existing configuration.
+
 ## 3.2.0 · 2026-12-16 · A building for every project
 
 ### City and missions

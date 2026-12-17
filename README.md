@@ -8,17 +8,31 @@
 
 *Formerly Escritório de agentes. It now also brings in Escritório Vivo.*
 
-**See who is at their desk, who is playing pool in the lounge and who is waiting for your approval. Read-only (except for the optional reply mode), every 30 seconds, no AI and no tokens spent.**
+**See who is at their desk, who is playing pool in the lounge and who is waiting for your approval. Viewing the map does not call AI models or spend tokens.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](./LICENSE)
 ![Python 3.10+ stdlib only](https://img.shields.io/badge/Python-3.10%2B%20stdlib-3776ab?labelColor=1a1a1d)
 ![No build step](https://img.shields.io/badge/front--end-vanilla%20JS%20%2B%20canvas-f7df1e?labelColor=1a1a1d)
 [![Made for agentes.chat](https://img.shields.io/badge/made%20for-agentes.chat-f5b83d?labelColor=1a1a1d)](https://agentes.chat)
 
+[Start here: tour and installation](#quick-start)
+
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="./docs/screenshots/01-escritorio-dia.png">
   <img src="./docs/demo.gif" alt="Animated demo of the office in demo mode, with fictional agents: the pixel-art map by day with agents walking and working, the camera zooming in on an agent with a '?' question bubble, then the pointer moves to a request in the Waiting for you list (one click takes you to that agent). Short captions in Portuguese explain each step." width="900">
 </picture>
+
+</div>
+
+## Quick start
+
+1. **Try it without an account.** Open the [local tour](#local-tour) with fictional data. Find who needs your attention, what they are waiting for, and where to review it.
+2. **Connect one read-only source.** In [your own installation](#install-the-released-version), under **De onde vêm os seus agentes?** (Where do your agents come from?), choose **Conectar ao agentes.chat** (Connect to agentes.chat). Authorize read access only and wait for the first valid read: compare one agent and its status with the original workspace. Leave reply mode (`responder`) off.
+3. **Enable actions only if you need them.** Read access does not require the [local bridge](#local-bridge-the-terminals-on-this-computer), mirroring, remote approval, or bot credentials. Bridge setup can install hooks that enable decisions on this computer; preview the changes with `ponte setup --plano` before applying them.
+
+Testing the first run with volunteers? Use the [manual pilot scorecard](./docs/piloto-primeiro-uso.md#english).
+
+<div align="center">
 
 [Already use Maestri?](#already-use-maestri) · [Features](#features) · [Screenshots](#screenshots) · [Install](#install) · [Floors](#floors-several-workspaces-in-one-building) · [Team](#team) · [Customize](#customize-white-label) · [Social life](#social-life) · [Building staff](#building-staff) · [Office radio](#office-radio) · [Construction mode](#construction-mode) · [TV mode](#tv-mode) · [Presentation mode](#presentation-mode) · [Installable app](#installable-app-pwa) · [Visitors](#visitors) · [Visits by invitation](#visits-by-invitation) · [Local bridge](#local-bridge-the-terminals-on-this-computer) · [Newspaper](#newspaper) · [Time-lapse](#time-lapse) · [Phone alerts](#phone-alerts) · [Security](#security) · [Architecture](#architecture) · [Development](#development) · [Changelog](./CHANGELOG.md) · [Contributing](./CONTRIBUTING.md) · [Code of Conduct](./CODE_OF_CONDUCT.md)
 
@@ -98,10 +112,12 @@ The step-by-step, with the command for each system, is in [Local bridge](#local-
 - **Projects and missions** — Pick a facade and interior for a new project. Select portraits and choose **+ Missão** or **Reunir na sala**. Drag an open mission onto an agent or select members and choose **Salvar equipe**. Unfinished dependencies prevent delivery. **Bloquear** opens an emergency meeting. **Transferir** moves a mission to another building on the same floor. **Replay** follows recorded events. With reduced motion, pick individual steps from the list.
 - **Your plan across devices** — Sign in with the same account on the same floor. While open and visible, City syncs projects, facades, missions, teams, history and replies with the server every five seconds. If another device saved first, review the updated plan and reapply your change. Editing pauses offline. On an empty floor plan, **Importar deste navegador** imports the old browser plan. Do this before creating your first project or signing out. Demo and preview plans are temporary.
 - **Run a mission** — On a computer with the [local bridge and configured destinations](ponte/README.md#10-conversar-com-o-mausbot-e-enviar-tarefas-ao-openbot), open the mission, click **Automatizar**, choose the agent and review the title. **Autorizar envio automático** authorizes a single submission of the title, which may use provider credits. This requires bridge decision privileges on this floor and automatic locking disabled. Keep the office visible on this computer. You can close City and release the dependency from your phone. Reassigning the team, transferring or delivering a mission cancels its pending authorization. After changing or restarting the bridge, use **Cancelar envio** and authorize again.
-- **Review** — OpenBot acknowledges receipt even when a workflow might never run. City saves up to 4,000 characters of the MausBot reply. Check MausBot for ongoing work and approval requests. If delivery is uncertain, check the provider. City never resends automatically. Choose **Entregar** once you have reviewed the outcome. Upstream tasks stay unchanged. Keep secrets out of titles and replies.
+- **Review** — OpenBot acknowledges receipt even when a workflow might never run. City saves up to 4,000 characters of the MausBot reply. Check MausBot for ongoing work and approval requests. If delivery is uncertain, check the provider. City never resends automatically. On automated missions, choose **Conferir entrega → Confirmo a conclusão** only after reviewing the outcome. An already-authorized dependent mission may be sent when unblocked. For manual missions, choose **Entregar**. Upstream tasks stay unchanged. Keep secrets out of titles and replies.
+- **Delivery beacon** — Link a public GitHub pull request to a project. A manual check reports evidence for the current commit, separately from the mission handoff. It cannot approve pull requests or run actions. [Reading the result (Portuguese)](./docs/farol-de-entrega.md).
 - **Explore rooms** — The strip below the map shows occupancy and flags rooms with pending requests. Use the arrows or select a room to focus it. Select the active room to open its summary. The light outline on the minimap tracks the camera. On screens up to 375 px wide, use the arrows or swipe the strip. **Ver tudo** (press `0`) fits the entire floor. When the map is too small for individual objects, tap a room to zoom in first.
 - 🎥 **Camera:** zoom in whole steps (1x, 2x, 3x...) with the wheel, pinch or buttons, drag, double-click to focus a room, "Go to…" an agent (`/` or `Ctrl+K`), and keyboard shortcuts (`+`, `-`, `0`).
 - **Favorites:** use **Go to… → Add** to save rooms and floors. Rooms appear on their own floor, and floor shortcuts follow your access. Favorites stay in this browser for your account on this installation.
+- **Observed bottlenecks now:** in City, see approvals and questions actually visible in this floor’s sources. Partial data does not prove a total; stale data is not current. [How to read and test it (Portuguese)](./docs/ler-pendencias-e-gargalos.md). Pilot: [Tucano bridge coverage (Portuguese)](./docs/cobertura-da-ponte.md).
 - **Building queue:** open **Pendências → Ver por andar** to see the floors you can access and open the oldest known request after it is checked again. The lobby shows the building summary. Partial, stale, and unavailable readings are labeled.
 - 📱 **Phone friendly**, with clickable objects that also work with the keyboard and touch.
 - 🔒 **Login** with username and password, published **only on your Tailscale network**.
@@ -196,17 +212,33 @@ All screenshots come from **demo mode** or from a preview with **fictional data*
 
 ## Install
 
-**Just want to see it?** Open `static/index.html?demo=1` with any static server (for example, `cd static && python3 -m http.server 8000` and `http://127.0.0.1:8000/index.html?demo=1`). That is demo mode, with fictional agents, and nothing to install.
+### Local tour
 
-**For your team, in 4 steps** (Linux with systemd, Python 3.10+ and [Tailscale](https://tailscale.com) with MagicDNS and HTTPS enabled; without Tailscale, see [Docker and Coolify](#docker-and-coolify)):
+From a checkout that contains `site/demo/index.html`, run `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` from the repository root and open <http://127.0.0.1:8000/demo/>. This address is local to your computer. The tour does not require an account or perform any live actions. Press Ctrl+C in the terminal to stop the server.
+
+The guided tour is not bundled in the v3.2.0 tag. To see that version's simulated map, serve `static/` instead of `site/` with the same command and open <http://127.0.0.1:8000/index.html?demo=1>. States change as the simulation runs.
+
+### Install the released version
+
+Use the source from [v3.2.0](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v3.2.0), not the tip of `main`:
+
+```bash
+git clone --depth 1 --branch v3.2.0 https://github.com/HelbertMoura/escritorio-agentes.git firmopolis-v3.2.0
+cd firmopolis-v3.2.0
+git rev-parse HEAD
+```
+
+Before continuing, check that the commit is [`62135e44afc8dfc456fce20727feb3b8a0a9217b`](https://github.com/HelbertMoura/escritorio-agentes/commit/62135e44afc8dfc456fce20727feb3b8a0a9217b). Read the [installer from that version](https://github.com/HelbertMoura/escritorio-agentes/blob/v3.2.0/instalar.sh) before authorizing `sudo`: it installs a service and configures port 443 of the machine on your Tailscale network. Use a test machine for a trial.
+
+**For your team, in 4 steps** (Linux with systemd, Python 3.10+ with `venv` and [Tailscale](https://tailscale.com) with MagicDNS and HTTPS enabled; without Tailscale, see [Docker and Coolify](#docker-and-coolify)):
 
 1. **With agentes.chat (optional), get your organization id:** it is what comes after `/org/` in your agentes.chat address. Without it, the office shows residents from the local bridge.
 2. **Run the installer** from the repository folder (without agentes.chat, drop the `AGENTES_ORG=...`):
    ```bash
-   sudo AGENTES_ORG=<your organization id> bash instalar.sh
+   sudo AGENTES_ORG='PASTE_YOUR_ORGANIZATION_ID_HERE' bash ./instalar.sh
    ```
 3. **Create your account:** open `https://<your-machine>.<your-tailnet>.ts.net/` and use the **first-access code** the installer printed at the end (to see it again: `sudo escritorio-codigo`). On a phone, the Tailscale app turned on is all you need.
-4. **Turn on your sources:** the setup wizard opens on **De onde vêm os seus agentes?** (where do your agents come from?), with a card and a short guide per source: agentes.chat, the local bridge, Tucano, MausBot and OpenBot. Each MausBot bot appears as a mouse with a green scarf on the map. Each OpenBot task owner appears as a copper robot. In the agentes.chat guide, use **Conectar ao agentes.chat** (connect) and authorize read access; the agents show up right away. The installer already sets the return address (`ESCRITORIO_BASE`).
+4. **Connect one source:** under **De onde vêm os seus agentes?** (Where do your agents come from?), choose the source you already use. For agentes.chat, use **Conectar ao agentes.chat** (Connect to agentes.chat) and authorize read access. Wait for the first valid read and match one agent’s status to the source. The installer already sets the return address (`ESCRITORIO_BASE`).
 
 That's it. Everything else (brand, city, teams, radio, floors) is set from the **Personalizar** (customize) screen, with no files to edit. To also see the terminals on your computer, follow [Local bridge](#local-bridge-the-terminals-on-this-computer). The installer details are below; you only need them if something is out of the ordinary.
 
@@ -360,10 +392,10 @@ Outside Docker, run `python3 -I -B escritorio.py demo criar revisao` with the se
 
 ## Docker and Coolify
 
-The repository ships a `Dockerfile` and a `docker-compose.yml`. There is no published image: Coolify (or you) builds it straight from Git. The build uses `pip` to install the hash-pinned WebAuthn dependencies. The service runs as its own user with no shell. The `.dockerignore` is an allowlist: even when built from a folder that has `dados/` or `times.json`, the image carries none of it.
+The repository ships a `Dockerfile` and a `docker-compose.yml`. The steps in this section build the image from the source of the [chosen version](#install-the-released-version). [CI publishes build tags](./.github/workflows/imagem.yml) to GHCR (`main` and the commit SHA); these steps do not depend on registry access or use the mutable `main` tag. The build uses `pip` to install the hash-pinned WebAuthn dependencies. The service runs as its own user with no shell. The `.dockerignore` is an allowlist: even when built from a folder that has `dados/` or `times.json`, the image carries none of it.
 
 **On Coolify:**
-1. Create a resource from the repository, with the **Docker Compose** build pack and the `docker-compose.yml` file.
+1. Create a resource from the repository, with the **Docker Compose** build pack and the `docker-compose.yml` file. Use the revision of the chosen release; if your setup can only use `main`, follow the steps outside Coolify from the pinned checkout.
 2. Set the `escritorio` service domain to `https://escritorio.example.com:7371`. The `:7371` only tells the Coolify proxy which port the container listens on; visitors still use plain `https://`.
 3. In the variables, set `ESCRITORIO_BASE=https://escritorio.example.com` (the same domain, **without** the port and with no trailing slash) and, if you use agentes.chat, `AGENTES_ORG=<your organization id>`. Coolify does not deploy without `ESCRITORIO_BASE`; `AGENTES_ORG` is optional.
 4. Deploy. Then, in the service **Terminal**, run `python3 -I -B escritorio.py codigo` to see the first-access code. It never goes to the log.

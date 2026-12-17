@@ -30,13 +30,14 @@ const (
 
 // Mensagens do contrato v1 (ponte → jogo).
 type msgSnapshot struct {
-	V          int                 `json:"v"`
-	Tipo       string              `json:"tipo"`
-	GeradoEm   time.Time           `json:"gerado_em"`
-	Workspaces []maestri.Workspace `json:"workspaces"`
-	Moradores  []mundo.Morador     `json:"moradores"`
-	Clima      *clima.Clima        `json:"clima"`
-	DatasHoje  []calendario.Data   `json:"datas_hoje"`
+	V          int                        `json:"v"`
+	Tipo       string                     `json:"tipo"`
+	GeradoEm   time.Time                  `json:"gerado_em"`
+	Workspaces []maestri.Workspace        `json:"workspaces"`
+	Moradores  []mundo.Morador            `json:"moradores"`
+	Cobertura  map[string]mundo.Cobertura `json:"cobertura,omitempty"`
+	Clima      *clima.Clima               `json:"clima"`
+	DatasHoje  []calendario.Data          `json:"datas_hoje"`
 }
 
 // msgClima vai na largada da fonte e a cada mudança do clima ou do dia.
@@ -273,7 +274,26 @@ func (s *Servidor) snapshot() msgSnapshot {
 	moradores = append(moradores, s.openbot.Moradores...)
 	moradores = append(moradores, s.mausbot.Moradores...)
 	return msgSnapshot{V: 1, Tipo: "snapshot", GeradoEm: time.Now(), Workspaces: workspaces, Moradores: moradores,
-		Clima: s.ambiente.Clima, DatasHoje: datas(s.ambiente.DatasHoje)}
+		Cobertura: s.coberturaSnapshot(moradores), Clima: s.ambiente.Clima, DatasHoje: datas(s.ambiente.DatasHoje)}
+}
+
+func (s *Servidor) coberturaSnapshot(moradores []mundo.Morador) map[string]mundo.Cobertura {
+	const tetoDoNavegadorEEspelho = 48
+	c := s.tucano.Cobertura
+	if c.Estado == "" {
+		return nil
+	}
+	ids := map[string]bool{}
+	for _, m := range moradores[:min(len(moradores), tetoDoNavegadorEEspelho)] {
+		if m.Provedor == mundo.ProvedorTucano && m.ID != "" {
+			ids[m.ID] = true
+		}
+	}
+	if len(ids) < c.Visiveis && c.Estado != "indisponivel" {
+		c.Estado, c.Motivo = "parcial", "teto_ponte"
+	}
+	c.Visiveis = min(c.Visiveis, len(ids))
+	return map[string]mundo.Cobertura{mundo.ProvedorTucano: c}
 }
 
 // definirAmbiente guarda o clima e as datas do dia e manda aos clientes.

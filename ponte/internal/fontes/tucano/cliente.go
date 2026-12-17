@@ -27,6 +27,7 @@ const (
 
 	maxNome, maxPapel, maxNomeTucano = 40, 40, 60
 	maxAgentes                       = 500 // do get_state, o resto é ignorado
+	maxExecucoes                     = 100 // janela existente; não abre páginas adicionais
 	nivelLer                         = "read"
 )
 
@@ -69,6 +70,7 @@ type Agente struct {
 type Equipe struct {
 	Nome, Nivel string
 	Agentes     []Agente
+	incompleta  bool
 }
 
 // Execucao é uma linha do list_runs. Fim é Em mais a duração (sem ela, Em).
@@ -118,7 +120,7 @@ func (c *Cliente) chamar(ctx context.Context, chamada string) (resultado, error)
 	case "get_state":
 		metodo, params = "tools/call", map[string]any{"name": "get_state", "arguments": map[string]any{}}
 	case "list_runs":
-		metodo, params = "tools/call", map[string]any{"name": "list_runs", "arguments": map[string]any{"limit": 100}}
+		metodo, params = "tools/call", map[string]any{"name": "list_runs", "arguments": map[string]any{"limit": maxExecucoes}}
 	default:
 		return resultado{}, errors.New("tucano: chamada fora da lista")
 	}
@@ -202,16 +204,16 @@ func EsperaHTTP(valor string) time.Duration {
 	return esperaMin
 }
 
-// texto é o conteúdo de uma ferramenta.
-func (c *Cliente) texto(ctx context.Context, ferramenta string) (string, error) {
+// texto é o conteúdo de uma ferramenta. O booleano indica que só parte do retorno foi lida.
+func (c *Cliente) texto(ctx context.Context, ferramenta string) (string, bool, error) {
 	r, err := c.chamar(ctx, ferramenta)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if len(r.Content) == 0 || r.Content[0].Type != "text" {
-		return "", errFormato
+		return "", false, errFormato
 	}
-	return r.Content[0].Text, nil
+	return r.Content[0].Text, len(r.Content) != 1 || r.NextCursor != "", nil
 }
 
 // Iniciar abre a conversa e faz a primeira prova de nível: o send_message (ferramenta de
@@ -272,7 +274,7 @@ func limpar(s string, max int) string {
 
 // Equipe lê o get_state e faz a segunda prova de nível: you.key_level igual a "read".
 func (c *Cliente) Equipe(ctx context.Context) (Equipe, error) {
-	texto, err := c.texto(ctx, "get_state")
+	texto, incompleta, err := c.texto(ctx, "get_state")
 	if err != nil {
 		return Equipe{}, err
 	}
@@ -304,19 +306,35 @@ func (c *Cliente) Equipe(ctx context.Context) (Equipe, error) {
 	default:
 		return Equipe{}, erroNivel("desconhecido")
 	}
-	e := Equipe{Nome: limpar(d.Tucano, maxNomeTucano), Nivel: nivelLer}
+	if d.Agents == nil {
+		return Equipe{}, errFormato // campo ausente ou nulo não é uma equipe observada vazia
+	}
+	e := Equipe{Nome: limpar(d.Tucano, maxNomeTucano), Nivel: nivelLer, incompleta: incompleta}
+	ids, nomes := map[string]bool{}, map[string]bool{}
 	ativos := 0 // o corte conta só os ativos: arquivados no começo da lista não tiram ninguém do mapa
 	for _, a := range d.Agents {
 		if ativos == maxAgentes {
+			e.incompleta = true
 			break
 		}
-		if formatoID.MatchString(a.ID) {
-			e.Agentes = append(e.Agentes, Agente{ID: a.ID, Nome: limpar(a.Name, maxNome), Papel: limpar(a.Role, maxPapel),
-				Chefe: limpar(a.ReportsTo, maxNome), Arquivado: a.Archived})
-			if !a.Archived {
-				ativos++
-			}
+		if !formatoID.MatchString(a.ID) {
+			e.incompleta = e.incompleta || !a.Archived
+			continue
 		}
+		nome := limpar(a.Name, maxNome)
+		if !a.Archived {
+			if ids[a.ID] {
+				e.incompleta = true
+				continue
+			}
+			if nome == "" || nomes[nome] {
+				e.incompleta = true // o list_runs usa nomes, não os IDs dos agentes
+			}
+			ids[a.ID], nomes[nome] = true, true
+			ativos++
+		}
+		e.Agentes = append(e.Agentes, Agente{ID: a.ID, Nome: nome, Papel: limpar(a.Role, maxPapel),
+			Chefe: limpar(a.ReportsTo, maxNome), Arquivado: a.Archived})
 	}
 	return e, nil
 }
@@ -327,9 +345,14 @@ var statusConhecidos = map[string]bool{"working": true, "waiting_input": true, "
 
 // Execucoes lê o list_runs (as 100 mais novas, JSON puro).
 func (c *Cliente) Execucoes(ctx context.Context) ([]Execucao, error) {
-	texto, err := c.texto(ctx, "list_runs")
+	runs, _, err := c.execucoes(ctx)
+	return runs, err
+}
+
+func (c *Cliente) execucoes(ctx context.Context) ([]Execucao, bool, error) {
+	texto, incompleta, err := c.texto(ctx, "list_runs")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var d []struct {
 		Agent   string  `json:"agent"`
@@ -338,19 +361,22 @@ func (c *Cliente) Execucoes(ctx context.Context) ([]Execucao, error) {
 		Seconds float64 `json:"seconds"`
 		Error   any     `json:"error"` // só conta se existe; o texto é descartado
 	}
-	if json.Unmarshal([]byte(texto), &d) != nil {
-		return nil, errFormato
+	if json.Unmarshal([]byte(texto), &d) != nil || d == nil {
+		return nil, false, errFormato
 	}
+	incompleta = incompleta || len(d) >= maxExecucoes
 	execucoes := make([]Execucao, 0, len(d))
 	for _, r := range d {
 		e := Execucao{Agente: limpar(r.Agent, maxNome), Status: r.Status, Em: time.UnixMilli(r.At), Erro: r.Error != nil && r.Error != ""}
 		if !statusConhecidos[e.Status] {
+			incompleta = true
 			e.Status = "done"
 		}
+		incompleta = incompleta || e.Agente == "" || r.At <= 0
 		e.Fim = e.Em.Add(time.Duration(max(0, min(r.Seconds, 1e9)) * float64(time.Second)))
 		execucoes = append(execucoes, e)
 	}
-	return execucoes, nil
+	return execucoes, incompleta, nil
 }
 
 // Testar confere a chave (o nível inclusive) e conta os agentes: é o que o setup roda.

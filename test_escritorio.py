@@ -3207,7 +3207,7 @@ class Docker(unittest.TestCase):
         self.assertEqual(esperados, {"escritorio.py", "acesso.py", "acesso_webauthn.py", "andares.py", "presenca.py", "social.py", "planta.py", "ajustes.py", "jornal.py",
                                  "avisos.py", "vapid.py", "novidades.py", "visitas_sala.py", "conversas_equipe.py",
                                  "migracao_saguao.py", "anexos.py", "linha.py", "ponte_espelho.py", "tucano_respostas.py",
-                                 "voz.py", "cidade.py", "temas.py"})
+                                 "voz.py", "cidade.py", "farol.py", "temas.py"})
         self.assertLessEqual(esperados, copiados)
         self.assertLessEqual(esperados | {"requirements-webauthn.txt"}, liberados)
         with open(os.path.join(raiz, "instalar.sh"), encoding="utf-8") as f:
@@ -3230,6 +3230,18 @@ class Docker(unittest.TestCase):
         servidos = {n for n in e.ARQUIVOS if os.path.isfile(os.path.join(raiz, "static", n))}
         self.assertTrue({"mundo/brasil.png", "mundo/perto/ufs.json", "mundo/cenas/recife.png"} <= servidos)
         self.assertEqual(servidos - copiados, set())
+
+    def test_instalador_leva_os_exemplos_da_demo_autenticada(self):
+        # O login demo não usa times.json da instância; o AndarDemo abre ambos os exemplos fixos.
+        raiz = os.path.dirname(os.path.abspath(e.__file__))
+        with open(os.path.join(raiz, "instalar.sh"), encoding="utf-8") as f:
+            linhas = f.read().splitlines()
+        for caminho in (e.TIMES_EXEMPLO, e.PREVIA_EXEMPLO):
+            with self.subTest(exemplo=caminho):
+                fonte = os.path.relpath(caminho, raiz).replace(os.sep, "/")
+                destino = "/opt/escritorio/" + fonte
+                self.assertTrue(any(linha.startswith("install ") and linha.endswith(f" {fonte} {destino}")
+                                    for linha in linhas), fonte)
 
     def test_changelog_vai_junto_para_a_pagina_novidades(self):
         # o /api/novidades lê o CHANGELOG.pt-BR.md ao lado do escritorio.py: fora da imagem ou do instalar.sh, a página fica vazia

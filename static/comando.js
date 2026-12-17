@@ -12,7 +12,7 @@ window.Comando = (() => {
     b.type = "button"; b.addEventListener("click", executar); return b;
   };
   const verbos = { criar: "Criada", bloquear: "Bloqueada", liberar: "Liberada", equipe: "Equipe atualizada",
-    reunir: "Reunião", transferir: "Transferida", entregar: "Entregue" };
+    reunir: "Reunião", transferir: "Transferida", entregar: "Entregue", conferir_entrega: "Entrega conferida" };
   const quantidade = (n, nome, plural = nome + "s") => n + " " + (n === 1 ? nome : plural);
   let chave, contaDaVisita, projetoDoFormulario, identidade, plano, bruto, ilegivel, predios = [], agentes = new Map();
   let atual, selecionada, modo, interior, reunidos, viagem, replay, arrastada, areas = [], quadroId, assinaturaFonte;
@@ -29,6 +29,90 @@ window.Comando = (() => {
       visita: JSON.stringify([conta, estado.usuario, Andar.atual, Andar.geracao]) };
   }
   let sync, remoto, legado, erroSync, autorizacao, enviando;
+  const VIGENCIA_GARGALOS = 30000;   // o escritório atualiza a leitura a cada 10 s; não guarda foto indefinidamente
+  const escopoGargalos = () => JSON.stringify([estado?.usuario, Andar.atual, Andar.geracao]);
+  let dadosGargalos = null, assinaturaGargalos = "";
+  function desenharGargalos() {
+    const painel = $c("gargalos"), lista = $c("gargalos-lista"), G = window.Gargalos;
+    if (!G || !dlg.open || !painel?.open || painel.hidden) return;
+    const atual = dadosGargalos && Date.now() <= dadosGargalos.ate && dadosGargalos.escopo === escopoGargalos()
+      && !trocando && estadoAndar === Andar.atual;
+    const dados = atual ? dadosGargalos.linhas : G.resumir(null, []);
+    const nova = JSON.stringify(dados);
+    if (nova === assinaturaGargalos) return;
+    assinaturaGargalos = nova;
+    lista.replaceChildren(...dados.map(linha => {
+      const { titulo, estado, resumo, horario, evidencia } = G.descrever(linha);
+      const item = elem("li"), cabeca = elem("div", "cid-linha cid-gargalos-cabeca");
+      cabeca.append(elem("strong", null, titulo), elem("small", null, estado));
+      item.append(cabeca, elem("p", null, resumo));
+      if (horario) item.append(elem("small", null, horario));
+      if (evidencia) item.append(elem("small", null, evidencia));
+      return item;
+    }));
+  }
+  function atualizarGargalos(foto) {
+    const agora = Date.now();
+    dadosGargalos = foto && window.Gargalos && estado && config && !trocando && estadoAndar === Andar.atual
+      ? { linhas: window.Gargalos.resumir(foto.fontes, foto.fila, agora, foto.coberturaPonte), escopo: escopoGargalos(), ate: agora + VIGENCIA_GARGALOS }
+      : null;
+    desenharGargalos();
+  }
+  $c("gargalos")?.addEventListener("toggle", desenharGargalos);
+  let chaveFarol, refFarol, estadoFarol, farolDesligado = true;
+  const farol = Farol.criar((id, geracao) => sync.verificarPR(id, geracao), mostrarFarol);
+  function mostrarFarol(res) {
+    estadoFarol = res;
+    const texto = $c("farol-resultado");
+    const motivo = { head_mudou: "O commit mudou durante a consulta. Verifique novamente.",
+      github: "O GitHub não forneceu uma leitura completa. Confira no PR.",
+      ocupado: "Há outras consultas em andamento. Tente novamente em instantes.",
+      limite: "O GitHub limitou ou recusou a consulta. Abra o PR ou tente mais tarde." };
+    const mensagem = res ? [Farol.rotulos[res.estado], ...Farol.evidencias(res), res.sha && "Commit " + res.sha.slice(0, 12),
+      res.em && "Consulta em " + new Date(res.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }),
+      motivo[res.motivo]].filter(Boolean).join(" • ") :
+      refFarol ? "Verifique quando precisar. Nenhuma consulta aberta." : "";
+    if (texto.textContent !== mensagem) texto.textContent = mensagem;
+    texto.dataset.estado = res?.estado || "";
+    $c("farol-verificar").disabled = farolDesligado || res?.estado === "consultando";
+  }
+  function atualizarFarol(p) {
+    const painel = $c("farol"), existe = !!p && !!remoto?.farol && plano.projetos.some(a => a.id === p.id);
+    const ref = existe && Object.hasOwn(remoto.farol, p.id) ? remoto.farol[p.id] : null;
+    const chave = existe ? JSON.stringify([identidade, p.id, ref?.geracao]) : "";
+    painel.hidden = !p || !remoto?.farol;
+    $c("farol-orientacao").textContent = existe ?
+      "Guarde um PR público no seu plano e consulte o commit quando precisar. Isso não verifica regras para mesclar o PR." :
+      "Salve a fachada ou uma missão neste projeto para vincular um PR público.";
+    $c("farol-form").hidden = !existe;
+    $c("farol-acoes").hidden = !ref;
+    $c("farol-salvar").disabled = $c("farol-remover").disabled = !!erroSync || !!enviando;
+    const link = $c("farol-link");
+    if (ref) link.href = ref.url; else link.removeAttribute("href");
+    if (chave !== chaveFarol) {
+      painel.open = Boolean(chaveFarol && chave && painel.open && ref);
+      $c("farol-url").value = ref?.url || "";
+      chaveFarol = chave;
+    }
+    refFarol = ref;
+    farolDesligado = !ref || !!erroSync || !!enviando;
+    farol.selecionar(identidade, p?.id, erroSync ? null : ref);
+    mostrarFarol(estadoFarol);
+  }
+  async function vincularFarol(url) {
+    const p = projeto();
+    if (!p || !sync || erroSync || enviando || !plano.projetos.some(a => a.id === p.id)) return;
+    farol.selecionar(null, null, null);
+    await salvar({ acao: "vincular_pr", id: p.id, url });
+    if (dlg.open) atualizarFarol(projeto());
+  }
+  $c("farol-form").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const url = $c("farol-url").value.trim();
+    if (url) vincularFarol(url);
+  });
+  $c("farol-remover").addEventListener("click", () => vincularFarol(""));
+  $c("farol-verificar").addEventListener("click", () => farol.verificar());
   function receber(d) {
     const anterior = missao();
     if (modo === "editar" && !enviando) {
@@ -47,7 +131,7 @@ window.Comando = (() => {
       if (!modo) equipe = new Set(selecionada ? M.ultimo(m).equipe : []);
       replay = null; viagem = null; reunidos = null;
     }
-    if (autorizacao && (!sync.pode() || d.rev !== autorizacao.rev)) cancelar();
+    if (autorizacao && (d.rev !== autorizacao.rev || (autorizacao.envio && !sync.pode()))) cancelar();
     fontes(); renderizar();
   }
   function falhaSync(msg, offline) {
@@ -56,6 +140,7 @@ window.Comando = (() => {
     if (offline) {
       if (autorizacao) cancelar();
       statusPlano(); painelMissoes(); painelEquipe();
+      atualizarFarol(projeto());
     }
     avisar(msg);
   }
@@ -142,7 +227,7 @@ window.Comando = (() => {
     if (!identidade && contexto().conta && CidadeSync.direta()) carregar();
     abrirBotao.hidden = false;
     if (!dlg.open) return;
-    if (autorizacao && !sync.pode()) {
+    if (autorizacao?.envio && !sync.pode()) {
       cancelar(); avisar("A ponte foi desconectada. Confira o destino antes de autorizar.");
     }
     fontes();
@@ -169,6 +254,10 @@ window.Comando = (() => {
   }
   function limpar() {
     cancelar(); cancelAnimationFrame(quadroId); festaEntrega = null;
+    atualizarFarol(null);
+    const gargalos = $c("gargalos");
+    if (gargalos) { gargalos.hidden = true; gargalos.open = false; }
+    $c("gargalos-lista")?.replaceChildren(); assinaturaGargalos = "";
     replay = null; reunidos = null; viagem = null; arrastada = null;
     equipe.clear(); agentes.clear(); predios = []; areas = []; assinaturaFonte = null;
     for (const id of ["agentes", "missoes", "predios", "nome", "aviso", "contagem", "fonte", "form-titulo", "filme", "local"]) $c(id).replaceChildren();
@@ -176,6 +265,7 @@ window.Comando = (() => {
   }
   function fechar() { if (dlg.open) dlg.close(); limpar(); }
   function suspender() {
+    dadosGargalos = null;
     sync?.encerrar(); sync = remoto = legado = erroSync = enviando = null;
     fechar(); abrirBotao.hidden = true; plano = null; chave = null; identidade = null; bruto = null;
   }
@@ -236,9 +326,10 @@ window.Comando = (() => {
     } finally {
       if (enviando === op) { enviando = null; if (dlg.open) statusPlano(); }
     }
-    if (["programar", "cancelar", "importar"].includes(op.acao)) {
+    if (["programar", "cancelar", "importar", "vincular_pr"].includes(op.acao)) {
       cancelar();
-      avisar(({ programar: "Envio autorizado. Acompanhe a missão abaixo.", cancelar: "Envio cancelado.", importar: "Plano importado." })[op.acao]);
+      avisar(({ programar: "Envio autorizado. Acompanhe a missão abaixo.", cancelar: "Envio cancelado.", importar: "Plano importado.",
+        vincular_pr: op.url ? "PR vinculado. Use Verificar no GitHub para consultar." : "PR desvinculado." })[op.acao]);
       renderizar(); return true;
     }
     if (op.projeto) atual = op.projeto.id;
@@ -253,7 +344,7 @@ window.Comando = (() => {
       interior = true; reunidos = [...equipe];
     }
     if (op.acao === "fachada") interior = false;
-    if (op.acao === "entregar") {
+    if (op.acao === "entregar" || op.acao === "conferir_entrega") {
       interior = false;
       festaEntrega = { projeto: atual, inicio: performance.now() };
       corpo.scrollTop = 0;
@@ -329,16 +420,26 @@ window.Comando = (() => {
     renderizar(); corpo.scrollTop = 0;
     $c("ver").focus({ preventScroll: true });
   }
-  const etapas = {
-    agendada: "Envio agendado", enviando: "Enviando", incerto: "Sem confirmação · confira no provedor antes de prosseguir",
-    recebido: "Recebida pelo OpenBot", duplicado: "Já recebida pelo OpenBot", resposta: "Resposta recebida",
-    working: "Em execução · acompanhe no MausBot", needs_approval: "Aprovação pendente no MausBot",
-    desligado: "Ponte indisponível", invalido: "Pedido inválido", ocupado: "Destino ocupado",
-    recusado: "Envio recusado", ausente: "Destino ausente", cota: "Cota esgotada"
-  };
-  async function automatizar(m) {
+  function conferirEntrega(m, situacao) {
     cancelar(); avisar("");
     const pedido = autorizacao = { rev: remoto.rev }, painel = $c("automacao");
+    const voltar = botao("Cancelar", cancelar);
+    const confirmar = botao("Confirmo a conclusão", () => {
+      if (autorizacao === pedido && remoto.rev === pedido.rev && missao()?.id === m.id) {
+        salvar({ acao: "conferir_entrega", id: m.id });
+      }
+    }, "botao");
+    const acoes = elem("div", "cid-linha");
+    acoes.append(voltar, confirmar);
+    painel.replaceChildren(elem("h3", "", "Conferir entrega"), elem("strong", "", m.titulo),
+      elem("p", "", situacao.orientacao),
+      elem("p", "", "Esta missão não será reenviada. Uma dependente já autorizada poderá ser enviada quando for liberada."), acoes);
+    painel.hidden = false;
+    voltar.focus(); painel.scrollIntoView({ block: "nearest" });
+  }
+  async function automatizar(m) {
+    cancelar(); avisar("");
+    const pedido = autorizacao = { rev: remoto.rev, envio: true }, painel = $c("automacao");
     painel.hidden = false;
     const voltar = botao("Cancelar", cancelar);
     painel.replaceChildren(elem("h3", "", "Envio automático"), elem("strong", "", m.titulo),
@@ -378,10 +479,10 @@ window.Comando = (() => {
       const ir = botao(m.titulo, () => selecionar(m), "cid-tarefa");
       ir.setAttribute("aria-expanded", String(aberta)); ir.dataset.foco = m.id;
       const x = remoto && Object.hasOwn(remoto.fila, m.id) ? remoto.fila[m.id] : null;
-      const situacao = fim ? "Entregue" : e.bloqueada ? "Bloqueada" : depende ? "Em espera" :
-        ["resposta", "recebido", "duplicado"].includes(x?.estado) ? "A conferir" : "Planejada";
-      ir.append(elem("small", fim ? "cid-ok" : M.bloqueada(plano, m) ? "cid-alerta" : "", situacao + (x && !e.equipe.length ? "" : " · " + nomes(e.equipe))));
-      if (x) ir.append(elem("small", x.estado === "resposta" ? "cid-ok" : "cid-alerta", x.nome + " · " + etapas[x.estado]));
+      const situacao = M.andamento(plano, m, x);
+      ir.append(elem("small", fim ? "cid-ok" : situacao.alerta ? "cid-alerta" : "",
+        situacao.rotulo + (x && !e.equipe.length ? "" : " · " + nomes(e.equipe))));
+      if (x) ir.append(elem("small", "", x.provedor + " · " + x.nome));
       if (!fim && !erroSync && x?.estado !== "enviando") {
         ir.draggable = true; ir.title = "Arraste até um agente para incluí-lo nesta missão";
         ir.ondragstart = ev => { arrastada = m.id; ev.dataTransfer.setData("application/x-firmopolis", m.id); };
@@ -399,6 +500,7 @@ window.Comando = (() => {
       if (!aberta) continue;
       const acoes = elem("div", "cid-linha");
       if (x?.resposta) item.append(elem("p", "cid-resposta", x.resposta));
+      if (situacao.orientacao) item.append(elem("p", "cid-nota", situacao.orientacao));
       if (!fim && !erroSync && x?.estado !== "enviando") {
         if (x?.estado === "agendada") {
           item.append(elem("p", "cid-nota", M.bloqueada(plano, m) ? "Aguardando liberação da missão." :
@@ -413,9 +515,12 @@ window.Comando = (() => {
         const bloquear = botao(e.bloqueada ? "Desbloquear" : "Bloquear", () => salvar({ acao: e.bloqueada ? "liberar" : "bloquear", id: m.id }));
         const transferir = botao("Transferir", () => formulario("transferir"));
         transferir.disabled = predios.length < 2;
-        const entregar = botao("Entregar", () => salvar({ acao: "entregar", id: m.id }));
-        entregar.disabled = M.bloqueada(plano, m);
-        acoes.append(pessoas, bloquear, transferir, entregar);
+        acoes.append(pessoas, bloquear, transferir);
+        if (!x) {
+          const entregar = botao("Entregar", () => salvar({ acao: "entregar", id: m.id }));
+          entregar.disabled = M.bloqueada(plano, m);
+          acoes.append(entregar);
+        } else if (situacao.podeConferir) acoes.append(botao("Conferir entrega", () => conferirEntrega(m, situacao)));
       }
       acoes.append(botao("Replay", () => reproduzir(m, 0, !menosMovimento.matches)));
       item.append(acoes, linhaTempo(m));
@@ -482,6 +587,12 @@ window.Comando = (() => {
     $c("editar").hidden = $c("novo").hidden = dlg.querySelector(".cid-paineis").hidden = !!replay;
     $c("filme").hidden = !replay;
     $c("filme").replaceChildren();
+    atualizarFarol(replay ? null : p);
+    const gargalos = $c("gargalos");
+    if (gargalos) {
+      gargalos.hidden = !!replay || Boolean(Brincar.demo || config.demo);
+      desenharGargalos();
+    }
     if (replay) {
       const m = missao();
       $c("ver").textContent = "Sair do replay";
@@ -534,6 +645,7 @@ window.Comando = (() => {
     quadroId = requestAnimationFrame(animar);
     if (t && t - anterior < 80) return;
     anterior = t;
+    if (dadosGargalos && Date.now() > dadosGargalos.ate) atualizarGargalos(null);
     if (viagem && t >= viagem.fim) { viagem = null; rua(); }
     if (replay?.auto && t - replay.inicio > (replay.rota ? 5700 : 2200)) {
       const m = missao();
@@ -605,5 +717,5 @@ window.Comando = (() => {
     } catch { /* navegador sem armazenamento */ }
   });
   addEventListener("storage", ev => { if (chave && (!ev.key || ev.key === chave)) { suspender(); atualizar(); } });
-  return { abrir, atualizar, suspender };
+  return { abrir, atualizar, suspender, atualizarGargalos };
 })();

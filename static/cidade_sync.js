@@ -30,7 +30,7 @@ window.CidadeSync = (() => {
         });
         if (!r.ok) throw Object.assign(new Error("Falha na sincronização."), { status: r.status });
         const d = await r.json();
-        if (!ativa() || (rota === "cidade" && (d.usuario !== usuario || d.andar !== andar ||
+        if (!ativa() || (rota === "cidade" && op?.acao !== "verificar_pr" && (d.usuario !== usuario || d.andar !== andar ||
             !Number.isSafeInteger(d.rev) || !d.plano || !d.fila))) throw new Error("Sessão alterada.");
         return d;
       } finally {
@@ -193,6 +193,10 @@ window.CidadeSync = (() => {
     const timer = setInterval(atualizar, 5000);
     return {
       atualizar, pode, listar: () => canal(destinos => destinos),
+      verificarPR(id, geracao) {
+        if (!ativa() || !dados || indisponivel) throw new Error("Aguarde a sincronização.");
+        return api("cidade", { acao: "verificar_pr", id, geracao });
+      },
       async salvar(op) {
         if (op.projeto) {
           const { id, nome, cor, estilo } = op.projeto;
@@ -201,7 +205,7 @@ window.CidadeSync = (() => {
         if (op.acao === "programar") conferir();
         await gravar(op);
         if (op.acao === "programar") proxima = 0;
-        executar();
+        if (op.acao !== "vincular_pr") executar();
       },
       encerrar() {
         fim = true; clearInterval(timer); controle.abort();

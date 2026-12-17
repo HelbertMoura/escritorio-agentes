@@ -94,11 +94,13 @@ assert.match(zel, /chegada,\n\s+chao,/, "e exporta chegada");
   assert.ok(p.fachada.colunas.some(lista => lista.includes(bloco)), "a fachada agrega a sala do bloco extra na coluna");
   for (const q of p.portas) assert.ok(q.tipo === "lateral" || q.sala, `porta ${q.tipo} do prédio com extras com sala`);
 }
-// o resumo: mesas reais, gente separada/deduplicada, atualização sem roubar foco e a recepção só com leitura pronta
+// o resumo: mesas reais, gente separada/deduplicada, atualização sem roubar foco e a recepção do andar atual com cobertura explícita
 assert.match(app, /function atualizarResumoSala\(/);
 assert.match(app, /function mesasOcupadas\(/);
 assert.match(app, /Ver em Aprovações/);
-assert.match(app, /recepcaoDoAndarAtual\(\) && sit === "pronto"/);
+assert.match(app, /recepcaoDoAndarAtual\(\) && !!situacaoRecepcao/);
+assert.match(app, /Recepcao\.resumoFila\(lida \? situacaoRecepcao : "carregando", n, lida \? naoClassificadasRecepcao : 0\)/,
+  "o resumo não usa as pendências de outro andar como vazio confirmado");
 assert.match(app, /data-resumo-foco/);
 assert.match(app, /alternarRecepcao\(\); renderResumoSala\(true\)/, "o toggle da recepção não perde o foco");
 assert.match(app, /s\.px \+ s\.pw - 52/, "a placa do elevador prefere o vão entre logo e relógio");

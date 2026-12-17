@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0e1430">
+  <meta name="description" content="Experimente a fila de pendências da Firmópolis com dados fictícios, sem conta, instalação ou envios reais.">
+  <title>Demonstração · Firmópolis</title>
+  <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="demo.css?v=1">
+  <script src="demo.js?v=1" defer></script>
+</head>
+<body>
+  <header class="topo faixa">
+    <a class="marca" href="../" aria-label="Firmópolis, voltar ao início">
+      <img src="../img/favicon.svg" width="34" height="34" alt="">
+      Firmópolis
+    </a>
+    <span class="placa">Demonstração</span>
+  </header>
+
+  <main class="faixa">
+    <div class="abertura">
+      <h1>Uma visita à Firmópolis</h1>
+      <p>Um agente está esperando por você. Veja como encontrar o pedido e acompanhar a retomada.</p>
+    </div>
+
+    <div class="tour">
+      <div class="painel">
+        <section data-etapa="fila" aria-labelledby="titulo-fila">
+          <p class="passo">01 / 03 · Na recepção</p>
+          <h2 id="titulo-fila" tabindex="-1">Pendências <span class="contagem" aria-label="1 pendência">1</span></h2>
+          <div class="ficha">
+            <p class="selo"><span aria-hidden="true">!</span> Aprovação · há 12 min</p>
+            <h3>Flora</h3>
+            <p>Marketing · Post de amanhã</p>
+          </div>
+          <button class="acao" type="button" data-acao="revisar" disabled>Revisar pedido <span aria-hidden="true">→</span></button>
+          <noscript><p>Ative o JavaScript para fazer o tour. Não é preciso criar uma conta.</p></noscript>
+        </section>
+
+        <section data-etapa="pedido" aria-labelledby="titulo-pedido" hidden>
+          <p class="passo">02 / 03 · O pedido</p>
+          <h2 id="titulo-pedido" tabindex="-1">Flora aguarda aprovação</h2>
+          <div class="ficha">
+            <p class="selo"><span aria-hidden="true">!</span> Esperando por você</p>
+            <h3>Post de amanhã</h3>
+            <p>Flora preparou o texto e precisa da sua aprovação para agendar a publicação. Até lá, ele fica em rascunho.</p>
+          </div>
+          <div class="acoes">
+            <button class="acao" type="button" data-acao="aprovar" disabled>Simular aprovação</button>
+            <button class="acao discreta" type="button" data-acao="voltar" disabled>Voltar</button>
+          </div>
+        </section>
+
+        <section data-etapa="retomada" aria-labelledby="titulo-retomada" hidden>
+          <p class="passo">03 / 03 · Retomada</p>
+          <h2 id="titulo-retomada" tabindex="-1">Flora voltou ao trabalho</h2>
+          <div class="ficha">
+            <p class="selo sucesso"><span aria-hidden="true">✓</span> Trabalhando · 0 pendências</p>
+            <h3>Aprovação simulada</h3>
+            <p>Nesta simulação, Flora retomou o agendamento. Nenhum post foi publicado ou enviado.</p>
+          </div>
+          <button class="acao discreta" type="button" data-acao="recomecar" disabled>Recomeçar o tour</button>
+        </section>
+      </div>
+
+      <figure class="quadro">
+        <img src="../img/firmopolis-ao-anoitecer.webp" alt="Escritório da Firmópolis em pixel art, com janelas iluminadas ao anoitecer." width="1774" height="887">
+        <figcaption>Estúdio Exemplo <span aria-hidden="true">·</span> <span>Um escritório fictício</span></figcaption>
+      </figure>
+    </div>
+
+    <p class="nota">Só dados fictícios. Sem conta, sem instalação e sem envios reais.</p>
+  </main>
+</body>
+</html>

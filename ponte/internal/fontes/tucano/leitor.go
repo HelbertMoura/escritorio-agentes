@@ -15,6 +15,7 @@ import (
 type Resultado struct {
 	Workspace *maestri.Workspace
 	Moradores []mundo.Morador
+	Cobertura mundo.Cobertura
 }
 
 // Opcoes do leitor; durações zeradas valem o padrão (os testes encurtam).
@@ -78,10 +79,7 @@ func Rodar(ctx context.Context, op Opcoes, entregar func(Resultado) bool) {
 		if ctx.Err() != nil {
 			return
 		}
-		if l.atual.Workspace != nil && l.op.Agora().Sub(l.boa) >= l.op.Fora {
-			log.Printf("tucano: %v sem resposta boa; os tucaninhos saem", l.op.Fora)
-			l.tirar()
-		}
+		l.expirar(l.op.Agora())
 		pendente := false
 		if !reflect.DeepEqual(l.atual, entregue) || reforco && l.atual.Workspace != nil {
 			if entregar(l.atual) {
@@ -130,6 +128,14 @@ func (l *leitor) reler() {
 // tirar esvazia o Ninho; o get_state volta a ser pedido antes de mostrá-lo de novo.
 func (l *leitor) tirar() { l.atual, l.equipe = Resultado{}, nil }
 
+func (l *leitor) expirar(agora time.Time) {
+	if l.atual.Workspace != nil && agora.Sub(l.boa) >= l.op.Fora {
+		log.Printf("tucano: %v sem resposta boa; os tucaninhos saem", l.op.Fora)
+		l.tirar()
+		l.atual.Cobertura = mundo.Cobertura{Estado: "indisponivel", Motivo: "fora"}
+	}
+}
+
 // ciclo pede o get_state (quando é a hora) e o list_runs.
 func (l *leitor) ciclo(ctx context.Context) {
 	err := l.ler(ctx)
@@ -148,11 +154,17 @@ func (l *leitor) ciclo(ctx context.Context) {
 		log.Print("tucano: chave recusada (401); parado até o " + ArquivoConfig + " mudar")
 		l.cliente = nil
 		l.tirar()
+		l.atual.Cobertura = mundo.Cobertura{Estado: "indisponivel", Motivo: "fora"}
 	case errors.Is(err, ErrNivel):
 		log.Printf("tucano: a chave do Tucano tem nível %s; gere uma chave Ler e tire esta em Configurações › Harnesses", NivelDe(err))
 		l.cliente = nil
 		l.tirar()
+		l.atual.Cobertura = mundo.Cobertura{Estado: "indisponivel", Motivo: "fora"}
 	default:
+		if l.atual.Cobertura.Motivo != "fora" {
+			// Preserva o quadro anterior, sem anunciar como atuais os números dele.
+			l.atual.Cobertura.Estado, l.atual.Cobertura.Motivo = "indisponivel", "leitura_incompleta"
+		}
 		if l.falhas == 0 {
 			log.Printf("%v; tentando de novo com espera crescente", err) // só frases da ponte (cliente.go)
 		}
@@ -170,20 +182,20 @@ func (l *leitor) ler(ctx context.Context) error {
 		if err := l.cliente.Iniciar(ctx); err != nil {
 			return err
 		}
-		l.iniciado, l.boa = true, l.op.Agora()
+		l.iniciado = true
 	}
 	if l.equipe == nil || l.op.Agora().Sub(l.equipeEm) >= l.op.PassoEquipe {
 		e, err := l.cliente.Equipe(ctx)
 		if err != nil {
 			return err
 		}
-		l.equipe, l.equipeEm, l.boa = &e, l.op.Agora(), l.op.Agora()
+		l.equipe, l.equipeEm = &e, l.op.Agora()
 		if cortados := ativos(e) - maxMoradores; cortados > 0 && !l.cortou {
 			l.cortou = true
 			log.Printf("tucano: mostrando %d agentes; %d ficaram de fora", maxMoradores, cortados)
 		}
 	}
-	runs, err := l.cliente.Execucoes(ctx)
+	runs, incompleta, err := l.cliente.execucoes(ctx)
 	if err != nil {
 		return err
 	}
@@ -199,8 +211,30 @@ func (l *leitor) ler(ctx context.Context) error {
 			l.vistoEm[m.ID] = agora
 		}
 	}
-	l.atual = Resultado{ws, moradores}
+	cobertura := mundo.Cobertura{Estado: "pronto", Observados: ativos(*l.equipe), Visiveis: len(moradores)}
+	if incompleta || l.equipe.incompleta || esperaSemAgente(*l.equipe, runs, agora) {
+		cobertura.Estado, cobertura.Motivo = "parcial", "leitura_incompleta"
+	} else if cobertura.Visiveis < cobertura.Observados {
+		cobertura.Estado, cobertura.Motivo = "parcial", "teto_fonte"
+	}
+	l.atual = Resultado{Workspace: ws, Moradores: moradores, Cobertura: cobertura}
 	return nil
+}
+
+func esperaSemAgente(e Equipe, runs []Execucao, agora time.Time) bool {
+	nomes := map[string]int{}
+	for _, a := range e.Agentes {
+		if !a.Arquivado {
+			nomes[a.Nome]++
+		}
+	}
+	for _, r := range runs {
+		estado, _ := estadoDe(r, agora)
+		if (estado == mundo.EsperandoPermissao || estado == mundo.EsperandoResposta) && nomes[r.Agente] != 1 {
+			return true
+		}
+	}
+	return false
 }
 
 func ativos(e Equipe) (n int) {

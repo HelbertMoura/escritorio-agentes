@@ -6,6 +6,23 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+## 3.3.0 · 2026-12-17 · Saiba o que pede sua atenção
+
+### Adicionado
+- **Destrave o dia:** percorra a demonstração fictícia da Flora sem conectar uma fonte real.
+- **Farol de entrega:** acompanhe verificações do commit atual de um pull request público. Uma falha e uma checagem que pede ação podem aparecer juntas.
+
+### Mudado
+- **Recepção:** diferencie aprovações, perguntas e esperas não classificadas. Uma fonte parcial ou indisponível não é tratada como fila vazia.
+- **Confirmação de entregas:** o aceite do provedor não confirma a execução. Uma confirmação humana é necessária para liberar tarefas dependentes.
+- **Cobertura das fontes:** diferencie leituras completas, parciais e indisponíveis sem presumir que o histórico está completo.
+- **Gargalos na Cidade:** veja aprovações e perguntas observadas na leitura atual, sem confundir o recorte com histórico ou desempenho da equipe.
+- **Tucano:** a ponte indica quantos agentes observados aparecem na Cidade e distingue limite de leitura de falha. O recorte recente não é a fila global.
+- **Troca de commit:** checagens antigas deixam de aparecer quando o pull request muda de commit.
+
+### Corrigido
+- **Instalação:** o instalador inclui os arquivos de exemplo usados pela demo autenticada, sem substituir a configuração existente.
+
 ## 3.2.0 · 2026-12-16 · Cada projeto, um prédio
 
 ### Cidade e missões
