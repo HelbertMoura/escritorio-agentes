@@ -220,15 +220,15 @@ The guided tour is not bundled in the v3.2.0 tag. To see that version's simulate
 
 ### Install the released version
 
-Use the source from [v3.2.0](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v3.2.0), not the tip of `main`:
+Use the source from [v3.3.0](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v3.3.0), not the tip of `main`:
 
 ```bash
-git clone --depth 1 --branch v3.2.0 https://github.com/HelbertMoura/escritorio-agentes.git firmopolis-v3.2.0
-cd firmopolis-v3.2.0
+git clone --depth 1 --branch v3.3.0 https://github.com/HelbertMoura/escritorio-agentes.git firmopolis-v3.3.0
+cd firmopolis-v3.3.0
 git rev-parse HEAD
 ```
 
-Before continuing, check that the commit is [`62135e44afc8dfc456fce20727feb3b8a0a9217b`](https://github.com/HelbertMoura/escritorio-agentes/commit/62135e44afc8dfc456fce20727feb3b8a0a9217b). Read the [installer from that version](https://github.com/HelbertMoura/escritorio-agentes/blob/v3.2.0/instalar.sh) before authorizing `sudo`: it installs a service and configures port 443 of the machine on your Tailscale network. Use a test machine for a trial.
+Before continuing, check that the commit is [`4ff7d56a786dff63ee34d97d3042d94ccf24023c`](https://github.com/HelbertMoura/escritorio-agentes/commit/4ff7d56a786dff63ee34d97d3042d94ccf24023c). Read the [installer from that version](https://github.com/HelbertMoura/escritorio-agentes/blob/v3.3.0/instalar.sh) before authorizing `sudo`: it installs a service and configures port 443 of the machine on your Tailscale network. Use a test machine for a trial.
 
 **For your team, in 4 steps** (Linux with systemd, Python 3.10+ with `venv` and [Tailscale](https://tailscale.com) with MagicDNS and HTTPS enabled; without Tailscale, see [Docker and Coolify](#docker-and-coolify)):
 
