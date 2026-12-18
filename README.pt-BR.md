@@ -220,15 +220,15 @@ Na tag v3.2.0, o tour guiado ainda não está incluído. Para ver o mapa simulad
 
 ### Instalar a versão publicada
 
-Use o código da [v3.2.0](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v3.2.0), não a ponta de `main`:
+Use o código da [v3.3.0](https://github.com/HelbertMoura/escritorio-agentes/releases/tag/v3.3.0), não a ponta de `main`:
 
 ```bash
-git clone --depth 1 --branch v3.2.0 https://github.com/HelbertMoura/escritorio-agentes.git firmopolis-v3.2.0
-cd firmopolis-v3.2.0
+git clone --depth 1 --branch v3.3.0 https://github.com/HelbertMoura/escritorio-agentes.git firmopolis-v3.3.0
+cd firmopolis-v3.3.0
 git rev-parse HEAD
 ```
 
-Antes de prosseguir, confira se o commit é [`62135e44afc8dfc456fce20727feb3b8a0a9217b`](https://github.com/HelbertMoura/escritorio-agentes/commit/62135e44afc8dfc456fce20727feb3b8a0a9217b). Leia o [instalador dessa versão](https://github.com/HelbertMoura/escritorio-agentes/blob/v3.2.0/instalar.sh) antes de autorizar `sudo`: ele instala um serviço e configura a porta 443 da máquina na sua rede Tailscale. Para experimentar, prefira uma máquina de teste.
+Antes de prosseguir, confira se o commit é [`4ff7d56a786dff63ee34d97d3042d94ccf24023c`](https://github.com/HelbertMoura/escritorio-agentes/commit/4ff7d56a786dff63ee34d97d3042d94ccf24023c). Leia o [instalador dessa versão](https://github.com/HelbertMoura/escritorio-agentes/blob/v3.3.0/instalar.sh) antes de autorizar `sudo`: ele instala um serviço e configura a porta 443 da máquina na sua rede Tailscale. Para experimentar, prefira uma máquina de teste.
 
 **Para o seu time, em 4 passos** (Linux com systemd, Python 3.10+ com `venv` e [Tailscale](https://tailscale.com) com MagicDNS e HTTPS ligados; sem Tailscale, veja [Docker e Coolify](#docker-e-coolify)):
 
