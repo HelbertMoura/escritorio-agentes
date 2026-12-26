@@ -24,7 +24,7 @@ const Ponte = (() => {
   const TETO_DA_FONTE = 24, FONTES_COM_TETO = ["tucano", "openbot", "mausbot"], FRESCOR_SRV = 90000;
   const URL_SRV = "api/ponte", SRV_ATIVO = 3000, SRV_PARADO = 30000, SRV_ERRO = 60000;
   const ESTADOS = { ocupado: "ocupado", ocioso: "livre", esperando_permissao: "aprovacao", esperando_resposta: "pergunta", erro: "erro" };
-  const PROVEDORES = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode", antigravity_cli: "agy", minimax_code: "MiniMax", tucano: "Tucano", openbot: "OpenBot", mausbot: "MausBot" };
+  const PROVEDORES = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode", antigravity_cli: "agy", minimax_code: "MiniMax", tucano: "Tucano", openbot: "OpenBot", mausbot: "MausBot", ponte_aberta: "Ponte Aberta" };
   const MAX_PEND = 16, PRAZO_MAX = 600000;
   const st = { ws: null, token: "", situacao: "desligada", falhas: 0, timer: 0, moradores: new Map(), workspaces: new Map(), dia: new Map(), v: 0,
     servidor: false, snapshotDireto: false, srvTimer: 0, srvLido: "", srvGeracao: -1, espelho: null,

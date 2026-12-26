@@ -430,6 +430,38 @@ A síntese local requer um Ollama com suporte a [saídas estruturadas](https://d
 
 Há um debate por ponte de cada vez, sujeito às cotas de debates por hora e por dia configuradas em `acoes-bots.json`. Se iniciar sem preparar, o carregamento do modelo e todas as falas compartilham um limite de três minutos. Se a primeira tentativa expirar em uma máquina sem GPU, carregue antes o modelo já instalado no Ollama e tente de novo. A ponte descarta respostas cortadas pelo limite de geração. **Interromper** (no diálogo), **Cancelar** (na barra flutuante do mapa) e **Liberar sala** (quando outra aba mantém a sala ocupada) enviam `bots_cancelar_debate` para encerrar o debate na ponte imediatamente; fechar ou perder o canal WebSocket também cancela o debate do cliente automaticamente. Para preservar o debate completo, escolha **Incluir na ata** e salve no histórico local ou baixe em `.md`/`.txt`. As falas são sugestões, sem ferramentas, execução de tarefas ou encaminhamento automático a outros bots.
 
+## Ponte Aberta e servidor MCP
+
+Qualquer agente externo compatível com Model Context Protocol (Cursor, Claude Desktop, Claude Code, Antigravity, Windsurf, n8n, scripts ou CI/CD) pode aparecer no Firmópolis pela ponte local em `127.0.0.1`, usando a mesma autenticação criptográfica (HMAC/nonce e token local) e o mascaramento automático de segredos.
+
+### Servidor MCP (`ponte mcp`)
+
+Suba a ponte normalmente (`ponte`) e configure o cliente MCP para rodar em stdio:
+
+```sh
+ponte mcp
+```
+
+Ferramentas expostas:
+- `firmopolis_status` — lista os moradores ativos na ponte e avisa se alguma fonte estiver parcial ou indisponível.
+- `firmopolis_listar_pendentes` — lista agentes/terminais aguardando aprovação, resposta ou com erro.
+- `firmopolis_entrar` — anuncia um agente externo (`sessao_id`, `nome`, `projeto`, `ferramenta`, `alvo`).
+- `firmopolis_atualizar` — atualiza estado (`ocupado`, `ocioso`, `erro`) e atividade.
+- `firmopolis_pedir_atencao` — acende o alerta de aprovação (`!`) ou pergunta (`?`) no mapa.
+- `firmopolis_sair` — encerra a presença do agente no escritório.
+
+### Linha de comando (`ponte avisar`)
+
+Para scripts, hooks próprios ou pipelines de CI:
+
+```sh
+ponte avisar --sessao ci-deploy --nome "Deploy API" --projeto Checkout --estado trabalhando --ferramenta "Testes" --alvo "suite" --inicio
+ponte avisar --sessao ci-deploy --estado aprovacao --alvo "Liberar produção"
+ponte avisar --sessao ci-deploy --estado saiu
+```
+
+Todo texto livre passa por `mascara.Mascarar` antes de entrar no registro; `POST /evento/aberto` exige assinatura HMAC-SHA256 com nonce e `GET /estado/resumo` aceita apenas loopback com `Authorization: Bearer <token>` sem cabeçalho `Origin`.
+
 ## Testes
 ```powershell
 go test ./...

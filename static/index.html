@@ -14,14 +14,15 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=180">
-  <link rel="stylesheet" href="comando.css?v=180">
-  <link rel="stylesheet" href="estudio.css?v=180">
-  <link rel="stylesheet" href="chat_sala.css?v=180">
-  <link rel="stylesheet" href="reunioes.css?v=180">
-  <link rel="stylesheet" href="linha_tempo.css?v=180">
-  <link rel="stylesheet" href="/acesso.css?v=180">
-  <script src="/acesso.js?v=180"></script>
+  <link rel="stylesheet" href="estilo.css?v=182">
+  <link rel="stylesheet" href="comando.css?v=182">
+  <link rel="stylesheet" href="central.css?v=182">
+  <link rel="stylesheet" href="estudio.css?v=182">
+  <link rel="stylesheet" href="chat_sala.css?v=182">
+  <link rel="stylesheet" href="reunioes.css?v=182">
+  <link rel="stylesheet" href="linha_tempo.css?v=182">
+  <link rel="stylesheet" href="/acesso.css?v=182">
+  <script src="/acesso.js?v=182"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="atlas-menu" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -169,6 +170,10 @@
               <button id="abrir-cidade" class="botao" type="button" aria-haspopup="dialog" hidden>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 15V6h5V3h2V0h2v3h2v5h5v7H0ZM2 8v2h1V8Zm0 4v1h1v-1Zm5-7v2h2V5Zm0 4v2h2V9Zm6 1v2h1v-2Z"/></svg>Cidade
               </button>
+              <button class="atalho-esc pal-gatilho-esc" id="abrir-paleta" type="button" data-sensivel aria-haspopup="dialog" aria-label="Paleta de comando (Ctrl+K)" title="Paleta de comando (Ctrl+K)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span>Comandos</span><kbd aria-hidden="true">Ctrl K</kbd>
+              </button>
+              <button class="atalho-esc" id="abrir-bolso" type="button" data-sensivel aria-haspopup="dialog" aria-label="Modo Bolso (Shift+B)" title="Modo Bolso (Shift+B)"><span>Bolso</span></button>
               <a class="atalho-esc so-admin" id="atalho-decorar" aria-label="Decorar salas" title="Decorar salas" href="construir.html"><svg class="px-nav" aria-hidden="true" width="20" height="20"><use href="#px-cor"/></svg><span>Decorar</span></a>
               <button class="atalho-esc" id="atalho-tv" type="button" aria-label="Assistir ao vivo" title="Assistir ao vivo"><svg class="px-nav" aria-hidden="true" width="20" height="20"><use href="#px-tv"/></svg><span>Assistir</span></button>
             </div>
@@ -203,6 +208,17 @@
             <button type="button" data-filtro="fora" aria-pressed="false"><i class="led fora"></i><span>Fora</span><b class="n" data-n="fora">0</b></button>
           </div>
         </div>
+        <section id="pulso" class="pulso" aria-label="Pulso do turno" data-sensivel hidden>
+          <div class="pulso-barra">
+            <div id="pulso-dist" class="pulso-dist" role="group" aria-label="Distribuição dos agentes"></div>
+            <div id="pulso-fontes" class="pulso-fontes" aria-label="Cobertura das fontes"></div>
+            <div class="pulso-acoes">
+              <button id="pulso-despachar" class="pulso-bt destaque" type="button" hidden>Despachar</button>
+              <button id="pulso-toggle" class="pulso-bt" type="button" aria-expanded="false" aria-controls="pulso-painel">Briefing</button>
+            </div>
+          </div>
+          <div id="pulso-painel" class="pulso-painel" hidden></div>
+        </section>
         <section id="palco-cartao" class="cartao palco-cartao" aria-label="Mapa do escritório">
           <div id="faixa-erro" class="faixa-erro" role="alert" hidden>
             <p class="faixa-erro-txt"><strong id="faixa-base" hidden></strong><span id="faixa-erro-txt"></span></p>
@@ -228,7 +244,28 @@
               <button id="selo-vivo" class="selo-vivo" type="button" aria-expanded="false"><span id="ao-vivo" class="ao-vivo" aria-hidden="true"></span><span id="relogio" class="relogio"></span><span id="selo-icone" class="selo-icone" aria-hidden="true"></span><span id="selo-temp" class="relogio"></span><span id="selo-mais" class="selo-mais" hidden></span></button>
               <!-- o atalho da recepção abre a fila do andar -->
               <button id="recepc" class="recepc" type="button" aria-expanded="false" aria-controls="recepc-painel" hidden><span class="recepc-ponto" aria-hidden="true">!</span><span>Pendências</span><span id="recepc-n" class="recepc-n" aria-hidden="true" hidden></span></button>
+              <button id="turno-atalho" class="turno-atalho" type="button" aria-pressed="false" data-sensivel hidden>Despachar</button>
             </div>
+            <section id="turno-hud" class="turno-hud" role="region" aria-label="Modo turno de pendências" data-sensivel hidden>
+              <div class="turno-topo">
+                <span class="turno-etiqueta"><span id="turno-badge" class="turno-badge">Aprovação</span><span id="turno-contador"></span></span>
+                <button id="turno-sair" class="botao fantasma" type="button" aria-label="Encerrar modo turno">Encerrar</button>
+              </div>
+              <div class="turno-progresso" aria-hidden="true"><div id="turno-barra" class="turno-progresso-barra"></div></div>
+              <p id="turno-aviso" class="turno-aviso" role="status" hidden></p>
+              <div class="turno-corpo">
+                <strong id="turno-titulo"></strong>
+                <p id="turno-detalhe"></p>
+              </div>
+              <div class="turno-acoes">
+                <button id="turno-abrir" class="botao" type="button">Revisar pedido</button>
+                <button id="turno-planejar" class="botao secundario" type="button" hidden>Planejar na Cidade</button>
+                <div class="turno-nav">
+                  <button id="turno-anterior" class="botao fantasma" type="button" aria-label="Pendência anterior">‹ Anterior</button>
+                  <button id="turno-proxima" class="botao fantasma" type="button" aria-label="Próxima pendência">Próxima ›</button>
+                </div>
+              </div>
+            </section>
             <div id="aviso-greve" class="aviso-greve" hidden>
               <p class="greve-linha"><span class="greve-ic" aria-hidden="true">✊</span><span><strong id="greve-texto">Greve</strong> <span id="greve-motivo" class="greve-motivo"></span></span></p>
               <button id="greve-atender" class="botao so-admin" type="button" aria-describedby="greve-texto greve-motivo">Atender o pedido</button>
@@ -1266,41 +1303,179 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=180"></script>
-  <script src="avatar.js?v=180"></script>
-  <script src="regiao.js?v=180"></script>
-  <script src="mapa.js?v=180"></script>
-  <script src="expediente.js?v=180"></script>
-  <script src="vida.js?v=180"></script>
-  <script src="apresentacao.js?v=180"></script>
-  <script src="sprites.js?v=180"></script>
-  <script src="fontes.js?v=180"></script>
-  <script src="ponte.js?v=180"></script>
-  <script src="acoes_bots.js?v=180"></script>
-  <script src="sala_mesa.js?v=180"></script>
-  <script src="debate.js?v=180"></script>
-  <script src="mesa.js?v=180"></script>
-  <script src="zeladoria.js?v=180"></script>
-  <script src="som.js?v=180"></script>
-  <script src="radio.js?v=180"></script>
-  <script src="ceu.js?v=180"></script>
-  <script src="clima.js?v=180"></script>
-  <script src="festas.js?v=180"></script>
-  <script src="simular.js?v=180"></script>
-  <script src="efeitos.js?v=180"></script>
-  <script src="brincar.js?v=180"></script>
-  <script src="tv.js?v=180"></script>
-  <script src="jornal.js?v=180"></script>
-  <script src="novidades.js?v=180"></script>
-  <script src="timelapse.js?v=180"></script>
-  <script src="avisar.js?v=180"></script>
-  <script src="resposta_rapida.js?v=180"></script>
-  <script src="linha_tempo.js?v=180"></script>
-  <script src="reunioes.js?v=180"></script>
-  <script src="times_auto.js?v=180"></script>
-  <script src="recepcao.js?v=180"></script>
-  <script src="voz.js?v=180"></script>
-  <script src="guia_salas.js?v=180"></script>
+  <script src="abertura.js?v=182"></script>
+  <script src="avatar.js?v=182"></script>
+  <script src="regiao.js?v=182"></script>
+  <script src="mapa.js?v=182"></script>
+  <script src="expediente.js?v=182"></script>
+  <script src="vida.js?v=182"></script>
+  <script src="apresentacao.js?v=182"></script>
+  <script src="sprites.js?v=182"></script>
+  <script src="fontes.js?v=182"></script>
+  <script src="ponte.js?v=182"></script>
+  <script src="acoes_bots.js?v=182"></script>
+  <script src="sala_mesa.js?v=182"></script>
+  <script src="debate.js?v=182"></script>
+  <script src="mesa.js?v=182"></script>
+  <script src="zeladoria.js?v=182"></script>
+  <script src="som.js?v=182"></script>
+  <script src="radio.js?v=182"></script>
+  <script src="ceu.js?v=182"></script>
+  <script src="clima.js?v=182"></script>
+  <script src="festas.js?v=182"></script>
+  <script src="simular.js?v=182"></script>
+  <script src="efeitos.js?v=182"></script>
+  <script src="brincar.js?v=182"></script>
+  <script src="tv.js?v=182"></script>
+  <script src="jornal.js?v=182"></script>
+  <script src="novidades.js?v=182"></script>
+  <script src="timelapse.js?v=182"></script>
+  <script src="avisar.js?v=182"></script>
+  <script src="resposta_rapida.js?v=182"></script>
+  <script src="linha_tempo.js?v=182"></script>
+  <script src="reunioes.js?v=182"></script>
+  <script src="times_auto.js?v=182"></script>
+  <script src="recepcao.js?v=182"></script>
+  <script src="voz.js?v=182"></script>
+  <script src="guia_salas.js?v=182"></script>
+  <dialog id="dlg-paleta" data-sensivel aria-label="Paleta de comando universal">
+    <div class="pal-topo">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <label class="oculto" for="pal-entrada">Buscar pendências, agentes, salas, projetos ou comandos</label>
+      <input id="pal-entrada" type="search" autocomplete="off" spellcheck="false" placeholder="Ir para agente, terminal, sala, missão ou comando…" role="combobox" aria-expanded="true" aria-controls="pal-lista" aria-autocomplete="list">
+      <button id="pal-fechar" class="pal-fechar" type="button" aria-label="Fechar paleta">×</button>
+    </div>
+    <div class="pal-filtros" role="group" aria-label="Filtrar resultados">
+      <button type="button" class="pal-chip" data-pal-filtro="" aria-pressed="true">Tudo</button>
+      <button type="button" class="pal-chip" data-pal-filtro="pendencia" aria-pressed="false"><kbd>!</kbd> Pendências</button>
+      <button type="button" class="pal-chip" data-pal-filtro="agente" aria-pressed="false"><kbd>@</kbd> Agentes</button>
+      <button type="button" class="pal-chip" data-pal-filtro="lugar" aria-pressed="false"><kbd>#</kbd> Salas e Cidade</button>
+      <button type="button" class="pal-chip" data-pal-filtro="comando" aria-pressed="false"><kbd>&gt;</kbd> Comandos</button>
+    </div>
+    <ul id="pal-lista" class="pal-lista" role="listbox" aria-label="Resultados da paleta"></ul>
+    <footer class="pal-pe">
+      <span class="pal-dicas"><span><kbd>↑</kbd><kbd>↓</kbd> navegar</span><span><kbd>Enter</kbd> executar</span><span><kbd>Esc</kbd> fechar</span></span>
+      <span id="pal-contagem" role="status"></span>
+    </footer>
+  </dialog>
+  <dialog id="dlg-atalhos" aria-labelledby="atalhos-titulo">
+    <div class="atalhos-box">
+      <div class="atalhos-topo">
+        <h2 id="atalhos-titulo">Atalhos de teclado</h2>
+        <button id="atalhos-fechar" class="fechar" type="button" aria-label="Fechar atalhos">×</button>
+      </div>
+      <ul class="atalhos-grade">
+        <li><span>Paleta de comando universal</span><span class="atalhos-teclas"><kbd>Ctrl</kbd><kbd>K</kbd></span></li>
+        <li><span>Iniciar / alternar Modo Turno (pendências)</span><span class="atalhos-teclas"><kbd>Shift</kbd><kbd>P</kbd></span></li>
+        <li><span>Pendência anterior / próxima no turno</span><span class="atalhos-teclas"><kbd>[</kbd><kbd>]</kbd></span></li>
+        <li><span>Abrir Cidade (Sala de comando)</span><span class="atalhos-teclas"><kbd>Shift</kbd><kbd>C</kbd></span></li>
+        <li><span>Abrir Mesa de agentes</span><span class="atalhos-teclas"><kbd>Shift</kbd><kbd>M</kbd></span></li>
+        <li><span>Abrir Modo Bolso (decisão rápida)</span><span class="atalhos-teclas"><kbd>Shift</kbd><kbd>B</kbd></span></li>
+        <li><span>Abrir Sala de Guerra (Incidente)</span><span class="atalhos-teclas"><kbd>Shift</kbd><kbd>G</kbd></span></li>
+        <li><span>Busca rápida na lateral</span><span class="atalhos-teclas"><kbd>/</kbd></span></li>
+        <li><span>Zoom e enquadrar andar inteiro</span><span class="atalhos-teclas"><kbd>+</kbd><kbd>-</kbd><kbd>0</kbd></span></li>
+        <li><span>Mostrar este guia de atalhos</span><span class="atalhos-teclas"><kbd>?</kbd></span></li>
+      </ul>
+      <details>
+        <summary>Ponte Aberta &amp; Servidor MCP (qualquer agente)</summary>
+        <p class="ajuda">Conecte Cursor, Claude Desktop, n8n, scripts ou CI ao Firmópolis pela ponte local em 127.0.0.1:</p>
+        <code class="ponte-comando">ponte mcp</code>
+        <code class="ponte-comando">ponte avisar --sessao ci-1 --nome "Deploy" --projeto API --estado trabalhando</code>
+      </details>
+    </div>
+  </dialog>
+  <dialog id="dlg-bolso" data-sensivel aria-labelledby="bolso-titulo">
+    <div class="mod-barra">
+      <h2 id="bolso-titulo">Modo Bolso</h2>
+      <button id="bolso-fechar" class="fechar" type="button" aria-label="Fechar Modo Bolso">×</button>
+    </div>
+    <p id="bolso-status" class="bolso-status" role="status"></p>
+    <div class="mod-abas" role="group" aria-label="Abas do Modo Bolso">
+      <button type="button" class="pal-chip" data-bolso-aba="pendencias" aria-pressed="true">Pendências</button>
+      <button type="button" class="pal-chip" data-bolso-aba="cidade" aria-pressed="false">Cidade</button>
+      <button type="button" class="pal-chip" data-bolso-aba="acoes" aria-pressed="false">Ações rápidas</button>
+    </div>
+    <div id="bolso-corpo" class="mod-corpo"></div>
+  </dialog>
+  <dialog id="dlg-boletim" data-sensivel aria-labelledby="boletim-titulo">
+    <div class="mod-barra">
+      <h2 id="boletim-titulo">Boletim &amp; Passagem de Turno</h2>
+      <button id="bol-fechar" class="fechar" type="button" aria-label="Fechar boletim">×</button>
+    </div>
+    <div class="mod-abas" role="group" aria-label="Formato do boletim">
+      <button type="button" class="pal-chip" data-bol-aba="visual" aria-pressed="true">Boletim Visual (PNG)</button>
+      <button type="button" class="pal-chip" data-bol-aba="handover" aria-pressed="false">Passagem de Turno (Handover)</button>
+    </div>
+    <div class="mod-corpo">
+      <div id="bol-painel-visual">
+        <canvas id="bol-canvas" width="640" height="360" aria-label="Cartão visual em pixel art com totais agregados do dia"></canvas>
+        <p class="ajuda">Gerado localmente no seu navegador com totais agregados e clima — sem textos privados de tarefas ou conversas.</p>
+        <div class="cid-linha">
+          <button id="bol-baixar-png" class="botao" type="button">Baixar PNG</button>
+          <button id="bol-copiar-resumo" class="botao fantasma" type="button">Copiar resumo (.md)</button>
+        </div>
+      </div>
+      <div id="bol-painel-handover" hidden>
+        <label class="oculto" for="bol-texto">Passagem de turno em Markdown</label>
+        <textarea id="bol-texto" readonly></textarea>
+        <div class="cid-linha">
+          <button id="bol-copiar-handover" class="botao" type="button">Copiar passagem</button>
+          <button id="bol-baixar-handover" class="botao fantasma" type="button">Baixar .md</button>
+        </div>
+      </div>
+      <p id="bol-aviso" class="aviso-form" role="status"></p>
+    </div>
+  </dialog>
+  <dialog id="dlg-guerra" data-sensivel aria-labelledby="guerra-titulo">
+    <div class="mod-barra">
+      <h2 id="guerra-titulo">Sala de Guerra</h2>
+      <span id="guerra-relogio" class="guerra-relogio" aria-label="Tempo do incidente">0m 00s</span>
+      <button id="guerra-fechar" class="fechar" type="button" aria-label="Minimizar Sala de Guerra">×</button>
+    </div>
+    <div class="mod-corpo">
+      <div class="guerra-meta">
+        <label class="oculto" for="guerra-nome">Título do incidente</label>
+        <input id="guerra-nome" type="text" maxlength="100" placeholder="Qual incidente ou bloqueio estamos resolvendo?">
+        <label class="oculto" for="guerra-sev">Severidade</label>
+        <select id="guerra-sev">
+          <option value="P1">P1 · Crítico</option>
+          <option value="P2" selected>P2 · Alto</option>
+          <option value="P3">P3 · Moderado</option>
+        </select>
+      </div>
+      <div class="guerra-grade">
+        <section class="guerra-col" aria-label="Sinais ativos">
+          <h3>Sinais reunidos agora</h3>
+          <div id="guerra-sinais" class="pulso-lista"></div>
+        </section>
+        <section class="guerra-col" aria-label="Linha do tempo do incidente">
+          <h3>Linha do tempo</h3>
+          <form id="guerra-form" class="guerra-form">
+            <label class="oculto" for="guerra-tipo">Tipo do registro</label>
+            <select id="guerra-tipo">
+              <option value="sintoma">Sintoma</option>
+              <option value="hipotese">Hipótese</option>
+              <option value="acao" selected>Ação</option>
+              <option value="decisao">Decisão</option>
+              <option value="prevencao">Prevenção</option>
+            </select>
+            <label class="oculto" for="guerra-entrada">Registrar atualização</label>
+            <input id="guerra-entrada" type="text" maxlength="500" placeholder="Anote uma hipótese, decisão ou ação preventiva…">
+            <button class="botao" type="submit">Registrar</button>
+          </form>
+          <ol id="guerra-timeline" class="guerra-timeline"></ol>
+        </section>
+      </div>
+      <p id="guerra-aviso" class="aviso-form" role="status"></p>
+      <div class="guerra-rodape">
+        <div class="cid-linha">
+          <button id="guerra-baixar" class="botao" type="button">Baixar Post-Mortem (.md)</button>
+          <button id="guerra-copiar" class="botao fantasma" type="button">Copiar Post-Mortem</button>
+        </div>
+        <button id="guerra-encerrar" class="botao fantasma" type="button">Encerrar incidente</button>
+      </div>
+    </div>
+  </dialog>
   <dialog data-sensivel id="cidade" aria-labelledby="cid-titulo">
     <div class="cid-barra">
       <h2 id="cid-titulo">Sala de comando</h2>
@@ -1358,9 +1533,23 @@
           <button type="button" class="botao fantasma" id="cid-cancelar">Cancelar</button></div>
       </form>
       <section id="cid-automacao" aria-label="Envio automático" hidden></section>
+      <section id="cid-roteiro" class="cid-roteiro-painel" aria-label="Roteiro de missões" hidden></section>
+      <div id="cid-controles" class="cid-controles-visao">
+        <div class="cid-abas" role="group" aria-label="Modo de visualização">
+          <button type="button" class="cid-aba" data-cid-visao="lista" aria-pressed="true">Lista</button>
+          <button type="button" class="cid-aba" data-cid-visao="fluxo" aria-pressed="false">Fluxo (Pipeline)</button>
+        </div>
+        <div class="cid-filtros-m" role="group" aria-label="Filtrar missões">
+          <button type="button" class="cid-filtro-bt" data-cid-filtro="todas" aria-pressed="true">Todas</button>
+          <button type="button" class="cid-filtro-bt" data-cid-filtro="ativas" aria-pressed="false">Ativas</button>
+          <button type="button" class="cid-filtro-bt" data-cid-filtro="bloqueadas" aria-pressed="false">Bloqueadas</button>
+          <button type="button" class="cid-filtro-bt" data-cid-filtro="entregues" aria-pressed="false">Entregues</button>
+        </div>
+      </div>
+      <section id="cid-fluxo" class="cid-fluxo" aria-label="Fluxo de missões e dependências" hidden></section>
       <div class="cid-paineis">
         <section>
-          <div class="cid-linha"><h3>Missões</h3><button type="button" class="botao" id="cid-criar">+ Missão</button></div>
+          <div class="cid-linha"><h3>Missões</h3><div class="cid-linha"><button type="button" class="botao fantasma" id="cid-bt-roteiro">+ Roteiro</button><button type="button" class="botao" id="cid-criar">+ Missão</button></div></div>
           <p id="cid-local"></p>
           <div id="cid-missoes"></div>
         </section>
@@ -1372,18 +1561,25 @@
       </div>
     </div>
   </dialog>
-  <script src="missoes.js?v=180"></script>
-  <script src="distrito.js?v=180"></script>
-  <script src="sala_projeto.js?v=180"></script>
-  <script src="cidade_sync.js?v=180"></script>
-  <script src="farol.js?v=180"></script>
-  <script src="gargalos.js?v=180"></script>
-  <script src="comando.js?v=180"></script>
-  <script src="cenografia.js?v=180"></script>
-  <script src="app.js?v=180"></script>
-  <script src="personalizar.js?v=180"></script>
-  <script src="ajustes.js?v=180"></script>
-  <script src="assistente.js?v=180"></script>
-  <script src="chat_sala.js?v=180"></script>
+  <script src="missoes.js?v=182"></script>
+  <script src="distrito.js?v=182"></script>
+  <script src="sala_projeto.js?v=182"></script>
+  <script src="cidade_sync.js?v=182"></script>
+  <script src="farol.js?v=182"></script>
+  <script src="gargalos.js?v=182"></script>
+  <script src="fluxo_cidade.js?v=182"></script>
+  <script src="comando.js?v=182"></script>
+  <script src="paleta.js?v=182"></script>
+  <script src="turno.js?v=182"></script>
+  <script src="pulso.js?v=182"></script>
+  <script src="bolso.js?v=182"></script>
+  <script src="boletim.js?v=182"></script>
+  <script src="guerra.js?v=182"></script>
+  <script src="cenografia.js?v=182"></script>
+  <script src="app.js?v=182"></script>
+  <script src="personalizar.js?v=182"></script>
+  <script src="ajustes.js?v=182"></script>
+  <script src="assistente.js?v=182"></script>
+  <script src="chat_sala.js?v=182"></script>
 </body>
 </html>

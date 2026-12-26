@@ -17,6 +17,7 @@ window.Comando = (() => {
   let chave, contaDaVisita, projetoDoFormulario, identidade, plano, bruto, ilegivel, predios = [], agentes = new Map();
   let atual, selecionada, modo, interior, reunidos, viagem, replay, arrastada, areas = [], quadroId, assinaturaFonte;
   let equipe = new Set(), porPagina = 4, festaEntrega = null;
+  let visao = "lista", filtroMissao = "todas", roteiroEscolhido = "entrega", conexoesAtuais = [];
   const projeto = () => predios.find(p => p.id === atual);
   const missao = () => plano.tarefas.find(m => m.id === selecionada);
   const nomes = ids => ids.map(id => agentes.get(id)?.nome || "Indisponível").join(", ") || "Sem equipe";
@@ -152,7 +153,10 @@ window.Comando = (() => {
     if (legado && remoto?.rev === 0 && !erroSync) {
       local.append(" ", botao("Importar deste navegador", () => salvar({ acao: "importar", plano: legado })));
     }
-    for (const id of ["novo", "criar", "editar", "salvar"]) $c(id).disabled = !!sync && (!remoto || !!erroSync || !!enviando);
+    for (const id of ["novo", "criar", "editar", "salvar", "bt-roteiro"]) {
+      const el = $c(id);
+      if (el) el.disabled = !!sync && (!remoto || !!erroSync || !!enviando);
+    }
   }
   function carregar() {
     const c = contexto();
@@ -239,16 +243,55 @@ window.Comando = (() => {
       renderizar();
     }
   }
-  function abrir(id) {
+  function abrir(id, missaoId) {
     if (!permitida() || dlg.open) return;
     carregar(); fontes();
     if (id) atual = (predios.find(p => p.id === id) || predios.find(p => p.sala?.chave === id))?.id || atual;
-    interior = false; equipe.clear(); selecionada = null; assinaturaFonte = null;
+    interior = false; equipe.clear(); selecionada = null; assinaturaFonte = null; visao = "lista"; filtroMissao = "todas";
+    if (missaoId) {
+      const m = plano.tarefas.find(t => t.id === missaoId);
+      if (m) {
+        atual = M.ultimo(m).projeto;
+        selecionada = m.id;
+        equipe = new Set(M.ultimo(m).equipe);
+      }
+    }
     avisar(ilegivel ? "O plano antigo deste navegador não pôde ser importado." : "");
     dlg.showModal(); sync?.atualizar(); dimensionar(); atualizar(); corpo.scrollTop = 0; animar(0);
   }
+  function abrirComRascunho({ titulo = "", agenteId = "", projetoId = "" } = {}) {
+    if (!permitida()) return;
+    if (!dlg.open) abrir(projetoId);
+    else if (projetoId && predios.some(p => p.id === projetoId)) escolher(projetoId);
+    if (agenteId && agentes.has(agenteId)) equipe = new Set([agenteId]);
+    selecionada = null; visao = "lista";
+    renderizar(); formulario("criar");
+    if (titulo) $c("texto").value = String(titulo).trim().slice(0, 120);
+    avisar("Revise o título e a equipe antes de criar a missão.");
+  }
+  function resumo() {
+    if (!permitida()) return null;
+    const atualVisita = contexto().visita;
+    if (identidade && identidade !== atualVisita) {
+      suspender();
+      return null;
+    }
+    if (!identidade || !plano) return null;
+    let ativas = 0, bloqueadas = 0, entregues = 0;
+    for (const m of plano.tarefas) {
+      if (M.entregue(m)) entregues++;
+      else if (M.bloqueada(plano, m)) bloqueadas++;
+      else ativas++;
+    }
+    return {
+      predios: predios.map(p => ({ id: p.id, nome: p.nome, ativas: p.ativas, bloqueios: p.bloqueios, entregas: p.entregas })),
+      tarefas: plano.tarefas.map(m => ({ id: m.id, titulo: m.titulo, projeto: M.ultimo(m).projeto, entregue: M.entregue(m), bloqueada: M.bloqueada(plano, m) })),
+      ativas, bloqueadas, entregues,
+    };
+  }
   function cancelar() {
     autorizacao = null; $c("automacao").hidden = true; $c("automacao").replaceChildren();
+    if ($c("roteiro")) { $c("roteiro").hidden = true; $c("roteiro").replaceChildren(); }
     modo = ""; projetoDoFormulario = null; $c("form").hidden = true; $c("form").reset();
     $c("depende").replaceChildren(); $c("para").replaceChildren();
   }
@@ -258,7 +301,8 @@ window.Comando = (() => {
     const gargalos = $c("gargalos");
     if (gargalos) { gargalos.hidden = true; gargalos.open = false; }
     $c("gargalos-lista")?.replaceChildren(); assinaturaGargalos = "";
-    replay = null; reunidos = null; viagem = null; arrastada = null;
+    replay = null; reunidos = null; viagem = null; arrastada = null; conexoesAtuais = [];
+    if ($c("fluxo")) { $c("fluxo").hidden = true; $c("fluxo").replaceChildren(); }
     equipe.clear(); agentes.clear(); predios = []; areas = []; assinaturaFonte = null;
     for (const id of ["agentes", "missoes", "predios", "nome", "aviso", "contagem", "fonte", "form-titulo", "filme", "local"]) $c(id).replaceChildren();
     ctxCidade.clearRect(0, 0, vista.width, vista.height);
@@ -470,9 +514,14 @@ window.Comando = (() => {
   }
   function painelMissoes() {
     const lista = $c("missoes"); lista.replaceChildren();
-    const aqui = plano.tarefas.filter(m => M.ultimo(m).projeto === atual).reverse();
+    const todasAqui = plano.tarefas.filter(m => M.ultimo(m).projeto === atual).reverse();
+    const aqui = window.FluxoCidade ? window.FluxoCidade.filtrarMissoes(todasAqui, plano, filtroMissao, M) : todasAqui;
     if (sync && !remoto) return;
-    if (!aqui.length) lista.append(elem("p", "cid-vazio", "Selecione a equipe e crie a primeira missão deste prédio."));
+    if (!aqui.length) {
+      lista.append(elem("p", "cid-vazio", todasAqui.length
+        ? "Nenhuma missão deste prédio corresponde ao filtro escolhido."
+        : "Selecione a equipe e crie a primeira missão ou aplique um roteiro pronto."));
+    }
     for (const m of aqui) {
       const e = M.ultimo(m), aberta = selecionada === m.id, fim = M.entregue(m), depende = M.pendencia(plano, m);
       const item = elem("article", "cid-missao");
@@ -580,13 +629,182 @@ window.Comando = (() => {
     $c("fonte").textContent = semLeitura ? "Última leitura disponível. Confira a conexão." :
       "Selecione pelos retratos ou arraste uma missão. Toque no nome para abrir a ficha.";
   }
+  function abrirRoteiro() {
+    if (!window.FluxoCidade || (sync && (!remoto || erroSync || enviando))) return;
+    cancelar(); modo = "roteiro"; projetoDoFormulario = atual; replay = null; avisar("");
+    const painel = $c("roteiro");
+    if (!painel) return;
+    const assunto = elem("input");
+    assunto.type = "text"; assunto.maxLength = 60; assunto.placeholder = "Ex.: Checkout, App v4, API de pagamentos (opcional)";
+    assunto.setAttribute("aria-label", "Tema ou prefixo do roteiro");
+    const lblAssunto = elem("label", "", "Tema das missões (opcional)");
+    lblAssunto.append(assunto);
+    const opcoes = elem("div", "cid-roteiro-opcoes");
+    const passos = elem("ol", "cid-roteiro-passos");
+    let portoes = [];
+    function resetarPortoes() {
+      const r = window.FluxoCidade.ROTEIROS.find(x => x.id === roteiroEscolhido);
+      portoes = (r?.etapas || []).map((_, i) => Boolean(r?.detalhes?.[i]?.portao));
+    }
+    resetarPortoes();
+    function desenharPassos() {
+      const lista = window.FluxoCidade.expandirRoteiroDetalhado(roteiroEscolhido, assunto.value, portoes);
+      passos.replaceChildren(...lista.map((etapa, idx) => {
+        const li = elem("li", "cid-roteiro-etapa");
+        const txt = elem("span", "", `${etapa.titulo} · ${etapa.papel}` + (idx ? ` (depende da ${idx}ª)` : ""));
+        const lbl = elem("label", "cid-portao-toggle");
+        const chk = elem("input");
+        chk.type = "checkbox"; chk.checked = etapa.portao;
+        chk.addEventListener("change", () => { portoes[idx] = chk.checked; desenharPassos(); });
+        lbl.append(chk, "Portão humano");
+        li.append(txt, lbl);
+        return li;
+      }));
+    }
+    for (const r of window.FluxoCidade.ROTEIROS) {
+      const card = elem("button", "cid-roteiro-card");
+      card.type = "button";
+      card.setAttribute("aria-pressed", String(r.id === roteiroEscolhido));
+      card.append(elem("strong", "", r.nome), elem("small", "", r.descricao));
+      card.addEventListener("click", () => {
+        roteiroEscolhido = r.id;
+        resetarPortoes();
+        for (const c of opcoes.querySelectorAll(".cid-roteiro-card")) c.setAttribute("aria-pressed", "false");
+        card.setAttribute("aria-pressed", "true");
+        desenharPassos();
+      });
+      opcoes.append(card);
+    }
+    assunto.addEventListener("input", desenharPassos);
+    desenharPassos();
+    const criarBt = botao("Criar cadeia de missões", async () => {
+      const p = projeto(), visita = identidade;
+      if (!p || !visita) return;
+      criarBt.disabled = true;
+      const etapas = window.FluxoCidade.expandirRoteiroDetalhado(roteiroEscolhido, assunto.value, portoes);
+      const eq = [...equipe];
+      let anteriorId = "";
+      let criadas = 0;
+      try {
+        for (const etapa of etapas) {
+          if (!dlg.open || visita !== identidade || !plano || !projeto()) break;
+          const id = novoId();
+          const ok = await salvar({ acao: "criar", id, titulo: etapa.titulo, equipe: eq, depende: anteriorId, projeto: p });
+          if (!ok) break;
+          if (etapa.portao && dlg.open && visita === identidade && plano && projeto()) {
+            await salvar({ acao: "bloquear", id });
+          }
+          anteriorId = id;
+          criadas++;
+        }
+        if (criadas && dlg.open && visita === identidade && plano && projeto()) {
+          visao = "fluxo";
+          avisar(`Esteira criada · ${criadas} missões encadeadas em ${p.nome}.`);
+          renderizar();
+        }
+      } finally {
+        criarBt.disabled = false;
+      }
+    }, "botao");
+    const voltar = botao("Cancelar", cancelar);
+    const acoes = elem("div", "cid-linha");
+    acoes.append(criarBt, voltar);
+    painel.replaceChildren(
+      elem("h3", "", "Esteira de missões com portões humanos"),
+      elem("p", "", "Cria uma sequência com dependências automáticas. Etapas com Portão humano nascem bloqueadas para revisão explícita antes de liberar o restante."),
+      opcoes, lblAssunto, passos, acoes
+    );
+    painel.hidden = false;
+    assunto.focus();
+    painel.scrollIntoView({ block: "nearest" });
+  }
+  function painelFluxo() {
+    const area = $c("fluxo");
+    if (!area || !window.FluxoCidade) return;
+    area.hidden = visao !== "fluxo" || !!replay;
+    if (area.hidden) return;
+    const p = projeto();
+    const dados = window.FluxoCidade.analisarFluxo(plano, remoto?.fila, p?.id, M);
+    const cadeia = selecionada ? dados.cadeiaDe(selecionada) : new Set();
+    const resumoTopo = elem("div", "cid-fluxo-resumo");
+    const metricas = elem("div", "cid-fluxo-metricas");
+    const stat = (rot, val) => {
+      const s = elem("span", "cid-fluxo-stat");
+      s.append(rot + ": ", elem("strong", "", String(val)));
+      return s;
+    };
+    metricas.append(
+      stat("Total", dados.totais.total),
+      stat("Bloqueadas", dados.totais.bloqueadas),
+      stat("Prontas", dados.totais.prontas),
+      stat("Entregues", dados.totais.entregues),
+      stat("Caminho crítico", dados.totais.cadeiaCritica >= 2 ? dados.totais.cadeiaCritica + " etapas" : "sem cadeia")
+    );
+    const btRoteiro = botao("+ Roteiro encadeado", abrirRoteiro, "botao");
+    resumoTopo.append(metricas, btRoteiro);
+    const grade = elem("div", "cid-fluxo-grade");
+    const defs = [
+      ["bloqueadas", "Bloqueadas"],
+      ["prontas", "Em andamento"],
+      ["conferir", "Para conferir"],
+      ["entregues", "Entregues"],
+    ];
+    for (const [chaveCol, tituloCol] of defs) {
+      const itens = dados.colunas[chaveCol];
+      const col = elem("section", "cid-fluxo-col");
+      const h = elem("h4", "", tituloCol);
+      h.append(elem("span", "", String(itens.length)));
+      col.append(h);
+      if (!itens.length) {
+        col.append(elem("p", "", "Nenhuma missão."));
+      } else {
+        for (const no of itens) {
+          const bt = elem("button", "cid-no");
+          bt.type = "button";
+          bt.dataset.estado = no.estado;
+          if (no.critico) bt.dataset.critico = "true";
+          if (cadeia.has(no.id)) bt.dataset.cadeia = "true";
+          bt.setAttribute("aria-pressed", String(selecionada === no.id));
+          bt.append(elem("strong", "", no.titulo));
+          if (no.portaoHumano) bt.append(elem("span", "cid-no-portao", "Portão humano"));
+          bt.append(elem("small", "", [no.situacao.rotulo, nomes(no.equipe)].filter(Boolean).join(" · ")));
+          if (no.dependeTitulo) bt.append(elem("span", "cid-no-elo", "↳ Depende de: " + no.dependeTitulo));
+          if (no.desbloqueia) bt.append(elem("span", "cid-no-elo", `⇢ Desbloqueia ${no.desbloqueia} ${no.desbloqueia === 1 ? "missão" : "missões"}`));
+          bt.addEventListener("click", () => {
+            selecionada = no.id;
+            equipe = new Set(no.equipe);
+            visao = "lista";
+            renderizar();
+          });
+          col.append(bt);
+        }
+      }
+      grade.append(col);
+    }
+    area.replaceChildren(resumoTopo, grade);
+  }
+  function atualizarControlesVisao() {
+    const barra = $c("controles");
+    if (!barra) return;
+    barra.hidden = !!replay;
+    for (const b of barra.querySelectorAll("[data-cid-visao]")) {
+      b.setAttribute("aria-pressed", String(b.dataset.cidVisao === visao));
+    }
+    for (const b of barra.querySelectorAll("[data-cid-filtro]")) {
+      b.setAttribute("aria-pressed", String(b.dataset.cidFiltro === filtroMissao));
+      b.hidden = visao !== "lista";
+    }
+  }
   function renderizar() {
     const p = projeto(), foco = document.activeElement?.dataset.foco;
     rua();
     $c("mapa").hidden = !p.sala || !!replay;
-    $c("editar").hidden = $c("novo").hidden = dlg.querySelector(".cid-paineis").hidden = !!replay;
+    const paineis = dlg.querySelector(".cid-paineis");
+    $c("editar").hidden = $c("novo").hidden = !!replay;
+    if (paineis) paineis.hidden = !!replay || visao === "fluxo";
     $c("filme").hidden = !replay;
     $c("filme").replaceChildren();
+    atualizarControlesVisao();
     atualizarFarol(replay ? null : p);
     const gargalos = $c("gargalos");
     if (gargalos) {
@@ -599,6 +817,7 @@ window.Comando = (() => {
       $c("nome").textContent = predios.find(q => q.id === replay.evento.projeto).nome;
       $c("contagem").textContent = m.titulo;
       $c("filme").append(linhaTempo(m));
+      if ($c("fluxo")) $c("fluxo").hidden = true;
       return;
     }
     $c("ver").textContent = interior ? "Voltar à rua" : "Entrar na sala";
@@ -606,7 +825,8 @@ window.Comando = (() => {
     $c("contagem").textContent = [quantidade(p.trabalhos || 0, "tarefa"), quantidade(p.ativas, "missão", "missões"), quantidade(p.entregas, "entrega"),
       quantidade(p.bloqueios, "pendência")].join(" · ");
     statusPlano();
-    painelMissoes(); painelEquipe();
+    conexoesAtuais = window.FluxoCidade && plano ? window.FluxoCidade.analisarFluxo(plano, remoto?.fila, null, M).conexoes : [];
+    painelMissoes(); painelEquipe(); painelFluxo();
     if (foco) [...dlg.querySelectorAll("[data-foco]")].find(el => el.dataset.foco === foco)?.focus({ preventScroll: true });
   }
   function reunir() {
@@ -662,7 +882,7 @@ window.Comando = (() => {
       areas = SalaProjeto.desenhar(ctxCidade, vista.width, vista.height, p, pessoas, ceu, tempo, replay?.evento, !!reunidos);
     } else {
       areas = Distrito.desenhar(ctxCidade, vista.width, vista.height,
-        { predios: pagina(), ceu, clima, atual: p.id, rotas: r ? [r] : [] }, tempo);
+        { predios: pagina(), ceu, clima, atual: p.id, rotas: r ? [r] : [], conexoes: conexoesAtuais }, tempo);
       celebrar(t, p.id);
     }
   }
@@ -695,6 +915,15 @@ window.Comando = (() => {
   };
   $c("novo").onclick = () => formulario("novo"); $c("editar").onclick = () => formulario("editar");
   $c("criar").onclick = () => formulario("criar"); $c("reunir").onclick = reunir; $c("cancelar").onclick = cancelar;
+  if ($c("bt-roteiro")) $c("bt-roteiro").onclick = abrirRoteiro;
+  if ($c("controles")) {
+    for (const b of $c("controles").querySelectorAll?.("[data-cid-visao]") || []) {
+      b.addEventListener("click", () => { visao = b.dataset.cidVisao; renderizar(); });
+    }
+    for (const b of $c("controles").querySelectorAll?.("[data-cid-filtro]") || []) {
+      b.addEventListener("click", () => { filtroMissao = b.dataset.cidFiltro; renderizar(); });
+    }
+  }
   dlg.addEventListener("keydown", ev => {
     if (ev.altKey && ev.shiftKey && ev.code === "KeyP" && !ev.ctrlKey && !ev.metaKey) return;
     ev.stopPropagation();
@@ -717,5 +946,5 @@ window.Comando = (() => {
     } catch { /* navegador sem armazenamento */ }
   });
   addEventListener("storage", ev => { if (chave && (!ev.key || ev.key === chave)) { suspender(); atualizar(); } });
-  return { abrir, atualizar, suspender, atualizarGargalos };
+  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos };
 })();

@@ -89,4 +89,8 @@ for (const [quadro, i] of [[0, 0], [69, 3]]) {
   const { x, w } = parada.areas[i];
   assert.ok(Math.abs(carga([ida], quadro) - (x + w / 2)) < 14, "van parada na portaria correta");
 }
-console.log("Distrito OK — quadros, clima, fachadas, áreas de clique e transferências.");
+// Conexões de dependência entre prédios desenham cabos aéreos sem alterar áreas de clique.
+const comConexao = cena({ ...dados, conexoes: [{ de: "p0", para: "p2", bloqueada: true }] }, 400);
+assert.deepEqual(comConexao.areas, parada.areas);
+assert.ok(comConexao.pinturas.some(([, , , , cor]) => cor === "#ffa14f88"));
+console.log("Distrito OK — quadros, clima, fachadas, áreas de clique, conexões e transferências.");

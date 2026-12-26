@@ -156,14 +156,21 @@ func (r *Registro) Aplicar(s Sinal) (mudou *Morador, saiu string) {
 	if s.Cwd != "" {
 		novo.projetoCwd = r.projetoDoCwd(s.Cwd, novo.Solto)
 	}
+	if s.Projeto != "" {
+		novo.projetoCwd = s.Projeto
+	}
 	switch meta, ok := r.metas[id]; {
 	case ok:
 		aplicarMeta(&novo, meta)
 	case novo.Solto:
 		novo.Projeto = Opcional(novo.projetoCwd)
-		novo.Nome = novo.projetoCwd
-		if novo.Nome == "" {
-			novo.Nome = novo.Provedor
+		if s.Nome != "" {
+			novo.Nome = s.Nome
+		} else if novo.Nome == "" || novo.Nome == novo.Provedor {
+			novo.Nome = novo.projetoCwd
+			if novo.Nome == "" {
+				novo.Nome = novo.Provedor
+			}
 		}
 	default:
 		novo.Projeto = Opcional(novo.projetoCwd)

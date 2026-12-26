@@ -1725,6 +1725,12 @@ function limparFilaRecepcao() {
   recepcaoAssinatura = "";
   filaRecepcao = []; filaFiltrada = []; situacaoRecepcao = ""; naoClassificadasRecepcao = 0; ultimaPendencia = null;
   window.Comando?.atualizarGargalos?.(null);
+  ultimoSnapshotCentral = null;
+  turnoUI?.sincronizar([], "indisponivel", 0, null, null);
+  pulsoUI?.descartar?.();
+  bolsoUI?.descartar?.();
+  boletimUI?.descartar?.();
+  guerraUI?.atualizarSinais?.(null);
   $("recepc-origem").value = $("recepc-tipo").value = "";
   if (recepcaoUI) recepcaoUI.fechar(false);
   const b = $("recepc"), lista = $("recepc-lista"), n = $("recepc-n");
@@ -1811,6 +1817,7 @@ function atualizarRecepcao(esperando, espT, fontes, naoClassificadas = 0) {
   posicionarRecepcao();
   desenharFilaRecepcao();
   conferirFichaPendencia();
+  sincronizarCentral(fontes, naoClassificadas);
 }
 function conferirFichaPendencia() {
   if (!fichaPendencia) return null;
@@ -4028,9 +4035,14 @@ tela.addEventListener("pointerdown", () => {
   try { localStorage.setItem(CHAVE_DICA, "1"); } catch (e) { /* só nesta visita */ }
 }, { passive: true });
 document.addEventListener("keydown", ev => {
-  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "k") { ev.preventDefault(); irParaBusca(); return; }
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "k") {
+    ev.preventDefault();
+    if (paletaUI) paletaUI.abrir();
+    else irParaBusca();
+    return;
+  }
   if (ev.key === "Escape") {
-    if ($("dlg-mesa")?.open || $("dlg-bots")?.open || $("dlg-senha").open || $("dlg-ringue").open || $("dlg-placar").open) return;   // o próprio <dialog> fecha com o Esc
+    if (document.querySelector("dialog[open]")) return;   // o próprio <dialog> fecha com o Esc
     if (!$("painel-som").hidden) { fecharPainelSom(true); return; }
     if (gavetaAberta()) { fecharGaveta(true); return; }
     if (!$("conversa").hidden) { fecharConversa(true); return; }
@@ -4049,11 +4061,21 @@ document.addEventListener("keydown", ev => {
       return;
     }
     if (TV.ligada) { TV.desligar(); return; }
+    if (turnoUI?.estaAtivo()) { turnoUI.encerrar(true); return; }
     if ($("palco-cartao").classList.contains("cheio")) { telaCheia(false); return; }
   }
   if (!predio || $("v-escritorio").hidden || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (document.querySelector("dialog[open]")) return;
   if (["+", "=", "-", "0"].includes(ev.key)) TV.tocou();
   if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey) { ev.preventDefault(); irParaBusca(); }
+  else if (ev.key === "?" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); abrirAtalhos(); }
+  else if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.toLowerCase() === "p") { ev.preventDefault(); turnoUI?.alternar(); }
+  else if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.toLowerCase() === "c") { ev.preventDefault(); window.Comando?.abrir?.(); }
+  else if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.toLowerCase() === "m") { ev.preventDefault(); window.Mesa?.abrir?.(); }
+  else if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.toLowerCase() === "b") { ev.preventDefault(); bolsoUI?.abrir(); }
+  else if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.toLowerCase() === "g") { ev.preventDefault(); guerraUI?.abrir(); }
+  else if (ev.key === "[" && turnoUI?.estaAtivo()) { ev.preventDefault(); turnoUI.mover(-1); }
+  else if (ev.key === "]" && turnoUI?.estaAtivo()) { ev.preventDefault(); turnoUI.mover(1); }
   else if (ev.key === "+" || ev.key === "=") moverCamera({ x: cam.x, y: cam.y, k: degrau(true) });
   else if (ev.key === "-") { seguir = null; moverCamera({ x: cam.x, y: cam.y, k: degrau(false) }); }
   else if (ev.key === "0") $("ver-tudo").click();
@@ -4677,6 +4699,529 @@ async function abrirAviso(a) {
   if (a.andar === Andar.atual && a.canal && window.ChatSala && ChatSala.abrirCanal) ChatSala.abrirCanal(a.canal);   // a troca falhou: fica onde está
 }
 montarRecepcao();   // o atalho da recepção já existe no HTML; só liga os eventos e aplica a preferência
+
+// ---------- Central de Comando Viva (Paleta Universal, Modo Turno, Pulso, Bolso, Boletim, Guerra e Atalhos) ----------
+let paletaUI = null, turnoUI = null, pulsoUI = null, bolsoUI = null, boletimUI = null, guerraUI = null;
+let ultimoSnapshotCentral = null;
+
+function abrirAtalhos() {
+  const dlg = $("dlg-atalhos");
+  if (!dlg || dlg.open) return;
+  dlg.showModal();
+  $("atalhos-fechar")?.focus();
+}
+function fecharAtalhos() {
+  const dlg = $("dlg-atalhos");
+  if (dlg?.open) dlg.close();
+}
+
+function resumoSalaOperacional(s) {
+  const g = genteNaSala(s);
+  let trabalhando = 0, esperando = 0;
+  for (const e of g.equipe) {
+    const b = boneco(e.id);
+    if (!b) continue;
+    const sit = situacao(b);
+    if (sit === "esp") esperando++;
+    else if (sit === "trab") trabalhando++;
+  }
+  const termPorId = new Map(terminaisDaPonte().map(d => [d.id, d]));
+  for (const t of g.terminais) {
+    const d = termPorId.get(t.id);
+    if (!d) continue;
+    const sit = situacaoTerminal(d);
+    if (sit === "esp") esperando++;
+    else if (sit === "trab") trabalhando++;
+  }
+  return { total: g.total, trabalhando, esperando };
+}
+
+function coletarItensPaleta() {
+  const itens = [];
+  const ags = estado?.agentes || [];
+  const nomeDe = id => (ags.find(a => a.id === id) || {}).nome || "Agente";
+
+  // 1. Pendências abertas
+  for (const item of filaRecepcao) {
+    const tipo = item.tipos?.[0] === "pergunta" ? "Pergunta" : item.tipos?.[0] === "erro" ? "Erro" : "Aprovação";
+    const tom = item.tipos?.[0] === "pergunta" ? "pergunta" : "esp";
+    if (item.origem === "agentes") {
+      const nome = nomeDe(item.dado.agente_id);
+      itens.push({
+        categoria: "pendencia", icone: "!", tom, prioridade: 20,
+        titulo: `${nome} · ${item.dado.rotulo || tipo}`,
+        subtitulo: `${tipo} · agentes.chat` + (item.desde ? ` · ${tempoDesde(item.dado.desde || item.dado.inicio)}` : ""),
+        meta: tipo,
+        palavras: `${nome} ${tipo} agentes pendencia aprovacao pergunta`,
+        executar: () => abrirItemRecepcao(item),
+      });
+    } else {
+      itens.push({
+        categoria: "pendencia", icone: "!", tom, prioridade: 20,
+        titulo: `${item.dado.nome} · ${item.dado.atividade || tipo}`,
+        subtitulo: `${tipo} · ${item.dado.provedor || "Ponte"}` + (item.dado.projeto ? ` · ${item.dado.projeto}` : ""),
+        meta: item.dado.provedor || "Ponte",
+        palavras: `${item.dado.nome} ${item.dado.provedor || ""} ${item.dado.projeto || ""} pendencia`,
+        executar: () => abrirItemRecepcao(item),
+      });
+    }
+  }
+
+  // 2. Agentes e terminais
+  if (mundo) {
+    for (const b of mundo.bonecos.values()) {
+      const sit = situacao(b);
+      itens.push({
+        categoria: "agente",
+        icone: sit === "esp" ? "!" : sit === "trab" ? "▸" : "•",
+        tom: sit === "esp" ? "esp" : sit === "trab" ? "trab" : "",
+        prioridade: sit === "esp" ? 15 : sit === "trab" ? 10 : 5,
+        titulo: b.nome,
+        subtitulo: [textoEstado(b), ondeEsta(b), b.trabalho?.rotulo].filter(Boolean).join(" · "),
+        meta: b.funcao || "Agente",
+        palavras: `${b.handle || ""} ${b.funcao || ""} ${ondeEsta(b)}`,
+        executar: () => { irParaEscritorio(); focarAgente(b, { seguir: true, foco: true }); },
+      });
+    }
+  }
+  for (const d of terminaisDaPonte()) {
+    const sit = situacaoTerminal(d);
+    itens.push({
+      categoria: "agente",
+      icone: sit === "esp" ? "!" : sit === "trab" ? "▸" : "□",
+      tom: sit === "esp" ? "esp" : sit === "trab" ? "trab" : "",
+      prioridade: sit === "esp" ? 14 : 9,
+      titulo: d.nome,
+      subtitulo: [d.provedor || "Ponte", d.projeto, d.atividade || (d.estado === "ocupado" ? "Trabalhando" : "Livre")].filter(Boolean).join(" · "),
+      meta: d.provedor || "Terminal",
+      palavras: `${d.nome} ${d.provedor || ""} ${d.projeto || ""} terminal ponte`,
+      executar: () => { irParaEscritorio(); focarTerminal(d); },
+    });
+  }
+
+  // 3. Salas, prédios e missões da Cidade
+  if (predio) {
+    for (const s of [...predio.salas, ...predio.baixo]) {
+      const g = resumoSalaOperacional(s);
+      itens.push({
+        categoria: "lugar", icone: "#", prioridade: g.esperando ? 12 : 6,
+        titulo: s.nome,
+        subtitulo: `Sala do andar · ${g.total} aqui` + (g.esperando ? ` · ${g.esperando} esperando` : g.trabalhando ? ` · ${g.trabalhando} trabalhando` : ""),
+        meta: "Sala",
+        palavras: `sala ${s.nome} ${s.chave || ""}`,
+        executar: () => { irParaEscritorio(); focarSala(s); },
+      });
+    }
+  }
+  const cid = window.Comando?.resumo?.();
+  if (cid) {
+    for (const p of cid.predios) {
+      itens.push({
+        categoria: "lugar", icone: "■", prioridade: p.bloqueios ? 11 : 5,
+        titulo: p.nome,
+        subtitulo: `Prédio da Cidade · ${p.ativas} ${p.ativas === 1 ? "ativa" : "ativas"} · ${p.entregas} ${p.entregas === 1 ? "entrega" : "entregues"}`,
+        meta: "Cidade",
+        palavras: `cidade predio projeto ${p.nome}`,
+        executar: () => window.Comando.abrir(p.id),
+      });
+    }
+    for (const m of cid.tarefas.slice(-20).reverse()) {
+      itens.push({
+        categoria: "lugar",
+        icone: m.entregue ? "✓" : m.bloqueada ? "!" : "→",
+        tom: m.entregue ? "trab" : m.bloqueada ? "esp" : "",
+        prioridade: m.bloqueada ? 10 : 4,
+        titulo: m.titulo,
+        subtitulo: `Missão · ${m.entregue ? "Entregue" : m.bloqueada ? "Bloqueada" : "Em andamento"}`,
+        meta: "Missão",
+        palavras: `missao tarefa cidade ${m.titulo}`,
+        executar: () => window.Comando.abrir(m.projeto, m.id),
+      });
+    }
+  }
+
+  // 4. Comandos rápidos
+  if (filaRecepcao.length && turnoUI) {
+    itens.push({
+      categoria: "comando", icone: "!", tom: "esp", prioridade: 18,
+      titulo: turnoUI.estaAtivo() ? "Encerrar Modo Turno" : `Iniciar Modo Turno (${filaRecepcao.length} pendências)`,
+      subtitulo: "Navegue pelas pendências uma a uma com foco automático da câmera",
+      meta: "Shift+P",
+      palavras: "turno despachar fila pendencias proxima",
+      executar: () => turnoUI.alternar(),
+    });
+  }
+  if (!$("abrir-cidade")?.hidden) {
+    itens.push({
+      categoria: "comando", icone: "■", prioridade: 12,
+      titulo: "Abrir Cidade (Sala de comando)",
+      subtitulo: "Prédios por projeto, fluxo de dependências, roteiros e Farol de entrega",
+      meta: "Shift+C",
+      palavras: "cidade projetos missoes fluxo pipeline roteiro farol",
+      executar: () => window.Comando?.abrir?.(),
+    });
+  }
+  itens.push(
+    {
+      categoria: "comando", icone: "≡", prioridade: 11,
+      titulo: "Abrir Mesa de agentes",
+      subtitulo: "Lia (ata), Bento (plano de ação), debates e envio à Cidade",
+      meta: "Shift+M",
+      palavras: "mesa reuniao debate lia bento ata",
+      executar: () => window.Mesa?.abrir?.(),
+    },
+    {
+      categoria: "comando", icone: "▤", prioridade: 11,
+      titulo: "Abrir Modo Bolso (Decisão rápida)",
+      subtitulo: "Cartões grandes para destravar pendências e missões no celular",
+      meta: "Shift+B",
+      palavras: "bolso celular mobile rapido pendencias",
+      executar: () => bolsoUI?.abrir(),
+    },
+    {
+      categoria: "comando", icone: "◆", prioridade: 10,
+      titulo: "Boletim do Dia (PNG) & Passagem de Turno",
+      subtitulo: "Gere o cartão pixel-art compartilhável ou o handover em Markdown",
+      meta: "Boletim",
+      palavras: "boletim png handover passagem turno resumo compartilhar",
+      executar: () => boletimUI?.abrir("visual"),
+    },
+    {
+      categoria: "comando", icone: "▲", tom: "esp", prioridade: 10,
+      titulo: "Abrir Sala de Guerra (Modo Incidente)",
+      subtitulo: "Reúna sinais ativos, anote linha do tempo e exporte Post-Mortem",
+      meta: "Shift+G",
+      palavras: "guerra incidente emergencia postmortem post-mortem alerta",
+      executar: () => guerraUI?.abrir(),
+    },
+    {
+      categoria: "comando", icone: "◎", prioridade: 9,
+      titulo: "Ver fachada na rua",
+      subtitulo: "Aproxima a câmera da entrada do prédio",
+      meta: "Mapa",
+      palavras: "fachada rua entrada porta",
+      executar: () => { irParaEscritorio(); $("ver-fachada")?.click(); },
+    },
+    {
+      categoria: "comando", icone: "⛶", prioridade: 8,
+      titulo: "Enquadrar andar inteiro (Ver tudo)",
+      subtitulo: "Ajusta o zoom para mostrar todas as salas",
+      meta: "0",
+      palavras: "ver tudo zoom camera enquadrar",
+      executar: () => { irParaEscritorio(); $("ver-tudo")?.click(); },
+    },
+    {
+      categoria: "comando", icone: "▶", prioridade: 8,
+      titulo: "Modo TV (Assistir ao vivo)",
+      subtitulo: "Câmera guiada passeando pelas salas e novidades",
+      meta: "TV",
+      palavras: "tv assistir camera guiada",
+      executar: () => { irParaEscritorio(); $("modo-tv")?.click(); },
+    },
+    {
+      categoria: "comando", icone: "♫", prioridade: 7,
+      titulo: "Rádio da firma",
+      subtitulo: "Abrir painel de estações e volume",
+      meta: "Áudio",
+      palavras: "radio musica som audio",
+      executar: () => { irParaEscritorio(); $("abrir-radio")?.click(); },
+    },
+    {
+      categoria: "comando", icone: "◷", prioridade: 7,
+      titulo: "Time-lapse do dia",
+      subtitulo: "Rever a movimentação do escritório ao longo do dia",
+      meta: "Replay",
+      palavras: "timelapse replay rever dia video",
+      executar: () => { irParaEscritorio(); $("abrir-timelapse")?.click(); },
+    },
+    {
+      categoria: "comando", icone: "?", prioridade: 6,
+      titulo: "Mapa de atalhos de teclado",
+      subtitulo: "Veja todos os atalhos da Central de Comando",
+      meta: "?",
+      palavras: "atalhos teclado ajuda comandos",
+      executar: () => abrirAtalhos(),
+    },
+    {
+      categoria: "comando", icone: "⊕", prioridade: 6,
+      titulo: "Abrir Briefing do turno",
+      subtitulo: "Alterna o painel operacional de saúde das fontes e salas quentes",
+      meta: "Briefing",
+      palavras: "pulso briefing resumo saude fontes",
+      executar: () => { irParaEscritorio(); pulsoUI?.alternar(); },
+    }
+  );
+  for (const a of andares) {
+    if (a.id === Andar.atual) continue;
+    itens.push({
+      categoria: "comando", icone: "⇅", prioridade: 5,
+      titulo: `Trocar para o andar: ${a.nome}`,
+      subtitulo: "Elevador do prédio",
+      meta: "Andar",
+      palavras: `andar elevador trocar ${a.nome}`,
+      executar: () => trocarAndar(a.id),
+    });
+  }
+  return itens;
+}
+
+function montarCentral() {
+  if (window.Paleta && $("dlg-paleta")) {
+    paletaUI = Paleta.criar({
+      dialogo: $("dlg-paleta"),
+      entrada: $("pal-entrada"),
+      lista: $("pal-lista"),
+      contagem: $("pal-contagem"),
+      fechar: $("pal-fechar"),
+      filtros: [...$("dlg-paleta").querySelectorAll("[data-pal-filtro]")],
+      coletar: coletarItensPaleta,
+    });
+    $("abrir-paleta")?.addEventListener("click", () => paletaUI.abrir());
+  }
+  $("atalhos-fechar")?.addEventListener("click", fecharAtalhos);
+  $("dlg-atalhos")?.addEventListener("click", ev => { if (ev.target === $("dlg-atalhos")) fecharAtalhos(); });
+
+  if (window.Turno && $("turno-hud")) {
+    turnoUI = Turno.montar({
+      hud: $("turno-hud"),
+      atalho: $("turno-atalho"),
+      contador: $("turno-contador"),
+      badge: $("turno-badge"),
+      barra: $("turno-barra"),
+      aviso: $("turno-aviso"),
+      titulo: $("turno-titulo"),
+      detalhe: $("turno-detalhe"),
+      abrir: $("turno-abrir"),
+      planejar: $("turno-planejar"),
+      anterior: $("turno-anterior"),
+      proxima: $("turno-proxima"),
+      sair: $("turno-sair"),
+      permitido: () => recepcaoPermitida() && recepcaoDoAndarAtual() && podeExibirRecepcao() && !$("v-escritorio").hidden,
+      podePlanejar: () => !!window.Comando?.abrirComRascunho && !$("abrir-cidade")?.hidden,
+      focar(item) {
+        if (!item) return;
+        fecharFicha();
+        if (item.origem === "agentes") {
+          const b = boneco(item.dado.agente_id);
+          if (b) {
+            irParaEscritorio();
+            selecionado = b.id;
+            seguir = !menosMovimento.matches ? b.id : null;
+            moverCamera({ x: b.x, y: b.y, k: Math.max(cam.k, 3 * dpr) });
+          }
+        } else {
+          irParaEscritorio();
+          focarTerminal(item.dado);
+        }
+      },
+      revisar(item) { abrirItemRecepcao(item); },
+      planejarItem(item) {
+        if (!item || !window.Comando?.abrirComRascunho) return;
+        const titulo = item.origem === "agentes"
+          ? (item.dado.rotulo || "Atender pedido do agente")
+          : (item.dado.atividade || `Acompanhar ${item.dado.nome}`);
+        const agenteId = item.origem === "agentes" ? `a:${item.dado.agente_id}` : `t:${item.dado.id}`;
+        window.Comando.abrirComRascunho({ titulo, agenteId });
+      },
+      descrever(item) {
+        if (item.origem === "agentes") {
+          const a = (estado?.agentes || []).find(x => x.id === item.dado.agente_id);
+          const nome = a?.nome || "Agente";
+          const sala = a ? salaDoAgente(a.handle) : "";
+          const quando = item.desde ? `esperando ${tempoDesde(item.dado.desde || item.dado.inicio)}` : "aguardando sua atenção";
+          return {
+            titulo: `${nome} · ${item.dado.rotulo || "Pedido pendente"}`,
+            detalhe: [sala, "agentes.chat", quando].filter(Boolean).join(" · "),
+          };
+        }
+        return {
+          titulo: `${item.dado.nome} · ${item.dado.atividade || esperaDe(item.dado) || "Aguardando resposta"}`,
+          detalhe: [item.dado.provedor || "Ponte", item.dado.projeto].filter(Boolean).join(" · "),
+        };
+      },
+      anunciar(msg) { const el = $("modo-anuncio"); if (el) el.textContent = msg; },
+    });
+  }
+
+  if (window.Pulso && $("pulso")) {
+    pulsoUI = Pulso.montar({
+      raiz: $("pulso"),
+      dist: $("pulso-dist"),
+      fontes: $("pulso-fontes"),
+      painel: $("pulso-painel"),
+      toggle: $("pulso-toggle"),
+      despachar: null,
+      filtrarEstado: chave => filtrar(chave),
+      abrirPendencia: id => {
+        const item = filaRecepcao.find(p => p.id === id);
+        if (item) abrirItemRecepcao(item);
+      },
+      iniciarTurno: () => turnoUI?.iniciar(),
+      focarSala: s => { if (s) { irParaEscritorio(); focarSala(s); } },
+      abrirCidade: () => window.Comando?.abrir?.(),
+      abrirPaleta: () => paletaUI?.abrir(),
+      abrirMesa: () => window.Mesa?.abrir?.(),
+      abrirBolso: () => bolsoUI?.abrir(),
+      abrirBoletim: () => boletimUI?.abrir("visual"),
+      abrirGuerra: () => guerraUI?.abrir(),
+      abrirAtalhos,
+    });
+  }
+
+  if (window.Bolso && $("dlg-bolso")) {
+    bolsoUI = Bolso.criar({
+      dialogo: $("dlg-bolso"),
+      corpo: $("bolso-corpo"),
+      status: $("bolso-status"),
+      fechar: $("bolso-fechar"),
+      abas: [...$("dlg-bolso").querySelectorAll("[data-bolso-aba]")],
+      permitido: () => recepcaoPermitida() && recepcaoDoAndarAtual() && podeExibirRecepcao(),
+      coletar: () => ultimoSnapshotCentral,
+      iniciarTurno: () => turnoUI?.iniciar(),
+      abrirPendencia: id => { const item = filaRecepcao.find(p => p.id === id); if (item) abrirItemRecepcao(item); },
+      planejarPendencia: id => {
+        const item = filaRecepcao.find(p => p.id === id);
+        if (!item || !window.Comando?.abrirComRascunho) return;
+        const titulo = item.origem === "agentes" ? (item.dado.rotulo || "Atender pedido") : (item.dado.atividade || item.dado.nome);
+        const agenteId = item.origem === "agentes" ? `a:${item.dado.agente_id}` : `t:${item.dado.id}`;
+        window.Comando.abrirComRascunho({ titulo, agenteId });
+      },
+      abrirCidade: () => window.Comando?.abrir?.(),
+      abrirMissao: (proj, mid) => window.Comando?.abrir?.(proj, mid),
+      abrirBoletim: () => boletimUI?.abrir("handover"),
+      abrirGuerra: () => guerraUI?.abrir(),
+      abrirPaleta: () => paletaUI?.abrir(),
+      abrirMesa: () => window.Mesa?.abrir?.(),
+    });
+    $("abrir-bolso")?.addEventListener("click", () => bolsoUI.abrir("pendencias"));
+  }
+
+  if (window.Boletim && $("dlg-boletim")) {
+    boletimUI = Boletim.criar({
+      dialogo: $("dlg-boletim"),
+      canvas: $("bol-canvas"),
+      texto: $("bol-texto"),
+      aviso: $("bol-aviso"),
+      fechar: $("bol-fechar"),
+      abas: [...$("dlg-boletim").querySelectorAll("[data-bol-aba]")],
+      painelVisual: $("bol-painel-visual"),
+      painelHandover: $("bol-painel-handover"),
+      baixarPng: $("bol-baixar-png"),
+      copiarResumo: $("bol-copiar-resumo"),
+      copiarHandover: $("bol-copiar-handover"),
+      baixarHandover: $("bol-baixar-handover"),
+      permitido: () => recepcaoPermitida() && recepcaoDoAndarAtual() && podeExibirRecepcao(),
+      coletar: () => ultimoSnapshotCentral || {},
+    });
+  }
+
+  if (window.Guerra && $("dlg-guerra")) {
+    guerraUI = Guerra.criar({
+      dialogo: $("dlg-guerra"),
+      titulo: $("guerra-nome"),
+      severidade: $("guerra-sev"),
+      relogio: $("guerra-relogio"),
+      sinais: $("guerra-sinais"),
+      form: $("guerra-form"),
+      tipo: $("guerra-tipo"),
+      entrada: $("guerra-entrada"),
+      timeline: $("guerra-timeline"),
+      aviso: $("guerra-aviso"),
+      baixar: $("guerra-baixar"),
+      copiar: $("guerra-copiar"),
+      encerrar: $("guerra-encerrar"),
+      fechar: $("guerra-fechar"),
+      permitido: () => recepcaoPermitida() && recepcaoDoAndarAtual() && podeExibirRecepcao(),
+      coletar: () => ultimoSnapshotCentral || {},
+      abrirPendencia: id => { const item = filaRecepcao.find(p => p.id === id); if (item) abrirItemRecepcao(item); },
+      abrirMissao: (proj, mid) => window.Comando?.abrir?.(proj, mid),
+      levarCidade: texto => window.Comando?.abrirComRascunho?.({ titulo: texto }),
+    });
+  }
+
+  for (const ev of ["acesso:suspender", "acesso:descartar", "apresentacao"]) {
+    window.addEventListener(ev, () => {
+      ultimoSnapshotCentral = null;
+      paletaUI?.fechar(false);
+      if (ev === "acesso:descartar") {
+        turnoUI?.descartar?.();
+        guerraUI?.descartar?.();
+      } else {
+        turnoUI?.encerrar(false);
+        guerraUI?.fechar(false);
+      }
+      pulsoUI?.descartar?.();
+      bolsoUI?.descartar?.();
+      boletimUI?.descartar?.();
+      fecharAtalhos();
+    });
+  }
+}
+
+function sincronizarCentral(fontes, naoClassificadas) {
+  if (!turnoUI && !pulsoUI) return;
+  const ags = estado?.agentes || [];
+  const mapaNomes = new Map();
+  for (const item of filaRecepcao) {
+    if (item.origem === "agentes") {
+      const nome = (ags.find(a => a.id === item.dado.agente_id) || {}).nome || "Agente";
+      mapaNomes.set(item.id, `${nome} · ${item.dado.rotulo || "Pedido"}`);
+    } else {
+      mapaNomes.set(item.id, `${item.dado.nome} · ${item.dado.atividade || "Terminal"}`);
+    }
+  }
+  turnoUI?.sincronizar(filaRecepcao, situacaoRecepcao, naoClassificadas, mapaNomes, fontes);
+
+  if (pulsoUI && mundo && predio) {
+    const contagens = { esp: 0, trab: 0, livres: 0, fora: 0 };
+    for (const b of mundo.bonecos.values()) {
+      const s = situacao(b);
+      if (Object.hasOwn(contagens, s)) contagens[s]++;
+    }
+    for (const d of terminaisDaPonte()) {
+      const s = situacaoTerminal(d);
+      if (Object.hasOwn(contagens, s)) contagens[s]++;
+    }
+    const salas = [...predio.salas, ...predio.baixo].map(s => {
+      const g = resumoSalaOperacional(s);
+      return { nome: s.nome, ocupados: g.total, trabalhando: g.trabalhando, esperando: g.esperando, ref: s };
+    });
+    const pendencias = filaRecepcao.map(p => ({
+      id: p.id,
+      titulo: mapaNomes.get(p.id) || "Pendência",
+      tipo: p.tipos?.[0] === "pergunta" ? "Pergunta" : p.tipos?.[0] === "erro" ? "Erro" : "Aprovação",
+      tipoChave: p.tipos?.[0] === "pergunta" ? "pergunta" : p.tipos?.[0] === "erro" ? "erro" : "aprovacao",
+      detalhe: p.origem === "agentes" ? "agentes.chat" : (p.dado.provedor || "Ponte"),
+    }));
+    const cobertura = Recepcao.resumoFila(situacaoRecepcao, filaRecepcao.length, naoClassificadas);
+    const cid = window.Comando?.resumo?.();
+    const ceuAtual = window.Ceu ? Ceu.agora() : { escuro: 0.8, periodo: "noite" };
+    const snap = {
+      oculto: !recepcaoDoAndarAtual() || !podeExibirRecepcao() || Andar.perfil(config).noSaguao,
+      empresa: config?.empresa || "Firmópolis",
+      andar: nomeDoAndar(Andar.atual),
+      escuro: ceuAtual.escuro,
+      periodo: ceuAtual.periodo,
+      contagens,
+      fontes,
+      fontesResumo: window.Pulso ? Pulso.montarFontes(fontes, window.Ponte?.coberturaFontes?.()) : [],
+      coberturaPonte: window.Ponte?.coberturaFontes?.(),
+      cobertura,
+      pendencias,
+      salas,
+      missoes: cid?.tarefas || [],
+      bloqueiosCidade: (cid?.tarefas || []).filter(m => !m.entregue && m.bloqueada),
+      cidade: cid ? { ativas: cid.ativas, bloqueadas: cid.bloqueadas, entregues: cid.entregues } : null,
+    };
+    ultimoSnapshotCentral = snap.oculto ? null : { ...snap, fontes: snap.fontesResumo };
+    pulsoUI.atualizar(snap);
+    bolsoUI?.atualizar(ultimoSnapshotCentral);
+    guerraUI?.atualizarSinais(ultimoSnapshotCentral);
+  }
+  paletaUI?.atualizar?.();
+}
+
+montarCentral();
 // PWA (ícone na tela de início): o sw.js não guarda nada; sem ele (http fora do localhost, servidor antigo), o app abre igual
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
