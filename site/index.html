@@ -32,7 +32,7 @@
       {
         "@type": "SoftwareApplication",
         "name": "Firmópolis",
-        "softwareVersion": "3.3.0",
+        "softwareVersion": "4.0.0",
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "Linux, navegador",
         "description": "Escritório em pixel art, ao vivo, que mostra o estado de cada agente de IA do seu time. Código aberto (AGPL-3.0). O mapa não consome tokens.",
@@ -52,7 +52,7 @@
           { "@type": "Question", "name": "Quanto custa?",
             "acceptedAnswer": { "@type": "Answer", "text": "O software é gratuito sob a licença AGPL-3.0. Você escolhe a hospedagem e os serviços opcionais que quer contratar." } },
           { "@type": "Question", "name": "Com quais agentes ela funciona?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode e MiniMax. Os agentes do Tucano aparecem como tucaninhos. Com a opção de responder ligada pela chave Falar do Tucano, você responde às perguntas deles na conversa privada. O botão Aprovar no Tucano abre o Tucano para você aprovar lá. A ponte também permite consultar um bot do MausBot e enviar tarefas a rotinas do OpenBot." } },
+            "acceptedAnswer": { "@type": "Answer", "text": "Com os agentes do agentes.chat e, pela ponte local, com os terminais da sua máquina: Maestri, Claude Code, Codex, agy, OpenCode, MiniMax e qualquer agente externo compatível via Ponte Aberta e servidor MCP (ponte mcp / ponte avisar). Os agentes do Tucano aparecem como tucaninhos. A ponte também permite consultar um bot do MausBot e enviar tarefas a rotinas do OpenBot." } },
           { "@type": "Question", "name": "Meus dados saem da minha máquina?",
             "acceptedAnswer": { "@type": "Answer", "text": "O escritório roda no seu servidor. As integrações que você ativar conversam com os respectivos serviços. No debate externo, a pergunta e as falas anteriores podem ir a provedores diferentes. A mesa fica na aba até você baixar a ata ou encerrar a sessão." } },
           { "@type": "Question", "name": "Vocês fazem parte do agentes.chat, do Maestri ou do Tucano?",
@@ -118,7 +118,7 @@
         <p class="balao" role="status"></p>
       </div>
       <div class="faixa chamada">
-        <a class="lancamento" href="novidades.html#v3-3-0">Novidades da v3.3.0 →</a>
+        <a class="lancamento" href="novidades.html#v4-0-0">Novidades da v4.0.0 →</a>
         <h1 id="titulo-hero">Seu time de IA<br><em>em pixel art.</em></h1>
         <p>Veja quem está trabalhando e quem espera sua aprovação. Na Cidade, cada projeto ganha um prédio que cresce com as entregas.</p>
         <div class="convites">
@@ -518,7 +518,9 @@
             <li><strong>Objetos clicáveis</strong><span>A TV de 5 canais, os fliperamas, a jukebox, a cafeteira, o aquário, o gato, a lousa de código e o sino das vendas, entre outros.</span></li>
             <li><strong>Rádio da firma</strong><span>Três estações compostas na hora pelo navegador, sem arquivo de áudio, e uma rádio da internet se a empresa quiser.</span></li>
             <li><strong>Zeladoria</strong><span>Banheiro que suja e interdita, faxineira, zelador para o que quebra e porteiro na entrada.</span></li>
-            <li><strong>Câmera</strong><span>Zoom em degraus nítidos (1x, 2x, 3x) pela roda ou pela pinça, duplo clique para focar uma sala e &quot;Ir para…&quot; um agente com Ctrl+K.</span></li>
+            <li><strong>Câmera e Paleta de comando</strong><span>Zoom em degraus nítidos (1x, 2x, 3x) pela roda ou pela pinça, duplo clique para focar uma sala e Paleta Universal (Ctrl+K) para buscar pendências, agentes, terminais, salas, missões e comandos.</span></li>
+            <li><strong>Modo Turno e Modo Bolso</strong><span>Percorra a fila de pendências com foco automático da câmera (Shift+P) ou destrave pedidos e entregas no celular com cartões táticos grandes (Shift+B).</span></li>
+            <li><strong>Pulso e Boletim do Dia</strong><span>Barra proporcional de ocupação clicável, saúde real de cada fonte, Passagem de Turno em Markdown e Boletim Visual em pixel art (PNG) sem textos privados.</span></li>
           </ul>
         </details>
         <details>
@@ -527,7 +529,8 @@
             <li><strong>Esperando você</strong><span>Um &quot;!&quot; ou &quot;?&quot; em cima de quem pede aprovação ou resposta, e uma lista com há quanto tempo cada um espera.</span></li>
             <li><strong>Conversas</strong><span>A lista do dia das conversas dos agentes, desligada por padrão. Responder pelo mapa também é opcional.</span></li>
             <li><strong>Equipe</strong><span>Contas por convite, chat geral, salas e DM com menções e anexos, mural, status e reuniões com agenda.</span></li>
-            <li><strong>Cidade</strong><span>Organize missões por projeto, defina dependências e transfira o trabalho de um prédio para outro. O plano é privado e sincroniza por conta e andar.</span></li>
+            <li><strong>Cidade, fluxo e portões humanos</strong><span>Organize missões por projeto, visualize dependências em Fluxo (Pipeline) com caminho crítico e cabos luminosos entre prédios, e crie esteiras com portões humanos configuráveis.</span></li>
+            <li><strong>Sala de Guerra e Ponte Aberta (MCP)</strong><span>Responda a incidentes (Shift+G) com linha do tempo e Post-Mortem em Markdown, e conecte qualquer agente externo via ponte mcp ou ponte avisar em 127.0.0.1.</span></li>
             <li><strong>Envio automático</strong><span>Revise e autorize cada envio ao MausBot ou OpenBot. Deixe o escritório visível no computador da ponte local. O envio pode consumir créditos. Você confere o resultado e marca a entrega.</span></li>
             <li><strong>Visitas</strong><span>Quem da equipe está com o escritório aberto aparece no mapa, e um link de 1 hora traz alguém de fora para a sala de reunião.</span></li>
             <li><strong>Terminais da sua máquina</strong><span>Pela ponte local, ou de outra máquina pelo espelho, sem túnel. A cor diz o programa e o acessório, o papel. O Maestri ganha uma sala por workspace.</span></li>

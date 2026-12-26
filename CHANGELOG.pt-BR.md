@@ -6,6 +6,20 @@ As mudanças que importam neste projeto ficam aqui, da mais nova para a mais ant
 
 ## Não lançado
 
+## 4.0.0 · 2026-12-26 · Central de Comando Viva e Ponte Aberta
+
+### Adicionado
+- **Paleta de comando universal (`Ctrl+K`):** busque pendências (`!`), agentes e terminais (`@`), salas, prédios e missões da Cidade (`#`) e comandos rápidos (`>`) num só lugar, no computador e no celular.
+- **Modo Turno (despacho guiado):** ative **Despachar** (`Shift+P`) para percorrer a fila de pendências com foco automático da câmera (`[` e `]`), abrir a ficha só ao clicar em **Revisar pedido** e enviar qualquer espera para a Cidade. Quedas de fonte ou leituras parciais nunca contam como pendências resolvidas.
+- **Pulso e Briefing do turno:** acompanhe a distribuição proporcional do andar (clicável para filtrar o mapa), a cobertura real das fontes e um briefing expansível com atenção imediata, salas em movimento e resumo da Cidade.
+- **Cidade em fluxo, cabos luminosos e portões humanos:** alterne entre **Lista** e **Fluxo (Pipeline)** com destaque de caminho crítico, veja cabos luminosos em pixel art conectando prédios dependentes na avenida, filtre missões por estado e crie esteiras encadeadas em **+ Roteiro** com **Portões humanos** configuráveis.
+- **Modo Bolso, Boletim PNG e Passagem de Turno:** use o **Modo Bolso** (`Shift+B`) com botões grandes no celular, gere um cartão visual em pixel art (`PNG`) apenas com totais agregados sem textos privados e exporte a **Passagem de Turno** em Markdown.
+- **Sala de Guerra e ponte Mesa → Cidade:** abra a **Sala de Guerra** (`Shift+G`) para reunir sinais ativos, anotar linha do tempo (P1/P2/P3), gerar **Post-Mortem** em `.md` e transformar ações preventivas ou tarefas da **Mesa de agentes** em missões da Cidade.
+- **Ponte Aberta e servidor MCP:** conecte qualquer agente externo ou script via `ponte mcp` (JSON-RPC 2.0 sobre stdio com 6 ferramentas) ou `ponte avisar` em `127.0.0.1` com assinatura HMAC e mascaramento automático de segredos. Veja o [guia da ponte](./ponte/README.md#ponte-aberta-e-servidor-mcp).
+
+### Mudado
+- **Atalhos de teclado (`?`):** guia rápido no escritório com todos os atalhos da Central de Comando e resumo da Ponte Aberta/MCP.
+
 ## 3.3.0 · 2026-12-17 · Saiba o que pede sua atenção
 
 ### Adicionado

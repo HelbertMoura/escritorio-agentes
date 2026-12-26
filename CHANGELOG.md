@@ -6,6 +6,20 @@ All notable changes to this project are listed here, newest first. The format fo
 
 ## Unreleased
 
+## 4.0.0 · 2026-12-26 · Live Command Center and Open Bridge
+
+### Added
+- **Universal command palette (`Ctrl+K`):** search pending requests (`!`), agents and local terminals (`@`), rooms, City buildings and missions (`#`), and quick commands (`>`) from one dialog on desktop and mobile.
+- **Shift Mode (guided dispatch):** press **Despachar** (`Shift+P`) to step through pending requests with automatic camera framing (`[` and `]`), open details only on **Revisar pedido**, and turn requests into City missions. Source outages or partial reads never count as resolved items.
+- **Live Shift Pulse and Briefing:** inspect proportional floor status bars (clickable to filter the map), honest per-source coverage chips, and an expandable briefing with immediate attention, active rooms, and City summary.
+- **City pipeline, dependency cables, and human gates:** switch between **Lista** and **Fluxo (Pipeline)** with critical-path highlighting, see pixel-art light cables linking dependent buildings on the avenue, filter missions by state, and launch chained playbooks (**+ Roteiro**) with configurable **Human gates**.
+- **Pocket Mode, Pixel-Art Bulletin (PNG), and Shift Handover:** use **Modo Bolso** (`Shift+B`) for thumb-friendly mobile triage, export a local pixel-art PNG card with aggregate counts only (no private text), and generate a Markdown **Shift Handover**.
+- **War Room and Meeting Table → City bridge:** open **Sala de Guerra** (`Shift+G`) to combine live signals, incident timeline (P1/P2/P3), Markdown **Post-Mortem** export, and one-click conversion of preventive actions or **Mesa de agentes** tasks into City missions.
+- **Open Bridge and MCP server:** connect any external agent or CI script via `ponte mcp` (JSON-RPC 2.0 over stdio with 6 tools) or `ponte avisar` on `127.0.0.1` with HMAC signing and automatic secret masking. See the [bridge guide](./ponte/README.md#ponte-aberta-e-servidor-mcp).
+
+### Changed
+- **Keyboard shortcuts (`?`):** quick in-app shortcut overlay covering the Command Center and Open Bridge/MCP commands.
+
 ## 3.3.0 · 2026-12-17 · Know what needs your attention
 
 ### Added

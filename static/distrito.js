@@ -29,7 +29,7 @@ window.Distrito = (() => {
   }
 
   function desenhar(ctx, largura, altura, dados, t = 0) {
-    const { predios = [], rotas = [], ceu = {}, clima = "limpo" } = dados;
+    const { predios = [], rotas = [], conexoes = [], ceu = {}, clima = "limpo" } = dados;
     const quadro = piso(t / 80);
     const hora = ceu.h ?? 12, noite = limitar(ceu.escuro ?? 0);
     const chuva = ["garoa", "chuva", "tempestade"].includes(clima), neve = clima === "neve";
@@ -552,6 +552,40 @@ window.Distrito = (() => {
       veiculo(x, rua + 23, Math.sign(fim - inicio), para?.cor ?? creme, de?.cor ?? ouro);
     }
 
+    function enlaces(areas) {
+      if (!Array.isArray(conexoes) || !conexoes.length) return;
+      const pontos = new Map(areas.map(a => [a.id, { x: piso(a.x + a.w / 2), y: Math.max(8, a.y + 3) }]));
+      const ativas = conexoes.filter(c => c && c.de !== c.para && pontos.has(c.de) && pontos.has(c.para));
+      for (let i = 0; i < ativas.length; i++) {
+        const c = ativas[i], a = pontos.get(c.de), b = pontos.get(c.para);
+        const cor = c.bloqueada ? "#ffa14f88" : "#66e6bf88";
+        const pulso = c.bloqueada ? "#ffca57" : "#96f7dd";
+        const topo = Math.max(5, Math.min(a.y, b.y) - 10 - (i % 3) * 4);
+        const passos = Math.max(12, Math.min(64, Math.abs(b.x - a.x)));
+        for (let s = 0; s <= passos; s += 2) {
+          const u = s / passos;
+          const x = Math.round(a.x + (b.x - a.x) * u);
+          const arco = 4 * u * (1 - u);
+          const y = Math.round(a.y + (b.y - a.y) * u - arco * (Math.min(a.y, b.y) - topo));
+          pixel(x, Math.max(3, y), 2, 1, cor);
+        }
+        // Dois pacotes de luz viajam da origem (provedor) ao destino (dependente).
+        for (let k = 0; k < 2; k++) {
+          const u = ((quadro + i * 7 + k * 14) % 28) / 28;
+          const x = Math.round(a.x + (b.x - a.x) * u);
+          const arco = 4 * u * (1 - u);
+          const y = Math.max(3, Math.round(a.y + (b.y - a.y) * u - arco * (Math.min(a.y, b.y) - topo)));
+          pixel(x - 1, y - 1, 3, 2, pulso);
+          pixel(x, y - 1, 1, 1, creme);
+        }
+        // Marcadores discretos nos pontos de ancoragem.
+        pixel(a.x - 1, a.y - 1, 3, 3, tinta);
+        pixel(a.x, a.y, 1, 1, pulso);
+        pixel(b.x - 1, b.y - 1, 3, 3, tinta);
+        pixel(b.x, b.y, 1, 1, creme);
+      }
+    }
+
     function precipitacao() {
       if (!neve && !chuva) return;
       const total = piso(largura * (clima === "tempestade" ? 0.6 : clima === "garoa" ? 0.1 : 0.32));
@@ -578,6 +612,7 @@ window.Distrito = (() => {
       horizonte();
       pavimento();
       const areas = predios.map(edificio);
+      enlaces(areas);
       const lotes = Math.max(1, areas.length);
       for (let i = 0; i <= lotes; i++) {
         const x = piso(largura * i / lotes);

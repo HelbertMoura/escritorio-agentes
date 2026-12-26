@@ -18,6 +18,7 @@ import (
 
 	"firmopolis/ponte/internal/clima"
 	"firmopolis/ponte/internal/decisao"
+	"firmopolis/ponte/internal/fontes/aberto"
 	"firmopolis/ponte/internal/fontes/agy"
 	"firmopolis/ponte/internal/fontes/claude"
 	"firmopolis/ponte/internal/fontes/codex"
@@ -108,6 +109,7 @@ var normalizadores = map[string]func(corpo []byte, terminalID string) ([]mundo.S
 	"opencode": opencode.NormalizarOpenCode,
 	"agy":      agy.NormalizarAgy,
 	"mcode":    minimax.NormalizarMiniMax,
+	"aberto":   aberto.NormalizarAberto,
 }
 
 // terminalDoAgente são as rotas cujo hook não recebe o MAESTRI_TERMINAL_ID: o mcode
@@ -229,6 +231,7 @@ func (s *Servidor) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /evento/{rota}", s.evento)
 	mux.HandleFunc("POST /pendente/{rota}", s.pendente)
+	mux.HandleFunc("GET /estado/resumo", s.estadoResumo)
 	mux.HandleFunc("GET /ws", s.ws)
 	return s.guarda(mux)
 }

@@ -32,6 +32,8 @@ const (
 	// fontes/openbot e fontes/mausbot).
 	ProvedorOpenBot = "openbot"
 	ProvedorMausBot = "mausbot"
+	// ProvedorAberto recebe agentes externos via CLI (`ponte avisar`), webhook local ou servidor MCP (`ponte mcp`).
+	ProvedorAberto = "ponte_aberta"
 )
 
 // Opcional é um texto que vai como null no JSON quando vazio (band_id e projeto).
@@ -137,6 +139,7 @@ type Sinal struct {
 	EsperaFraca                 bool // não troca a Espera nem o AceitaTexto de quem já está no mesmo estado
 	ExcetoOcioso                bool
 	Ferramenta, Alvo            string
+	Nome, Projeto               string // opcionais: identidade explícita da fonte aberta (ponte_aberta)
 	Cwd                         string
 	Ajudante                    bool
 	AjudanteID                  string

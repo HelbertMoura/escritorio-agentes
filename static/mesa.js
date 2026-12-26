@@ -204,6 +204,10 @@ window.Mesa = (() => {
       if (r.tipo === "tarefa") acoes.append(botao(r.feita ? "Reabrir" : "Concluir", () => {
         r.feita = !r.feita; mostrar(); lista.focus();
       }));
+      if (r.tipo === "tarefa" && !r.feita && window.Comando?.abrirComRascunho) acoes.append(botao("Levar à Cidade", () => {
+        dlg.close();
+        window.Comando.abrirComRascunho({ titulo: r.texto.slice(0, 120) });
+      }));
       if (r.tipo === "tarefa") acoes.append(botao("Editar", () => editarTarefa(item, r)));
       acoes.append(botao("Remover", () => {
         registros.splice(registros.indexOf(r), 1); mostrar(); lista.focus();

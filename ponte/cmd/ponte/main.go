@@ -13,6 +13,8 @@
 //	ponte conectar URL CHAVE [--servico]
 //	ponte hook <claude|agy|codex|mcode>
 //	ponte decidir <claude|codex>
+//	ponte avisar --sessao ID [--nome NOME] [--projeto PROJ] [--estado ESTADO] [--ferramenta TOOL] [--alvo ALVO]
+//	ponte mcp [--porta 47820]
 //
 // Lê os agentes (hooks, plugins, ~/.claude/sessions, ~/.codex/sessions e ~/.maestri),
 // guarda o histórico do dia e fala com o jogo e com o Firmópolis no navegador por WebSocket. Com --demo, mostra 10
@@ -63,6 +65,18 @@ func main() {
 		case "decidir":
 			decidir(os.Args[2:], os.Stdout)
 			os.Exit(0)
+		case "avisar":
+			if err := avisar(os.Args[2:], os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, "ponte avisar:", err)
+				os.Exit(1)
+			}
+			return
+		case "mcp":
+			if err := rodarMCP(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, "ponte mcp:", err)
+				os.Exit(1)
+			}
+			return
 		case "conectar":
 			if err := conectar(os.Args[2:], os.Stdout); err != nil {
 				fmt.Fprintln(os.Stderr, "\nponte conectar:", err)

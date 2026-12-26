@@ -77,7 +77,7 @@ import tucano_respostas as tucano  # noqa: E402
 from voz import Fora as ForaVoz, Limite as LimiteVoz, Voz  # noqa: E402
 from temas import TemaInvalido, Temas  # noqa: E402
 
-VERSAO = "3.3.0"
+VERSAO = "4.0.0"
 AGENTES_PADRAO = "https://app.agentes.chat"
 # a nuvem ou a sua instalação self-host (o PUBLIC_URL dela): o main() confere (erro_agentes)
 AGENTES = os.environ.get("AGENTES_URL", "").strip().rstrip("/") or AGENTES_PADRAO
@@ -267,7 +267,15 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "cidade_sync.js": "text/javascript; charset=utf-8",
     "farol.js": "text/javascript; charset=utf-8",
     "gargalos.js": "text/javascript; charset=utf-8",
+    "fluxo_cidade.js": "text/javascript; charset=utf-8",
     "comando.js": "text/javascript; charset=utf-8",
+    "paleta.js": "text/javascript; charset=utf-8",
+    "turno.js": "text/javascript; charset=utf-8",
+    "pulso.js": "text/javascript; charset=utf-8",
+    "bolso.js": "text/javascript; charset=utf-8",
+    "boletim.js": "text/javascript; charset=utf-8",
+    "guerra.js": "text/javascript; charset=utf-8",
+    "central.css": "text/css; charset=utf-8",
     "guia_salas.js": "text/javascript; charset=utf-8",
     "recepcao.js": "text/javascript; charset=utf-8",
     "manifest.webmanifest": "application/manifest+json", "icone-180.png": "image/png", "icone-192.png": "image/png",
