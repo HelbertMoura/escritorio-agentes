@@ -67,7 +67,7 @@ if [ -L "$CASA" ]; then echo "ABORTADO: $CASA é link simbólico" >&2; exit 1; f
 install -d -o escritorio -g escritorio -m 0700 "$CASA"
 
 # 2. Código e página, só do root (o serviço não reescreve o que executa nem o que serve)
-install -d -o root -g root -m 0755 /opt/escritorio /opt/escritorio/static /opt/escritorio/static/tema /opt/escritorio/static/fontes
+install -d -o root -g root -m 0755 /opt/escritorio /opt/escritorio/static /opt/escritorio/static/tema /opt/escritorio/static/fontes /opt/escritorio/static/icones/move
 # Instalar a biblioteca no ambiente do serviço antes de atualizar os arquivos da aplicação.
 if ! python3 -m venv /opt/escritorio/venv; then
   echo "Instale o pacote python3-venv da distribuição e rode instalar.sh novamente." >&2
@@ -102,6 +102,7 @@ mv "$MUNDO.novo" "$MUNDO"
 rm -rf /opt/escritorio/static/mundo.velho
 install -o root -g root -m 0644 static/tema/atlas.png static/tema/atlas.json /opt/escritorio/static/tema/
 install -o root -g root -m 0644 static/fontes/* /opt/escritorio/static/fontes/
+install -o root -g root -m 0644 static/icones/move/*.svg static/icones/move/CREDITS.txt /opt/escritorio/static/icones/move/
 rm -f /opt/escritorio/static/maquete.js; rm -rf /opt/escritorio/static/vendor   # sobras da maquete 3D (removida), caminho fixo
 python3 -I -m py_compile /opt/escritorio/escritorio.py /opt/escritorio/acesso.py /opt/escritorio/acesso_webauthn.py /opt/escritorio/andares.py /opt/escritorio/presenca.py /opt/escritorio/social.py /opt/escritorio/planta.py \
   /opt/escritorio/ajustes.py /opt/escritorio/jornal.py /opt/escritorio/avisos.py /opt/escritorio/vapid.py \
