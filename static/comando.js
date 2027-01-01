@@ -583,18 +583,33 @@ window.Comando = (() => {
     cancelarFollowIso(false);
     interacaoIso = null;
     semaforoOverrideIso = null;
+    if (window.DistritoIso?.modoHDAtivo?.() && camIso) {
+      camIso.fitted = false;
+    }
     if (typeof window !== "undefined" && window.DistritoAudio?.definirTema) {
       window.DistritoAudio.definirTema(novo);
     }
     atualizarBarraMapa();
     pedirQuadro();
   }
+  function nivelRuaCamIso() {
+    if (!window.DistritoIso || !camIso || !isoLarg || !isoAlt) return;
+    cancelarFollowIso(false);
+    if (window.DistritoIso.enquadrarNivelRua) {
+      window.DistritoIso.enquadrarNivelRua(camIso, temaIso, isoLarg, isoAlt);
+    }
+    pedirQuadro();
+  }
   function resetarCamIso() {
     if (!window.DistritoIso || !camIso || !isoLarg || !isoAlt) return;
     cancelarFollowIso(false);
-    const p = predios.find(x => x.id === replay?.evento.projeto) || projeto();
-    const layout = window.DistritoIso.calcularLayout(prediosIso(p?.id), { atual: p?.id, tema: temaIso });
-    window.DistritoIso.resetarCamera(camIso, layout.bounds, isoLarg, isoAlt);
+    if (window.DistritoIso.modoHDAtivo?.() && window.DistritoIso.obterBoundsHD) {
+      window.DistritoIso.resetarCamera(camIso, window.DistritoIso.obterBoundsHD(), isoLarg, isoAlt);
+    } else {
+      const p = predios.find(x => x.id === replay?.evento.projeto) || projeto();
+      const layout = window.DistritoIso.calcularLayout(prediosIso(p?.id), { atual: p?.id, tema: temaIso });
+      window.DistritoIso.resetarCamera(camIso, layout.bounds, isoLarg, isoAlt);
+    }
     pedirQuadro();
   }
   function zoomCamIso(fator, cx, cy) {
@@ -1391,6 +1406,7 @@ window.Comando = (() => {
   }
   if ($c("iso-mais")) $c("iso-mais").addEventListener("click", () => zoomCamIso(1.2));
   if ($c("iso-menos")) $c("iso-menos").addEventListener("click", () => zoomCamIso(1 / 1.2));
+  if ($c("iso-rua")) $c("iso-rua").addEventListener("click", nivelRuaCamIso);
   if ($c("iso-reset")) $c("iso-reset").addEventListener("click", resetarCamIso);
   if ($c("iso-seguir")) $c("iso-seguir").addEventListener("click", alternarFollowIso);
   if ($c("iso-audio")) $c("iso-audio").addEventListener("click", alternarAudioIso);
@@ -1421,6 +1437,7 @@ window.Comando = (() => {
     else if (k === "3") { ev.preventDefault(); definirTema("shibuya"); }
     else if (k === "f") { ev.preventDefault(); alternarFollowIso(); }
     else if (k === "m") { ev.preventDefault(); alternarAudioIso(); }
+    else if (k === "n") { ev.preventDefault(); nivelRuaCamIso(); }
     else if (k === "r") { ev.preventDefault(); resetarCamIso(); }
     else if (k === "p") { ev.preventDefault(); baixarPostalIso(); }
     else if (ev.key === "Escape") {
@@ -1454,5 +1471,5 @@ window.Comando = (() => {
     } catch { /* navegador sem armazenamento */ }
   });
   addEventListener("storage", ev => { if (chave && (!ev.key || ev.key === chave)) { suspender(); atualizar(); } });
-  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos, definirVista, definirTema, alternarFollowIso, cancelarFollowIso, alternarAudioIso, baixarPostalIso, estaSeguindo: () => Boolean(followIso.ativo) };
+  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos, definirVista, definirTema, nivelRuaCamIso, alternarFollowIso, cancelarFollowIso, alternarAudioIso, baixarPostalIso, estaSeguindo: () => Boolean(followIso.ativo) };
 })();

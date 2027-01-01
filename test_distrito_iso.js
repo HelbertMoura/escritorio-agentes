@@ -408,9 +408,11 @@ function criarAudioCtxMock() {
   assert.match(comandoSrc, /if\s*\(\s*ponteirosAtivos\.size\s*===\s*1\s*\)\s*\{\s*suprimirClique\s*=\s*false;/);
 }
 
-// 13) Whitelist ARQUIVOS, ?v=185 uniforme, CREDITS.txt, CSP-safe e static/distrito.js intacto
+// 13) Whitelist ARQUIVOS, ?v=186 uniforme, CREDITS.txt, CSP-safe e static/distrito.js intacto
 {
   const esc = fs.readFileSync(path.join(__dirname, "escritorio.py"), "utf8");
+  assert.match(esc, /"atlas_hd_art\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
+  assert.match(esc, /"atlas_hd_engine\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
   assert.match(esc, /"distrito_iso\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
   assert.match(esc, /"distrito_audio\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
   const svgs = ["map", "stack", "moon", "mountain", "sparkles", "eye", "music", "zoom-in", "refresh", "camera"];
@@ -420,6 +422,10 @@ function criarAudioCtxMock() {
   }
   const credits = fs.readFileSync(path.join(__dirname, "static/icones/move/CREDITS.txt"), "utf8");
   assert.ok(credits.includes("camera"), "CREDITS.txt deve listar camera");
+  const atlasCredits = fs.readFileSync(path.join(__dirname, "static/atlas/CREDITS.txt"), "utf8");
+  assert.ok(atlasCredits.includes("DanisFabric") && atlasCredits.includes("MIT License"), "atlas/CREDITS.txt deve conter licença MIT pixel-city-atlas");
+  assert.ok(atlasCredits.includes("nb3-pixel-character-craft") && atlasCredits.includes("cayden970207"), "atlas/CREDITS.txt deve conter créditos NB3");
+  assert.ok(atlasCredits.includes("CC0 1.0 Universal"), "atlas/CREDITS.txt deve conter atribuição CC0 1.0");
   const cameraSvg = fs.readFileSync(path.join(__dirname, "static/icones/move/camera.svg"), "utf8");
   assert.ok(cameraSvg.includes("#bfe4fc") && cameraSvg.includes("#fffdfc"), "camera.svg deve ter corpo claro e flash de alto contraste");
   assert.ok(!/<script|https?:\/\/(?!www\.w3\.org\/2000\/svg|frommove\.com)/i.test(cameraSvg), "camera.svg deve ser limpo e offline");
@@ -428,25 +434,36 @@ function criarAudioCtxMock() {
 
   const instalar = fs.readFileSync(path.join(__dirname, "instalar.sh"), "utf8");
   assert.ok(instalar.includes("static/icones/move/*.svg") && instalar.includes("static/icones/move/CREDITS.txt"), "instalar.sh deve copiar todos os SVGs e CREDITS.txt");
+  assert.ok(instalar.includes("static/atlas/CREDITS.txt"), "instalar.sh deve copiar static/atlas/CREDITS.txt");
 
   const diffDistrito = execSync("git diff --stat static/distrito.js", { cwd: __dirname, encoding: "utf8" }).trim();
   assert.equal(diffDistrito, "", "static/distrito.js NÃO pode ser alterado");
 
   const html = fs.readFileSync(path.join(__dirname, "static/index.html"), "utf8");
-  assert.ok(html.includes('src="distrito_iso.js?v=185"'));
-  assert.ok(html.includes('src="distrito_audio.js?v=185"'));
-  assert.ok(html.includes('href="comando.css?v=185"'));
-  assert.ok(html.includes('src="comando.js?v=185"'));
+  assert.ok(html.includes('src="atlas_hd_art.js?v=186"'));
+  assert.ok(html.includes('src="atlas_hd_engine.js?v=186"'));
+  assert.ok(html.includes('src="distrito_iso.js?v=186"'));
+  assert.ok(html.includes('src="distrito_audio.js?v=186"'));
+  assert.ok(html.includes('href="comando.css?v=186"'));
+  assert.ok(html.includes('src="comando.js?v=186"'));
   assert.ok(html.includes('id="cid-iso-postal"'));
-  assert.ok(html.includes('src="icones/move/camera.svg?v=185"'));
+  assert.ok(html.includes('id="cid-iso-rua"'));
+  assert.ok(html.includes('src="icones/move/camera.svg?v=186"'));
+  assert.ok(html.indexOf('atlas_hd_art.js?v=186') < html.indexOf('atlas_hd_engine.js?v=186'));
+  assert.ok(html.indexOf('atlas_hd_engine.js?v=186') < html.indexOf('distrito_iso.js?v=186'));
   const versoes = [...new Set(html.match(/\?v=\d+/g) || [])];
-  assert.deepEqual(versoes, ["?v=185"], "TODOS os ?v= em index.html devem ser exatamente ?v=185");
+  assert.deepEqual(versoes, ["?v=186"], "TODOS os ?v= em index.html devem ser exatamente ?v=186");
   assert.ok(!/\bstyle\s*=/i.test(html.split('id="cidade"')[1].split("</dialog>")[0]), "modal #cidade não deve ter style= inline");
 
   for (const arq of ["static/distrito_iso.js", "static/distrito_audio.js"]) {
     const src = fs.readFileSync(path.join(__dirname, arq), "utf8");
     assert.ok(!/https?:\/\//i.test(src), `${arq} deve ser 100% offline`);
     assert.ok(!/<script|\bstyle=/i.test(src), `${arq} deve respeitar CSP estrita`);
+  }
+  for (const arq of ["static/atlas_hd_art.js", "static/atlas_hd_engine.js"]) {
+    const src = fs.readFileSync(path.join(__dirname, arq), "utf8");
+    assert.ok(!/https?:\/\//i.test(src), `${arq} deve ser 100% offline`);
+    assert.ok(!/<script|\bstyle\s*=\s*["']/i.test(src), `${arq} deve respeitar CSP estrita`);
   }
 }
 
@@ -721,6 +738,7 @@ function criarAudioCtxMock() {
   assert.equal(dispararKey("m"), true);
   assert.equal(audioToggle, 1);
   assert.equal(dispararKey("f"), true);
+  assert.equal(dispararKey("n"), true);
   assert.equal(dispararKey("r"), true);
   assert.equal(dispararKey("p"), true);
   assert.equal(postalCriado, 1, "tecla 'p' deve gerar o cartão postal PNG");
@@ -732,4 +750,81 @@ function criarAudioCtxMock() {
   assert.equal(dlgEl.open, true, "modal deve continuar aberto ao fechar tooltip com Escape");
 }
 
-console.log("DistritoIso Onda 3 OK — Bonde DM, Pedalinho Pampulha + wake/reflexo, Trem Shibuya + telão real, fluxo vivo, celebração finita, Postal PNG 1600x900, atalhos ergonômicos, camera.svg, ?v=185 e CSP/whitelist.");
+// 20) Onda 4 — AtlasHDArt + AtlasHDEngine carregam limpos em Node (27 Props + koi, 40 pessoas, carros ~134px, ônibus ~230px, 5 espécies de árvores)
+{
+  const AtlasHDArt = require("./static/atlas_hd_art.js");
+  const AtlasHDEngine = require("./static/atlas_hd_engine.js");
+  assert.equal(AtlasHDArt.PROPS_COUNT, 27, "AtlasHDArt deve conter exatamente 27 Props CC0");
+  assert.ok(AtlasHDArt.FLEET && AtlasHDArt.FLEET.koi, "AtlasHDArt deve conter FLEET.koi");
+  for (const name of AtlasHDArt.PROP_NAMES) {
+    const pr = AtlasHDArt.getProp(name);
+    assert.ok(pr && pr.width > 0 && pr.height > 0 && pr.data.length === pr.width * pr.height * 4, `Prop ${name} inválido`);
+  }
+  const eng = AtlasHDEngine.createEngine({ art: AtlasHDArt });
+  assert.equal(eng.PEOPLE_COUNT, 40, "People.count deve ser 40");
+  assert.equal(eng.PROPS_COUNT, 27, "PROPS_COUNT deve ser 27");
+  assert.equal(eng.TREE_SPECIES, 5, "Trees deve ter 5 espécies orgânicas");
+  const metrics = eng.getMetrics();
+  assert.ok(metrics.carWidth >= 120 && metrics.carWidth <= 150, `carro nativo esperado ~134px, obtido ${metrics.carWidth}`);
+  assert.ok(metrics.busWidth >= 210 && metrics.busWidth <= 260, `ônibus nativo esperado ~230px, obtido ${metrics.busWidth}`);
+}
+
+// 21) Onda 4 — Bake HD dos 3 distritos (pic/Z/shadow/wave não-vazios + cache hit)
+{
+  const AtlasHDArt = require("./static/atlas_hd_art.js");
+  const AtlasHDEngine = require("./static/atlas_hd_engine.js");
+  const eng = AtlasHDEngine.createEngine({ art: AtlasHDArt });
+  const predios = [
+    { id: "p1", nome: "Core API", estilo: "oficina", cor: "#eb7957", entregas: 10 },
+    { id: "p2", nome: "Portal Web", estilo: "torre", cor: "#648be1", entregas: 14 },
+    { id: "p3", nome: "Horta IA", estilo: "jardim", cor: "#48b993", entregas: 6 },
+  ];
+  for (const tema of ["dm", "savassi", "shibuya"]) {
+    const b1 = eng.bakeDistrict(tema, predios);
+    assert.equal(b1.cacheHit, false);
+    assert.ok(b1.data instanceof Uint32Array && b1.data.length === b1.W * b1.H);
+    assert.ok(b1.z instanceof Uint16Array && b1.z.length === b1.W * b1.H);
+    assert.ok(b1.light instanceof Uint8Array && b1.light.length === b1.W * b1.H);
+    assert.ok(b1.stats.shadowPixels > 100000, `${tema} deve ter sombras diagonais reais (>100k px)`);
+    if (tema === "dm" || tema === "savassi") {
+      assert.ok(b1.stats.wavePixels > 5000, `${tema} deve ter água real com wave pixels`);
+    }
+    const b2 = eng.bakeDistrict(tema, predios);
+    assert.equal(b2.cacheHit, true, `segunda chamada de bakeDistrict(${tema}) deve retornar cache hit`);
+    const fr = eng.renderFrame(null, 640, 380, { tema, predios, tempo: 2400, ceu: { h: 10.17, escuro: tema === "shibuya" ? 0.9 : 0 } });
+    assert.ok(fr.framebuffer instanceof Uint32Array && fr.framebuffer.length > 0);
+    assert.ok(Number.isFinite(fr.frameMs) && fr.frameMs >= 0);
+  }
+}
+
+// 22) Onda 4 — enquadrarNivelRua vs enquadrarCamera (escalas distintas e válidas) + gerarCartaoPostal em modo HD
+{
+  const camRua = DistritoIso.criarCamera();
+  const camTudo = DistritoIso.criarCamera();
+  DistritoIso.enquadrarNivelRua(camRua, "dm", 960, 380);
+  DistritoIso.enquadrarCamera(camTudo, DistritoIso.obterBoundsHD(), 960, 380);
+  assert.ok(Number.isFinite(camRua.zoom) && Number.isFinite(camRua.x) && Number.isFinite(camRua.y));
+  assert.ok(Number.isFinite(camTudo.zoom) && Number.isFinite(camTudo.x) && Number.isFinite(camTudo.y));
+  assert.ok(camRua.zoom > camTudo.zoom, `Nível Rua (${camRua.zoom}) deve ser mais próximo que Ver tudo (${camTudo.zoom})`);
+
+  const prevHD = globalThis.AtlasHDEngine;
+  try {
+    globalThis.AtlasHDEngine = require("./static/atlas_hd_engine.js");
+    assert.equal(DistritoIso.modoHDAtivo(), true);
+    const mockPostal = criarCtxMock();
+    const res = DistritoIso.gerarCartaoPostal({
+      dados: { predios: [{ id: "p1", nome: "Core", estilo: "oficina", cor: "#eb7957", entregas: 5 }], ceu: { h: 10.5, escuro: 0 } },
+      tema: "savassi",
+      empresa: "DM HD",
+      criarCanvas: (w, h) => ({ width: w, height: h, getContext: () => mockPostal.ctx }),
+    });
+    assert.equal(res.largura, 1600);
+    assert.equal(res.altura, 900);
+    assert.ok(mockPostal.textos.some(t => t[0] === "Firmópolis · Mundo 2:1"));
+  } finally {
+    if (prevHD === undefined) delete globalThis.AtlasHDEngine;
+    else globalThis.AtlasHDEngine = prevHD;
+  }
+}
+
+console.log("DistritoIso Onda 4 HD OK — AtlasHDArt (27 props + koi), AtlasHDEngine (40 pessoas, carros 134px, ônibus 239px, 5 árvores, sombras diagonais, água/reflexos), Nível Rua (N), Postal 1600x900, ?v=186, CSP/whitelist e distrito.js intacto.");
