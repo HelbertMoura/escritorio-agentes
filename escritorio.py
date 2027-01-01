@@ -262,6 +262,7 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "estudio.css": "text/css; charset=utf-8",
     "comando.css": "text/css; charset=utf-8",
     "distrito.js": "text/javascript; charset=utf-8",
+    "distrito_iso.js": "text/javascript; charset=utf-8",
     "sala_projeto.js": "text/javascript; charset=utf-8",
     "missoes.js": "text/javascript; charset=utf-8",
     "cidade_sync.js": "text/javascript; charset=utf-8",

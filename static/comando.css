@@ -21,6 +21,15 @@ body:has(#cidade[open]) { overflow:hidden; }
 .cid-barra .fechar { position:static; }
 .cid-corpo { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 #cid-vista { display:block; width:100%; image-rendering:pixelated; background:var(--lateral); cursor:pointer; }
+#cid-vista.cid-vista-iso { height:380px; image-rendering:auto; cursor:grab; touch-action:none; }
+#cid-vista.cid-vista-iso.cid-arrastando { cursor:grabbing; }
+#cid-mapa-barra { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 16px; background:var(--campo); border-bottom:2px solid var(--borda); max-width:100%; min-width:0; }
+.cid-mapa-grupo { display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0; max-width:100%; }
+.cid-mapa-bt { min-height:44px; min-width:44px; padding:4px 12px; background:var(--cartao2); color:var(--texto); border:2px solid var(--borda-forte); border-radius:4px; font:600 13px/1.2 Figtree,sans-serif; cursor:pointer; white-space:nowrap; }
+.cid-mapa-bt:hover { background:var(--cartao3); color:var(--creme); border-color:var(--creme); }
+.cid-mapa-bt[aria-pressed="true"] { background:var(--cartao3); color:var(--creme); border-color:var(--destaque); box-shadow:inset 0 -2px var(--destaque); }
+.cid-mapa-bt:focus-visible, #cid-vista:focus-visible { outline:2px solid var(--creme); outline-offset:-2px; }
+.cid-cam-bt { font:700 18px/1 var(--fonte-pixel); padding-inline:8px; }
 #cid-rua, #cid-predios { display:flex; gap:2px; background:var(--lateral); }
 #cid-predios { min-width:0; flex:1; }
 #cid-rua button { background:var(--cartao2); color:var(--texto); padding:6px; border:0; min-height:42px; }
@@ -83,7 +92,12 @@ body:has(#cidade[open]) { overflow:hidden; }
   .cid-barra { padding:4px 10px; }
   #cidade h2 { font-size:17px; }
   #cid-tempo { font-size:12px; }
-  #cidade button, #cid-rua button { min-height:44px; }
+  #cidade button, #cid-rua button { min-height:48px; }
+  #cid-mapa-barra { padding:8px 12px; gap:8px; }
+  #cid-mapa-barra button, #cid-rua button { min-height:48px; min-width:48px; }
+  .cid-mapa-grupo { flex:1 1 auto; }
+  .cid-mapa-bt { padding:8px 12px; font-size:13px; }
+  #cid-vista.cid-vista-iso { height:296px; }
   .cid-paineis { display:block; }
   .cid-projeto, .cid-paineis section, #cid-form { padding:12px; }
   .cid-paineis section+section { border-left:0; border-top:3px solid var(--borda); }

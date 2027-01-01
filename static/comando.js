@@ -6,6 +6,31 @@ window.Comando = (() => {
   const dlg = document.getElementById("cidade"), abrirBotao = document.getElementById("abrir-cidade");
   const vista = $c("vista"), ctxCidade = vista.getContext("2d"), corpo = dlg.querySelector(".cid-corpo");
   const prefixo = "firmopolis:cidade:1:";
+  const CHAVE_VISTA = "firmopolis:cidade:vista";
+  const CHAVE_TEMA = "firmopolis:cidade:tema";
+  const VISTAS_OK = ["iso", "classica"];
+  const TEMAS_OK = ["dm", "savassi", "shibuya"];
+  function lerPref(k, validos, padrao) {
+    try {
+      const v = typeof localStorage !== "undefined" && localStorage.getItem ? localStorage.getItem(k) : null;
+      return validos.includes(v) ? v : padrao;
+    } catch { return padrao; }
+  }
+  function gravarPref(k, v) {
+    try {
+      if (typeof localStorage !== "undefined" && localStorage.setItem) localStorage.setItem(k, v);
+    } catch { /* navegador sem armazenamento */ }
+  }
+  const mqReduzido = typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const prefereMenosMovimento = () => Boolean((typeof menosMovimento !== "undefined" && menosMovimento?.matches) || mqReduzido?.matches);
+  let modoMapa = lerPref(CHAVE_VISTA, VISTAS_OK, "iso");
+  let temaIso = lerPref(CHAVE_TEMA, TEMAS_OK, "dm");
+  let camIso = typeof window !== "undefined" && window.DistritoIso ? window.DistritoIso.criarCamera() : null;
+  let isoLarg = 0, isoAlt = 0, isoDpr = 1, ultimoUsoIso = null, precisaQuadro = true, ultimoReduzido = -2000;
+  let suprimirClique = false;
+  const ponteirosAtivos = new Map();
+  let arraste = null, pinchInicial = null;
   const avisar = msg => { $c("aviso").textContent = msg; };
   const botao = (texto, executar, classe = "botao fantasma") => {
     const b = elem("button", classe, texto);
@@ -302,6 +327,7 @@ window.Comando = (() => {
     if (gargalos) { gargalos.hidden = true; gargalos.open = false; }
     $c("gargalos-lista")?.replaceChildren(); assinaturaGargalos = "";
     replay = null; reunidos = null; viagem = null; arrastada = null; conexoesAtuais = [];
+    ponteirosAtivos.clear(); arraste = null; pinchInicial = null; suprimirClique = false;
     if ($c("fluxo")) { $c("fluxo").hidden = true; $c("fluxo").replaceChildren(); }
     equipe.clear(); agentes.clear(); predios = []; areas = []; assinaturaFonte = null;
     for (const id of ["agentes", "missoes", "predios", "nome", "aviso", "contagem", "fonte", "form-titulo", "filme", "local"]) $c(id).replaceChildren();
@@ -322,12 +348,101 @@ window.Comando = (() => {
     if (replay) { replay = null; interior = false; avisar(""); renderizar(); $c("ver").focus(); return; }
     interior = !interior; reunidos = null; viagem = null; replay = null; renderizar();
   }
+  function usarIso() {
+    return modoMapa === "iso" && !interior && !!window.DistritoIso;
+  }
+  function prediosIso(atualId) {
+    if (predios.length <= 16) return predios;
+    const fatia = predios.slice(0, 16);
+    if (atualId && !fatia.some(x => x.id === atualId)) {
+      const alvo = predios.find(x => x.id === atualId);
+      if (alvo) fatia[fatia.length - 1] = alvo;
+    }
+    return fatia;
+  }
+  function atualizarBarraMapa() {
+    const barra = $c("mapa-barra"), temasEl = $c("temas"), camEl = $c("cam");
+    const emIso = modoMapa === "iso" && !interior;
+    if (barra) {
+      barra.hidden = !!interior;
+      for (const b of barra.querySelectorAll?.("[data-cid-mapa]") || []) {
+        b.setAttribute("aria-pressed", String(b.dataset.cidMapa === modoMapa));
+      }
+      for (const b of barra.querySelectorAll?.("[data-cid-tema]") || []) {
+        b.setAttribute("aria-pressed", String(b.dataset.cidTema === temaIso));
+      }
+    }
+    if (temasEl) temasEl.hidden = !emIso;
+    if (camEl) camEl.hidden = !emIso;
+    if (vista.classList?.toggle) vista.classList.toggle("cid-vista-iso", emIso && !!window.DistritoIso);
+    if (emIso && window.DistritoIso) {
+      vista.setAttribute("role", "application");
+      vista.setAttribute("tabindex", "0");
+      vista.setAttribute("aria-label", "Mapa interativo do distrito em vista isométrica. Arraste ou use setas para mover, mais e menos para zoom, zero para ver tudo.");
+    } else if (interior) {
+      vista.setAttribute("aria-label", "Interior da sala do projeto");
+    } else {
+      vista.setAttribute("aria-label", "Avenida clássica do distrito");
+    }
+  }
+  function pedirQuadro() {
+    precisaQuadro = true;
+    anterior = -100;
+  }
+  function definirVista(nova) {
+    if (!VISTAS_OK.includes(nova)) return;
+    modoMapa = nova;
+    gravarPref(CHAVE_VISTA, nova);
+    if (nova === "iso" && window.DistritoIso) {
+      camIso = window.DistritoIso.criarCamera();
+    }
+    dimensionar();
+    atualizarBarraMapa();
+    pedirQuadro();
+  }
+  function definirTema(novo) {
+    if (!TEMAS_OK.includes(novo)) return;
+    temaIso = novo;
+    gravarPref(CHAVE_TEMA, novo);
+    atualizarBarraMapa();
+    pedirQuadro();
+  }
+  function resetarCamIso() {
+    if (!window.DistritoIso || !camIso || !isoLarg || !isoAlt) return;
+    const p = predios.find(x => x.id === replay?.evento.projeto) || projeto();
+    const layout = window.DistritoIso.calcularLayout(prediosIso(p?.id), { atual: p?.id });
+    window.DistritoIso.resetarCamera(camIso, layout.bounds, isoLarg, isoAlt);
+    pedirQuadro();
+  }
+  function zoomCamIso(fator, cx, cy) {
+    if (!window.DistritoIso || !camIso) return;
+    window.DistritoIso.aplicarZoom(camIso, fator, cx, cy, isoLarg, isoAlt);
+    pedirQuadro();
+  }
   function dimensionar() {
     if (!dlg.open) return;
     const w = vista.clientWidth;
+    const emIso = usarIso();
+    ultimoUsoIso = emIso;
     porPagina = w < 560 ? 2 : w < 780 ? 3 : 4;
-    vista.width = Math.max(144, Math.round(w / 2)); vista.height = w < 560 ? 144 : 158;
+    if (emIso) {
+      const hCss = vista.clientHeight || (w < 560 ? 296 : 380);
+      isoDpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+      isoLarg = Math.max(280, Math.round(w));
+      isoAlt = Math.max(220, Math.round(hCss));
+      vista.width = Math.round(isoLarg * isoDpr);
+      vista.height = Math.round(isoAlt * isoDpr);
+      if (camIso) camIso.fitted = false;
+    } else {
+      isoLarg = Math.max(144, Math.round(w / 2));
+      isoAlt = w < 560 ? 144 : 158;
+      isoDpr = 1;
+      vista.width = isoLarg;
+      vista.height = isoAlt;
+    }
+    atualizarBarraMapa();
     rua();
+    pedirQuadro();
   }
   function pagina() {
     // Uma transferência coloca origem e destino na mesma rua, inclusive entre páginas.
@@ -797,7 +912,10 @@ window.Comando = (() => {
   }
   function renderizar() {
     const p = projeto(), foco = document.activeElement?.dataset.foco;
+    if (dlg.open && usarIso() !== ultimoUsoIso) dimensionar();
     rua();
+    atualizarBarraMapa();
+    pedirQuadro();
     $c("mapa").hidden = !p.sala || !!replay;
     const paineis = dlg.querySelector(".cid-paineis");
     $c("editar").hidden = $c("novo").hidden = !!replay;
@@ -863,8 +981,16 @@ window.Comando = (() => {
     if (!dlg.open) return;
     if (!permitida()) { fechar(); return; }
     quadroId = requestAnimationFrame(animar);
-    if (t && t - anterior < 80) return;
-    anterior = t;
+    const emIso = usarIso();
+    const reduz = prefereMenosMovimento();
+    if (emIso) {
+      if (reduz && !precisaQuadro && t - ultimoReduzido < 1000) return;
+      ultimoReduzido = t;
+      precisaQuadro = false;
+    } else {
+      if (t && t - anterior < 80) return;
+      anterior = t;
+    }
     if (dadosGargalos && Date.now() > dadosGargalos.ate) atualizarGargalos(null);
     if (viagem && t >= viagem.fim) { viagem = null; rua(); }
     if (replay?.auto && t - replay.inicio > (replay.rota ? 5700 : 2200)) {
@@ -873,23 +999,115 @@ window.Comando = (() => {
       else replay.auto = false;
     }
     const ceu = Ceu.agora(), clima = Clima.tipo(), r = replay?.rota || viagem?.rota;
-    const tempo = menosMovimento.matches ? 0 : r ? Math.max(0, Math.min(5680, t - (replay?.inicio ?? (viagem.fim - 8500)))) : t;
+    const tempo = reduz ? 0 : r ? Math.max(0, Math.min(5680, t - (replay?.inicio ?? (viagem.fim - 8500)))) : t;
     textoSe($c("tempo"), ceu.hora + " · " + (Clima.texto(true) || ceu.periodo));
     const p = predios.find(p => p.id === replay?.evento.projeto) || projeto();
     if (interior) {
+      if (typeof ctxCidade.setTransform === "function") ctxCidade.setTransform(1, 0, 0, 1, 0, 0);
       const ids = replay?.evento.presentes || replay?.evento.equipe || reunidos || [...p.equipe];
       const pessoas = ids.map(id => agentes.get(id)).filter(Boolean);
       areas = SalaProjeto.desenhar(ctxCidade, vista.width, vista.height, p, pessoas, ceu, tempo, replay?.evento, !!reunidos);
+    } else if (emIso) {
+      if (!camIso) camIso = window.DistritoIso.criarCamera();
+      const lw = isoLarg || vista.width, lh = isoAlt || vista.height;
+      if (typeof ctxCidade.setTransform === "function") ctxCidade.setTransform(isoDpr, 0, 0, isoDpr, 0, 0);
+      areas = window.DistritoIso.desenhar(
+        ctxCidade, lw, lh,
+        { predios: prediosIso(p.id), ceu, clima, atual: p.id, rotas: r ? [r] : [], conexoes: conexoesAtuais },
+        tempo,
+        { tema: temaIso, camera: camIso, reducedMotion: reduz }
+      );
+      celebrar(t, p.id);
     } else {
+      if (typeof ctxCidade.setTransform === "function") ctxCidade.setTransform(1, 0, 0, 1, 0, 0);
       areas = Distrito.desenhar(ctxCidade, vista.width, vista.height,
         { predios: pagina(), ceu, clima, atual: p.id, rotas: r ? [r] : [], conexoes: conexoesAtuais }, tempo);
       celebrar(t, p.id);
     }
   }
-  vista.addEventListener("click", ev => {
+  function coordsCanvas(ev) {
     const ret = vista.getBoundingClientRect();
-    const x = (ev.clientX - ret.left) * vista.width / ret.width, y = (ev.clientY - ret.top) * vista.height / ret.height;
-    const alvo = areas.find(a => x >= a.x && y >= a.y && x < a.x + a.w && y < a.y + a.h);
+    const lw = usarIso() ? (isoLarg || ret.width) : vista.width;
+    const lh = usarIso() ? (isoAlt || ret.height) : vista.height;
+    return {
+      x: (ev.clientX - ret.left) * lw / (ret.width || 1),
+      y: (ev.clientY - ret.top) * lh / (ret.height || 1),
+    };
+  }
+  vista.addEventListener("pointerdown", ev => {
+    if (!usarIso()) return;
+    ponteirosAtivos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    try { vista.setPointerCapture?.(ev.pointerId); } catch { /* noop */ }
+    if (ponteirosAtivos.size === 1) {
+      arraste = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, lx: ev.clientX, ly: ev.clientY, moveu: false };
+      pinchInicial = null;
+    } else if (ponteirosAtivos.size === 2) {
+      const [a, b] = [...ponteirosAtivos.values()];
+      pinchInicial = { dist: Math.hypot(b.x - a.x, b.y - a.y) || 1 };
+      arraste = null;
+      suprimirClique = true;
+    }
+  });
+  vista.addEventListener("pointermove", ev => {
+    if (!usarIso() || !ponteirosAtivos.has(ev.pointerId)) return;
+    ponteirosAtivos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (ponteirosAtivos.size === 2 && pinchInicial && camIso) {
+      const [a, b] = [...ponteirosAtivos.values()];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const fator = dist / pinchInicial.dist;
+      pinchInicial.dist = dist;
+      const ret = vista.getBoundingClientRect();
+      const cx = (((a.x + b.x) * 0.5) - ret.left) * (isoLarg || ret.width) / (ret.width || 1);
+      const cy = (((a.y + b.y) * 0.5) - ret.top) * (isoAlt || ret.height) / (ret.height || 1);
+      zoomCamIso(fator, cx, cy);
+      return;
+    }
+    if (arraste && arraste.id === ev.pointerId && camIso) {
+      const dx = ev.clientX - arraste.lx, dy = ev.clientY - arraste.ly;
+      if (!arraste.moveu && Math.hypot(ev.clientX - arraste.sx, ev.clientY - arraste.sy) > 6) {
+        arraste.moveu = true;
+        suprimirClique = true;
+        vista.classList?.add("cid-arrastando");
+      }
+      if (arraste.moveu) {
+        arraste.lx = ev.clientX; arraste.ly = ev.clientY;
+        window.DistritoIso.moverCamera(camIso, dx, dy);
+        pedirQuadro();
+      }
+    }
+  });
+  function soltarPonteiro(ev) {
+    ponteirosAtivos.delete(ev.pointerId);
+    if (arraste?.id === ev.pointerId) arraste = null;
+    if (ponteirosAtivos.size < 2) pinchInicial = null;
+    if (ponteirosAtivos.size === 0) vista.classList?.remove("cid-arrastando");
+  }
+  vista.addEventListener("pointerup", soltarPonteiro);
+  vista.addEventListener("pointercancel", soltarPonteiro);
+  vista.addEventListener("wheel", ev => {
+    if (!usarIso() || !camIso) return;
+    ev.preventDefault();
+    const { x, y } = coordsCanvas(ev);
+    const fator = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+    zoomCamIso(fator, x, y);
+  }, { passive: false });
+  vista.addEventListener("keydown", ev => {
+    if (!usarIso() || !camIso) return;
+    const passo = 36;
+    if (ev.key === "ArrowLeft") { ev.preventDefault(); window.DistritoIso.moverCamera(camIso, passo, 0); pedirQuadro(); }
+    else if (ev.key === "ArrowRight") { ev.preventDefault(); window.DistritoIso.moverCamera(camIso, -passo, 0); pedirQuadro(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); window.DistritoIso.moverCamera(camIso, 0, passo); pedirQuadro(); }
+    else if (ev.key === "ArrowDown") { ev.preventDefault(); window.DistritoIso.moverCamera(camIso, 0, -passo); pedirQuadro(); }
+    else if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); zoomCamIso(1.18); }
+    else if (ev.key === "-" || ev.key === "_") { ev.preventDefault(); zoomCamIso(1 / 1.18); }
+    else if (ev.key === "0" || ev.key === "Home") { ev.preventDefault(); resetarCamIso(); }
+  });
+  vista.addEventListener("click", ev => {
+    if (suprimirClique) { suprimirClique = false; return; }
+    const { x, y } = coordsCanvas(ev);
+    const alvo = usarIso()
+      ? window.DistritoIso.hitTest(areas, x, y)
+      : areas.find(a => x >= a.x && y >= a.y && x < a.x + a.w && y < a.y + a.h);
     if (!alvo) return;
     if (!interior) escolher(alvo.id);
     else if (!replay && agentes.has(alvo.id)) {
@@ -915,6 +1133,17 @@ window.Comando = (() => {
   };
   $c("novo").onclick = () => formulario("novo"); $c("editar").onclick = () => formulario("editar");
   $c("criar").onclick = () => formulario("criar"); $c("reunir").onclick = reunir; $c("cancelar").onclick = cancelar;
+  if ($c("mapa-barra")) {
+    for (const b of $c("mapa-barra").querySelectorAll?.("[data-cid-mapa]") || []) {
+      b.addEventListener("click", () => definirVista(b.dataset.cidMapa));
+    }
+    for (const b of $c("mapa-barra").querySelectorAll?.("[data-cid-tema]") || []) {
+      b.addEventListener("click", () => definirTema(b.dataset.cidTema));
+    }
+  }
+  if ($c("iso-mais")) $c("iso-mais").addEventListener("click", () => zoomCamIso(1.2));
+  if ($c("iso-menos")) $c("iso-menos").addEventListener("click", () => zoomCamIso(1 / 1.2));
+  if ($c("iso-reset")) $c("iso-reset").addEventListener("click", resetarCamIso);
   if ($c("bt-roteiro")) $c("bt-roteiro").onclick = abrirRoteiro;
   if ($c("controles")) {
     for (const b of $c("controles").querySelectorAll?.("[data-cid-visao]") || []) {
@@ -946,5 +1175,5 @@ window.Comando = (() => {
     } catch { /* navegador sem armazenamento */ }
   });
   addEventListener("storage", ev => { if (chave && (!ev.key || ev.key === chave)) { suspender(); atualizar(); } });
-  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos };
+  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos, definirVista, definirTema };
 })();

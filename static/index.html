@@ -14,15 +14,15 @@
   <meta name="theme-color" content="#0f0f0e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="estilo.css?v=182">
-  <link rel="stylesheet" href="comando.css?v=182">
-  <link rel="stylesheet" href="central.css?v=182">
-  <link rel="stylesheet" href="estudio.css?v=182">
-  <link rel="stylesheet" href="chat_sala.css?v=182">
-  <link rel="stylesheet" href="reunioes.css?v=182">
-  <link rel="stylesheet" href="linha_tempo.css?v=182">
-  <link rel="stylesheet" href="/acesso.css?v=182">
-  <script src="/acesso.js?v=182"></script>
+  <link rel="stylesheet" href="estilo.css?v=183">
+  <link rel="stylesheet" href="comando.css?v=183">
+  <link rel="stylesheet" href="central.css?v=183">
+  <link rel="stylesheet" href="estudio.css?v=183">
+  <link rel="stylesheet" href="chat_sala.css?v=183">
+  <link rel="stylesheet" href="reunioes.css?v=183">
+  <link rel="stylesheet" href="linha_tempo.css?v=183">
+  <link rel="stylesheet" href="/acesso.css?v=183">
+  <script src="/acesso.js?v=183"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="atlas-menu" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -1303,41 +1303,41 @@
       </div>
     </div>
   </dialog>
-  <script src="abertura.js?v=182"></script>
-  <script src="avatar.js?v=182"></script>
-  <script src="regiao.js?v=182"></script>
-  <script src="mapa.js?v=182"></script>
-  <script src="expediente.js?v=182"></script>
-  <script src="vida.js?v=182"></script>
-  <script src="apresentacao.js?v=182"></script>
-  <script src="sprites.js?v=182"></script>
-  <script src="fontes.js?v=182"></script>
-  <script src="ponte.js?v=182"></script>
-  <script src="acoes_bots.js?v=182"></script>
-  <script src="sala_mesa.js?v=182"></script>
-  <script src="debate.js?v=182"></script>
-  <script src="mesa.js?v=182"></script>
-  <script src="zeladoria.js?v=182"></script>
-  <script src="som.js?v=182"></script>
-  <script src="radio.js?v=182"></script>
-  <script src="ceu.js?v=182"></script>
-  <script src="clima.js?v=182"></script>
-  <script src="festas.js?v=182"></script>
-  <script src="simular.js?v=182"></script>
-  <script src="efeitos.js?v=182"></script>
-  <script src="brincar.js?v=182"></script>
-  <script src="tv.js?v=182"></script>
-  <script src="jornal.js?v=182"></script>
-  <script src="novidades.js?v=182"></script>
-  <script src="timelapse.js?v=182"></script>
-  <script src="avisar.js?v=182"></script>
-  <script src="resposta_rapida.js?v=182"></script>
-  <script src="linha_tempo.js?v=182"></script>
-  <script src="reunioes.js?v=182"></script>
-  <script src="times_auto.js?v=182"></script>
-  <script src="recepcao.js?v=182"></script>
-  <script src="voz.js?v=182"></script>
-  <script src="guia_salas.js?v=182"></script>
+  <script src="abertura.js?v=183"></script>
+  <script src="avatar.js?v=183"></script>
+  <script src="regiao.js?v=183"></script>
+  <script src="mapa.js?v=183"></script>
+  <script src="expediente.js?v=183"></script>
+  <script src="vida.js?v=183"></script>
+  <script src="apresentacao.js?v=183"></script>
+  <script src="sprites.js?v=183"></script>
+  <script src="fontes.js?v=183"></script>
+  <script src="ponte.js?v=183"></script>
+  <script src="acoes_bots.js?v=183"></script>
+  <script src="sala_mesa.js?v=183"></script>
+  <script src="debate.js?v=183"></script>
+  <script src="mesa.js?v=183"></script>
+  <script src="zeladoria.js?v=183"></script>
+  <script src="som.js?v=183"></script>
+  <script src="radio.js?v=183"></script>
+  <script src="ceu.js?v=183"></script>
+  <script src="clima.js?v=183"></script>
+  <script src="festas.js?v=183"></script>
+  <script src="simular.js?v=183"></script>
+  <script src="efeitos.js?v=183"></script>
+  <script src="brincar.js?v=183"></script>
+  <script src="tv.js?v=183"></script>
+  <script src="jornal.js?v=183"></script>
+  <script src="novidades.js?v=183"></script>
+  <script src="timelapse.js?v=183"></script>
+  <script src="avisar.js?v=183"></script>
+  <script src="resposta_rapida.js?v=183"></script>
+  <script src="linha_tempo.js?v=183"></script>
+  <script src="reunioes.js?v=183"></script>
+  <script src="times_auto.js?v=183"></script>
+  <script src="recepcao.js?v=183"></script>
+  <script src="voz.js?v=183"></script>
+  <script src="guia_salas.js?v=183"></script>
   <dialog id="dlg-paleta" data-sensivel aria-label="Paleta de comando universal">
     <div class="pal-topo">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
@@ -1483,7 +1483,23 @@
       <button type="button" class="fechar" id="cid-fechar" aria-label="Fechar a cidade">×</button>
     </div>
     <div class="cid-corpo">
-      <canvas id="cid-vista" aria-hidden="true"></canvas>
+      <div id="cid-mapa-barra" class="cid-mapa-barra">
+        <div class="cid-mapa-grupo" role="group" aria-label="Modo do mapa do distrito">
+          <button type="button" class="cid-mapa-bt" data-cid-mapa="iso" aria-pressed="true">Isométrico 2:1</button>
+          <button type="button" class="cid-mapa-bt" data-cid-mapa="classica" aria-pressed="false">Avenida clássica</button>
+        </div>
+        <div id="cid-temas" class="cid-mapa-grupo" role="group" aria-label="Tema do distrito">
+          <button type="button" class="cid-mapa-bt" data-cid-tema="dm" aria-pressed="true">Distrito DM</button>
+          <button type="button" class="cid-mapa-bt" data-cid-tema="savassi" aria-pressed="false">Savassi · BH</button>
+          <button type="button" class="cid-mapa-bt" data-cid-tema="shibuya" aria-pressed="false">Shibuya · Neon Calmo</button>
+        </div>
+        <div id="cid-cam" class="cid-mapa-grupo cid-cam-grupo" role="group" aria-label="Controles da câmera">
+          <button type="button" class="cid-mapa-bt cid-cam-bt" id="cid-iso-mais" aria-label="Aproximar câmera">+</button>
+          <button type="button" class="cid-mapa-bt cid-cam-bt" id="cid-iso-menos" aria-label="Afastar câmera">−</button>
+          <button type="button" class="cid-mapa-bt" id="cid-iso-reset">Ver tudo</button>
+        </div>
+      </div>
+      <canvas id="cid-vista" role="application" tabindex="0" aria-label="Mapa interativo do distrito em vista isométrica. Arraste ou use setas para mover, mais e menos para zoom, zero para ver tudo."></canvas>
       <nav aria-label="Prédios da cidade" id="cid-rua">
         <button type="button" id="cid-antes" aria-label="Prédios anteriores">‹</button>
         <div id="cid-predios"></div>
@@ -1561,25 +1577,26 @@
       </div>
     </div>
   </dialog>
-  <script src="missoes.js?v=182"></script>
-  <script src="distrito.js?v=182"></script>
-  <script src="sala_projeto.js?v=182"></script>
-  <script src="cidade_sync.js?v=182"></script>
-  <script src="farol.js?v=182"></script>
-  <script src="gargalos.js?v=182"></script>
-  <script src="fluxo_cidade.js?v=182"></script>
-  <script src="comando.js?v=182"></script>
-  <script src="paleta.js?v=182"></script>
-  <script src="turno.js?v=182"></script>
-  <script src="pulso.js?v=182"></script>
-  <script src="bolso.js?v=182"></script>
-  <script src="boletim.js?v=182"></script>
-  <script src="guerra.js?v=182"></script>
-  <script src="cenografia.js?v=182"></script>
-  <script src="app.js?v=182"></script>
-  <script src="personalizar.js?v=182"></script>
-  <script src="ajustes.js?v=182"></script>
-  <script src="assistente.js?v=182"></script>
-  <script src="chat_sala.js?v=182"></script>
+  <script src="missoes.js?v=183"></script>
+  <script src="distrito.js?v=183"></script>
+  <script src="distrito_iso.js?v=183"></script>
+  <script src="sala_projeto.js?v=183"></script>
+  <script src="cidade_sync.js?v=183"></script>
+  <script src="farol.js?v=183"></script>
+  <script src="gargalos.js?v=183"></script>
+  <script src="fluxo_cidade.js?v=183"></script>
+  <script src="comando.js?v=183"></script>
+  <script src="paleta.js?v=183"></script>
+  <script src="turno.js?v=183"></script>
+  <script src="pulso.js?v=183"></script>
+  <script src="bolso.js?v=183"></script>
+  <script src="boletim.js?v=183"></script>
+  <script src="guerra.js?v=183"></script>
+  <script src="cenografia.js?v=183"></script>
+  <script src="app.js?v=183"></script>
+  <script src="personalizar.js?v=183"></script>
+  <script src="ajustes.js?v=183"></script>
+  <script src="assistente.js?v=183"></script>
+  <script src="chat_sala.js?v=183"></script>
 </body>
 </html>
