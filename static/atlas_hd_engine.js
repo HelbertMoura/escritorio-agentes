@@ -67,17 +67,121 @@ const AtlasHDEngine = (() => {
     }
     return h.toString(16);
   }
-  function sanitizeLabel(txt, maxLen) {
+  // --- Funções puras canônicas de cinemática e mão de trânsito (Onda 5) ---
+  // Projeção: x = a - b, y = (a + b) / 2 - z
+  //   SE (+a): vel = (+1, +0.5) => axis=0, rev=0
+  //   NW (-a): vel = (-1, -0.5) => axis=0, rev=1
+  //   SW (+b): vel = (-1, +0.5) => axis=1, rev=0
+  //   NE (-b): vel = (+1, -0.5) => axis=1, rev=1
+  function orientacaoPorVetor(da, db) {
+    const a = Number(da) || 0;
+    const b = Number(db) || 0;
+    if (Math.abs(a) >= Math.abs(b)) {
+      return a >= 0
+        ? { dir: "SE", axis: 0, rev: 0 }
+        : { dir: "NW", axis: 0, rev: 1 };
+    }
+    return b >= 0
+      ? { dir: "SW", axis: 1, rev: 0 }
+      : { dir: "NE", axis: 1, rev: 1 };
+  }
+
+  function leftTrafficPorTema(tema) {
+    return tema === "shibuya";
+  }
+
+  function faixaPorDirecao(dir, leftTraffic, tipo = "car") {
+    const isBike = tipo === "bike" || tipo === "ciclista" || tipo === "rider";
+    const off = isBike ? 68 : 28;
+    const lt = Boolean(leftTraffic);
+    const kindKey = isBike ? "bike" : "veh";
+    switch (dir) {
+      case "SE":
+        return {
+          dir: "SE", axis: 0, rev: 0, da: 1, db: 0,
+          fixedCoord: "b", laneCoord: lt ? BLOCK_S - off : BLOCK_S + off,
+          leftTraffic: lt, laneKey: "SE:" + kindKey,
+        };
+      case "NW":
+        return {
+          dir: "NW", axis: 0, rev: 1, da: -1, db: 0,
+          fixedCoord: "b", laneCoord: lt ? BLOCK_S + off : BLOCK_S - off,
+          leftTraffic: lt, laneKey: "NW:" + kindKey,
+        };
+      case "SW":
+        return {
+          dir: "SW", axis: 1, rev: 0, da: 0, db: 1,
+          fixedCoord: "a", laneCoord: lt ? BLOCK_S + off : BLOCK_S - off,
+          leftTraffic: lt, laneKey: "SW:" + kindKey,
+        };
+      case "NE":
+      default:
+        return {
+          dir: "NE", axis: 1, rev: 1, da: 0, db: -1,
+          fixedCoord: "a", laneCoord: lt ? BLOCK_S - off : BLOCK_S + off,
+          leftTraffic: lt, laneKey: "NE:" + kindKey,
+        };
+    }
+  }
+
+  function screenVelocity(da, db) {
+    return { vx: (Number(da) || 0) - (Number(db) || 0), vy: ((Number(da) || 0) + (Number(db) || 0)) * 0.5 };
+  }
+
+  function spriteFrontVec(tipo, axis, rev) {
+    const sx = axis ? -1 : 1;
+    const dir = rev ? -1 : 1;
+    return { vx: sx * dir, vy: 0.5 * dir };
+  }
+
+  // Coincide 100% com People.at (0=S, 1=SE, 2=E, 3=NE, 4=N, 5=NW, 6=W, 7=SW)
+  function rowPorVetor(da, db) {
+    const ang = Math.atan2(Number(db) || 0, Number(da) || 0);
+    return mod(1 + Math.round(-ang * 4 / Math.PI), 8);
+  }
+
+  // Ciclo semafórico real por eixo no cruzamento (736,736) — ALL-RED clearance evita colisões em X!
+  function estadoSemaforoEixos(tema, tSec = 0) {
+    const t = Math.max(0, Number(tSec) || 0);
+    if (tema === "shibuya") {
+      const u = mod(t, 18.0);
+      if (u < 4.6) return { fase: "eixoA", eixoAVerde: true, eixoBVerde: false, pedestreVerde: false, allRed: false };
+      if (u < 6.2) return { fase: "allredA", eixoAVerde: false, eixoBVerde: false, pedestreVerde: false, allRed: true };
+      if (u < 10.8) return { fase: "eixoB", eixoAVerde: false, eixoBVerde: true, pedestreVerde: false, allRed: false };
+      if (u < 12.4) return { fase: "allredB", eixoAVerde: false, eixoBVerde: false, pedestreVerde: false, allRed: true };
+      return { fase: "pedestres", eixoAVerde: false, eixoBVerde: false, pedestreVerde: true, allRed: false };
+    }
+    // DM e Savassi: ciclo periódico de 14s
+    const u = mod(t, 14.0);
+    if (u < 5.2) return { fase: "eixoA", eixoAVerde: true, eixoBVerde: false, pedestreVerde: false, allRed: false };
+    if (u < 7.0) return { fase: "allredA", eixoAVerde: false, eixoBVerde: false, pedestreVerde: false, allRed: true };
+    if (u < 12.2) return { fase: "eixoB", eixoAVerde: false, eixoBVerde: true, pedestreVerde: false, allRed: false };
+    return { fase: "allredB", eixoAVerde: false, eixoBVerde: false, pedestreVerde: false, allRed: true };
+  }
+
+  function abreviarProjeto(txt, maxLen) {
     const clean = String(txt || "")
       .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .toUpperCase()
       .replace(/[^A-Z0-9 &+./*-]/g, " ")
       .replace(/\s+/g, " ").trim();
     if (!clean) return "";
-    const limit = maxLen || 6;
+    const limit = maxLen || 9;
     if (clean.length <= limit) return clean;
-    const word = clean.split(" ")[0];
-    return word.length <= limit ? word : word.slice(0, limit).trim();
+    const words = clean.split(" ").filter(Boolean);
+    if (words[0].length <= limit) return words[0];
+    // Sigla elegante se houver múltiplas palavras longas
+    if (words.length >= 2) {
+      const sigla = words.map(w => w[0]).join("").slice(0, limit);
+      if (sigla.length >= 2 && words[0].length > limit + 2) return sigla;
+    }
+    // Abreviação sem cortar vogal solta feia
+    const cut = words[0].slice(0, limit);
+    return cut.replace(/[AEIOU]$/, (m) => cut.length >= limit && words[0].length > limit ? m : m).trim();
+  }
+
+  function sanitizeLabel(txt, maxLen) {
+    return abreviarProjeto(txt, maxLen || 9);
   }
   function moodFromEscuro(escuro) {
     const e = Number(escuro) || 0;
@@ -94,12 +198,13 @@ const AtlasHDEngine = (() => {
     const Props = art && typeof art.getAllProps === "function" ? art.getAllProps() : Object.create(null);
     const PLAN = {
       seed: 237,
-      street: "DM AV",
-      avenue: "CENTRAL",
-      busLabel: "DM-01",
+      street: "AV DM",
+      avenue: "R CENTRAL",
+      busLabel: "DM",
       busLine: "01",
-      railLabel: "EXPRESS",
+      railLabel: "YAMANOTE",
       taxiColor: 0xffb716,
+      pavementStyle: "padrao",
     };
 
     // --- Módulos reais do Pixel City Atlas Studio (escopo 100% isolado) ---
@@ -1205,8 +1310,10 @@ function signal(a,b,s){
     data.signals.push([x-y,(x+y)*.5-h,k,i,h])
    }
  }
- box(a-17,b-1,91,34,3,10,0xf8e8ad,0x1a8171,deep)
- label(0,a-17,b+2,93,34,(s?PLAN.avenue:PLAN.street)||'',1,0xfef2b3)
+ const stLabel = (s?PLAN.avenue:PLAN.street)||'';
+ const stW = max(38, stLabel.length*6+8);
+ box(a-Math.floor(stW/2),b-1,91,stW,3,10,0xf8e8ad,0x1a8171,deep)
+ label(0,a-Math.floor(stW/2),b+2,93,stW,stLabel,1,0xfef2b3)
 }
 const deep=0x29405e
 function fountain(a,b,r=80){
@@ -1286,11 +1393,24 @@ function road(a,b,swap,rail=false){
 }
 function pavement(a,b,w=S,d=S){
  let m=82
- box(a+m,b+m,0,w-2*m,d-2*m,1,0xdbc8ac,0x9f8b84,0x897c7b)
- let l=w-2*m,u=d-2*m,step=26
- for(let i=0;i<l;i+=step)for(let j=0;j<u;j+=step){
-  let c=pick([0xf9e7c4,0xf0dfc1,0xf5e4c5,0xf5e2bf,0xf5e2bf])
-  flat(a+m+i+1,b+m+j+1,min(step-1,l-i-1),min(step-1,u-j-1),1,c)
+ let l=w-2*m,u=d-2*m
+ if(PLAN.pavementStyle==='portuguesa'){
+  box(a+m,b+m,0,l,u,1,0xd8d2c5,0x6e7382,0x494e5c)
+  // Calçada de Pedra Portuguesa (BH / Savassi): mosaico ondulado preto e branco
+  for(let i=0;i<l;i+=4)for(let j=0;j<u;j+=4){
+   const waveOff=sin((i+j*0.2)*PI/18)*4.6
+   const band=floor((j+waveOff+64)/10)%2
+   const edgeTrim=(i<16||j<16||i>=l-20||j>=u-20)&&((floor(i/8)+floor(j/8))%2===0)
+   const c=edgeTrim?0x393e4a:(band===0?0xede8dc:0x393e4a)
+   flat(a+m+i,b+m+j,min(4,l-i),min(4,u-j),1,c)
+  }
+ }else{
+  box(a+m,b+m,0,l,u,1,0xdbc8ac,0x9f8b84,0x897c7b)
+  let step=26
+  for(let i=0;i<l;i+=step)for(let j=0;j<u;j+=step){
+   let c=pick([0xf9e7c4,0xf0dfc1,0xf5e4c5,0xf5e2bf,0xf5e2bf])
+   flat(a+m+i+1,b+m+j+1,min(step-1,l-i-1),min(step-1,u-j-1),1,c)
+  }
  }
  for(let s of [0,1])for(let j of [0,1]){
  let k=(j?s?w:d:0)+(j?-89:82)
@@ -1349,8 +1469,10 @@ const District=(()=>{
    tree(a+115,b+465,3)
  }
  // From road edge (11) to pier (22), thence to the hinged ramp.
- function pier(x,y,length){
-  const {cyl,disk,label}=Pixel,{min}=Math
+ function pier(x,y,length,opts={}){
+  const {cyl,disk,label}=Pixel,{min,max,floor}=Math
+  const boardText=opts.boardLabel||'EMBARQUE'
+  const exitText=opts.exitLabel||'SAIDA'
   const cream=0xffe5bc,steel=0x405160
   const end=y-81,start=end-length
   const iron=0x273a4b,silver=0x899ba0,amber=0xffbd55,paint=0xffefca
@@ -1412,16 +1534,21 @@ const District=(()=>{
       cyl(u+k,end-12,22,4,7,iron)
       cyl(u+k,end-12,27,6,2,silver)
     }
-    const l=x+137*s
-    box(l-4,end-33,22,8,8,8,steel)
-    box(l-2,end-31,28,4,4,39,steel)
-    box(l-5,end-34,65,10,10,11,0xffd778|bulb,0xffcc6b|bulb,0xff975a|bulb)
-    Street.glow(l,end-29,68,78,2)
-    box(u-39,end-44,32,78,4,32,iron,0x174456,steel)
-    wall(0,u-37,end-40,33,74,29,paint)
-    wall(0,u-36,end-40,34,72,27,0x14606c)
-    label(0,u-34,end-40,40,68,s===1?'BOARD':'EXIT',2,paint)
-    for(let d of [-32,32])box(u+d-1,end-43,22,3,3,14,steel)
+    const l=x+148*s
+    box(l-4,end-42,22,8,8,8,steel)
+    box(l-2,end-40,28,4,4,39,steel)
+    box(l-5,end-43,65,10,10,11,0xffd778|bulb,0xffcc6b|bulb,0xff975a|bulb)
+    Street.glow(l,end-38,68,78,2)
+    // Placas elevadas acima do guarda-corpo (z=46..78) com todas as letras 100% legíveis!
+    const su=x+94*s
+    for(let d of [-32,32])box(su+d-1,end-43,22,3,3,26,steel)
+    box(su-39,end-44,46,78,4,32,iron,0x174456,steel)
+    wall(0,su-37,end-40,47,74,29,paint)
+    wall(0,su-36,end-40,48,72,27,0x14606c)
+    const signTxt=s===1?boardText:exitText
+    const signScale=max(1,min(2,floor(68/(signTxt.length*6-1))))
+    const signZ=signScale===2?54:58
+    label(0,su-34,end-40,signZ,68,signTxt,signScale,paint)
     // A pair of arrows separates people leaving from those about to board.
     const v=end-64,a=x+s*19
     flat(a-2,v-9,4,18,22,paint)
@@ -2810,13 +2937,24 @@ function tire(x,y,c=0x242337){
  }}
 }
 const {car}=Vehicles
-function transit(train,reverse,coach=false){
+function transit(train,reverse,coach=false,livery='dm'){
  let len=train?244:179,a=-len/2,d=train?52:49,b=-d/2,h=train?115:79
  const f=facade(0,a,-b),g=facade(1,-a,-b)
- let red=train?reds:0x158f9c,base=train?0xe5ded5:0xf9edd4
+ const isMove=!train&&livery==='move'
+ // Yamanote Line (prata + verde-lima), MOVE/BHBUS (turquesa + branco + amarelo), DM (grafite + creme + âmbar)
+ let red=train?0x80c241:isMove?0x00a3c4:0x2b3648
+ let subStripe=train?0x4f8a22:isMove?0xffd23f:0xf5b841
+ let base=train?0xcfd8e3:isMove?0xf7f9fc:0xf4ead4
+ let busTxt=isMove?'MOVE':(PLAN.busLabel||'DM')
+ let busLn=isMove?'BH':(PLAN.busLine||'01')
  box(a+4,b+1,5,len-8,d-2,13,ink)
- box(a,b,12,len,d,h-14,base,base,dark(base,.2))
- f.panel(0,13,len,11,red);f.panel(0,14,len,3,train?0xaa2738:0x1969a2)
+ box(a,b,12,len,d,h-14,base,base,dark(base,.18))
+ f.panel(0,13,len,11,red);f.panel(0,14,len,3,subStripe)
+ if(train){
+  // Faixa verde-lima característica da JR Yamanote Line no topo e na cintura
+  f.panel(0,h-16,len,6,red)
+  f.panel(0,33,len,5,red)
+ }
  for(let k of train?[22,len-27]:[27,len-42])tire(a+k,-b+1)
  let top=train?[39,78]:[32]
  for(let z of top){
@@ -2835,22 +2973,54 @@ function transit(train,reverse,coach=false){
    }
  }
  if(train){
-  f.panel(69,47,100,28,0xe6e3d9)
-  f.panel(68,49,104,24,reds)
-  f.text(68,54,104,PLAN.railLabel||'',2,white)
- }else{f.panel(0,24,len,4,0x3b75bf);if(PLAN.busLabel)f.text(reverse?47:94,60,56,PLAN.busLabel,2,0x2e6189)}
- box(a-1,b,h-3,len+2,d,4,0xf3ede0,red,red)
+  f.panel(66,47,108,26,0xe8eef5)
+  f.panel(68,49,104,22,0x80c241)
+  f.text(68,54,104,PLAN.railLabel||'YAMANOTE',2,0x142615)
+ }else{
+  f.panel(0,24,len,4,subStripe)
+  f.panel(reverse?44:90,56,64,18,0x142230)
+  f.text(reverse?46:92,59,60,busTxt,2,neon|(isMove?0xffdf5c:0xffc857))
+ }
+ box(a-1,b,h-3,len+2,d,4,train?0xe2e8f0:isMove?0xf7f9fc:0xf4ead4,red,red)
  for(let i of [27,len-69])box(a+i,b+10,h+1,42,24,6,0xbec3c4,0x8e9398)
- if(train)for(let i=0;i<12;i++)flat(a+31+i*3,b+12,2,20,h+7,0x6d7583)
- g.panel(0,14,d,h-17,red)
- g.panel(3,32,d-6,h-41,0x233047)
- g.panel(6,36,d-12,h-56,0x305273)
- g.panel(9,h-18,d-18,5,neon|0xffb735)
- g.panel(14,19,d-28,3,white)
- for(let k of [4,d-10])g.panel(k,22,7,4,neon|(reverse?reds:0xfff19f))
- if(!train){
-   // A bus has a shaded windshield and mirrors at one end, the engine
-   // grille and tail lamps at the other. The doors are on the curb side.
+ if(train){
+  for(let i=0;i<12;i++)flat(a+31+i*3,b+12,2,20,h+7,0x737d8c)
+  // Frente/traseira real da JR Yamanote Line — SEM face preta tampando as luzes!
+  const P=g.panel
+  P(0,12,d,h-14,0xcfd8e3)
+  P(0,12,d,4,ink)
+  P(2,16,d-4,12,0x253042)
+  P(2,28,d-4,7,0x80c241)
+  P(2,h-16,d-4,7,0x80c241)
+  // Para-brisa frontal/traseiro
+  P(4,36,d-8,h-54,0x1a2638)
+  P(6,38,d-12,h-58,0x2e587a)
+  P(8,h-32,d-16,6,0x6ba6c4)
+  P(12,h-24,d-24,6,0x162418)
+  if(reverse){
+    // Ponta de TRÁS (rev=1, indo para NW): lanternas VERMELHAS brilhantes!
+    P(14,h-23,d-28,4,neon|0xff5c4d)
+    for(const k of [4,d-13]){
+      P(k,18,9,7,ink)
+      P(k+1,19,7,5,neon|0xff2f2f)
+      P(k+2,20,5,3,neon|0xff8f7a)
+    }
+  }else{
+    // Ponta da FRENTE (rev=0, indo para SE): faróis BRANCOS brilhantes!
+    P(14,h-23,d-28,4,neon|0xa2f55d)
+    for(const k of [4,d-13]){
+      P(k,18,9,7,ink)
+      P(k+1,19,7,5,neon|0xfff7cf)
+      P(k+2,20,5,3,neon|0xffffff)
+    }
+  }
+ }else{
+   g.panel(0,14,d,h-17,red)
+   g.panel(3,32,d-6,h-41,0x233047)
+   g.panel(6,36,d-12,h-56,0x305273)
+   g.panel(9,h-18,d-18,5,neon|0xffb735)
+   g.panel(14,19,d-28,3,white)
+   for(let k of [4,d-10])g.panel(k,22,7,4,neon|(reverse?0xff2f2f:0xfff6c7))
    const P=g.panel
    P(0,10,d,4,ink)
    P(1,13,d-2,2,0x607180)
@@ -2861,15 +3031,15 @@ function transit(train,reverse,coach=false){
      flat(a+i+3,b+13,35,2,h+7,0xe6e7de)
    }
    if(reverse){
-     P(1,27,d-2,h-31,0xdadccd)
+     P(1,27,d-2,h-31,isMove?0xe9f3f7:0xdadccd)
      P(4,29,d-8,22,0x2e495a)
      for(let j=0;j<5;j++)P(6,31+4*j,d-12,2,0x64808a)
      P(5,54,d-10,18,ink)
      P(14,57,d-28,12,0x142839)
-     g.text(15,60,19,PLAN.busLine||'',1,neon|0xffc45a)
+     g.text(15,60,19,busLn,1,neon|0xffc45a)
      for(const u of [3,d-8]){
        P(u,15,5,13,ink)
-       P(u+1,16,3,4,neon|0xff473b)
+       P(u+1,16,3,4,neon|0xff352e)
        P(u+1,22,3,4,neon|0xff9b3f)
      }
      for(let k=0;k<5;k++)f.panel(len-21,57+k*3,17,1,0x607b86)
@@ -2882,8 +3052,8 @@ function transit(train,reverse,coach=false){
        line(g.point(j,32,1),g.point(j+10,41,1),ink,2)
        line(g.point(j+5,52,1),g.point(j+8,57,1),0x82adc0)
      }
-     g.text(5,64,d-10,PLAN.busLine||'',1,neon|0xffc34c)
-     for(let i of [4,d-12])P(i,18,8,5,neon|0xfff19f)
+     g.text(5,64,d-10,busLn,1,neon|0xffc34c)
+     for(let i of [4,d-12])P(i,18,8,5,neon|0xfff7cf)
      for(let side of [0,d]){
        const y=side?d+4:-4
        line(g.point(side,59),g.point(y,59,3),ink,2)
@@ -2891,7 +3061,6 @@ function transit(train,reverse,coach=false){
      }
    }
  }
- if(coach)g.panel(0,4,d,h-2,ink)
 }
 function generate(all){
  function save(name,fn){
@@ -2912,11 +3081,28 @@ function generate(all){
  const colors=[0xf8f3e5,0xef443e,0x3683d2,0xfcb536,0x227a80,0x504d68,0xf9eede,0xbcced6,0xa5d0c8,0xfe7c42,0x354976,0xe8e3e0]
  for(let rev of [0,1]){
   colors.forEach((c,i)=>save('c'+(i+12*rev),()=>car(c,rev,i)))
-  save('b'+rev,()=>transit(false,rev))
+  save('b'+rev,()=>transit(false,rev,false,'dm'))
+  save('moveBus'+rev,()=>transit(false,rev,false,'move'))
   save('taxi'+rev,()=>{
     car(PLAN.taxiColor??0xffb716,rev,2)
     box(-10,-5,39,20,10,8,0xffcc52,0x212336,ink)
     label(0,-10,5,39,20,'TAXI',1,bulb|white)
+  })
+  // Táxi de Belo Horizonte (branco + faixa xadrez preta/amarela)
+  save('taxi_bh'+rev,()=>{
+    car(0xf5f7fa,rev,2)
+    for(let sx=-30;sx<=24;sx+=6){
+      wall(0,sx,21.8,14,6,3,(Math.floor(sx/6)%2===0)?0x1c202a:0xffd23f)
+    }
+    box(-10,-5,39,20,10,8,0xfef2d4,0x212336,ink)
+    label(0,-10,5,39,20,'TAXI',1,bulb|0xffb830)
+  })
+  // Táxi japonês de Tóquio/Shibuya (preto + faixa dourada + coroa no teto)
+  save('taxi_jp'+rev,()=>{
+    car(0x202633,rev,2)
+    wall(0,-34,21.8,13,68,3,0xf5be2e)
+    box(-8,-4,39,16,8,7,0xffd654,0x1f2430,ink)
+    box(-4,-3,46,8,6,4,neon|0xfff2a8,0xffc53d,0xb87c14)
   })
  }
 }
@@ -3180,9 +3366,9 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       const saved = { ...Pixel.wstate };
       PLAN.busLabel = "DM";
       PLAN.busLine = "01";
-      PLAN.railLabel = "SHIBUYA";
+      PLAN.railLabel = "YAMANOTE";
       Fleet.generate(sprites);
-      // Gera também os vagões do trem elevado (Shibuya)
+      // Gera também os vagões do trem elevado JR Yamanote Line (prata + verde-lima, SEM face preta!)
       function saveCustom(name, fn, cw, ch) {
         const W0 = cw || 370, H0 = ch || 270, X0 = W0 >> 1, Y0 = Math.round(H0 * 0.72);
         Pixel.init(W0, H0, -X0, -Y0);
@@ -3210,8 +3396,8 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         }
         sprites[name] = { x: X0 - l, y: Y0 - t, w: width, h: height, data, map };
       }
-      saveCustom("train0", () => Fleet.transit(true, false, true), 420, 320);
-      saveCustom("train1", () => Fleet.transit(true, true, true), 420, 320);
+      saveCustom("train0", () => Fleet.transit(true, false, false), 420, 320);
+      saveCustom("train1", () => Fleet.transit(true, true, false), 420, 320);
       if (sprites.c2) fleetMetrics.carWidth = sprites.c2.w;
       if (sprites.b0) fleetMetrics.busWidth = sprites.b0.w;
       if (saved.pic) Pixel.init(saved.W, saved.H, saved.L, saved.T);
@@ -3305,7 +3491,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       const estilo = predio && predio.estilo || (slotIdx % 3 === 0 ? "oficina" : slotIdx % 3 === 1 ? "torre" : "jardim");
       const entregas = Math.max(0, Number(predio && predio.entregas) || 0);
       const floors = Math.min(4, Math.max(1, 1 + Math.floor(entregas / 8) + (estilo === "torre" ? 1 : 0)));
-      const label = sanitizeLabel(predio && predio.nome, 7) || (estilo === "torre" ? "TORRE" : estilo === "jardim" ? "JARDIM" : "OFICINA");
+      const label = sanitizeLabel(predio && predio.nome, 9) || (estilo === "torre" ? "TORRE" : estilo === "jardim" ? "JARDIM" : "OFICINA");
       const baseCor = parseHexNum(predio && predio.cor, estilo === "torre" ? 0x3b6e91 : estilo === "jardim" ? 0xe5d4a6 : 0xd57145);
 
       if (estilo === "torre") {
@@ -3465,41 +3651,80 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       const { box, flat, wall, face, line, dot, bulb } = Pixel;
       const { glow } = Street;
       const conc = 0xfaf5eb, concShade = 0xd6cfc2, concDark = 0x9fa1ae;
-      const blueA = 0x2b6cb0, blueB = 0x4b9cd3, blueC = 0x1e4a80, cream = 0xfff4dc;
-      // Esplanada de concreto claro na margem da lagoa
+      const blueA = 0x1e5aa8, blueB = 0x4da6e0, blueC = 0x163d73, cream = 0xfcf7eb;
+      // Esplanada de concreto claro na margem da Lagoa da Pampulha
       box(a - 24, b - 20, 2, 260, 175, 8, 0xe9dec8, 0xc3b29b, 0x968579);
-      // Abóbada principal parabólica (Niemeyer)
-      const slices = 18;
-      for (let i = 0; i < slices; i++) {
-        const t = i / slices;
-        const w = 152, d = 120;
-        const arch = Math.sin(t * Math.PI);
-        const zTop = 10 + 18 + Math.round(arch * 78);
-        const bw = Math.max(8, Math.round(w * (0.45 + 0.55 * (1 - Math.abs(t - 0.5) * 1.1))));
-        const x0 = a + i * (w / slices);
-        const hStep = Math.round(arch * 68) + 18;
-        box(x0, b + 12, 10, Math.ceil(w / slices) + 1, d, hStep, conc, concShade, concDark);
-        if (i % 3 === 1) flat(x0, b + 12, 3, d, 10 + hStep, blueB);
+      // 4 Abóbadas parabólicas brancas bem marcadas (Oscar Niemeyer)
+      const vaults = [[0, 148, 86, 122], [38, 96, 62, 118], [94, 52, 46, 112], [134, 34, 42, 108]];
+      for (let vi = 0; vi < vaults.length; vi++) {
+        const [ox, vw, vh, vd] = vaults[vi];
+        const slices = 14;
+        for (let i = 0; i < slices; i++) {
+          const t = (i + 0.5) / slices;
+          const arch = Math.sin(t * Math.PI);
+          const x0 = a + ox + i * (vw / slices);
+          const hStep = Math.round(arch * vh) + 18;
+          box(x0, b + 12, 10, Math.ceil(vw / slices) + 1, vd, hStep, conc, concShade, concDark);
+          if (i === 0 || i === slices - 1) {
+            flat(x0, b + 12, 2, vd, 10 + hStep, concShade);
+          } else if (i % 4 === 2) {
+            flat(x0, b + 12, 2, vd, 10 + hStep, blueB);
+          }
+        }
       }
-      // Painel de azulejos azuis (Portinari) na fachada frontal
-      for (let u = 0; u < 140; u += 10) for (let v = 0; v < 54; v += 9) {
-        const alt = ((u / 10) + (v / 9)) % 3;
-        wall(0, a + 6 + u, b + 133, 14 + v, 9, 8, alt === 0 ? blueA : alt === 1 ? blueB : ((u + v) % 20 === 0 ? cream : blueC));
+      // Grande painel frontal de azulejos azul-e-branco estilo Portinari
+      for (let u = 0; u < 144; u += 8) for (let v = 0; v < 56; v += 8) {
+        const ux = Math.floor(u / 8), vy = Math.floor(v / 8);
+        const checker = (ux + vy) % 2 === 0;
+        const motif = (ux % 4 === 1 && vy % 3 === 1) || ((ux + vy * 2) % 5 === 0);
+        const col = motif ? cream : (checker ? blueA : ((ux % 3 === 0) ? blueB : blueC));
+        wall(0, a + 4 + u, b + 135, 14 + v, 7, 7, col);
       }
-      // Fachada de vidro / entrada central sob marquise branca
-      wall(0, a + 48, b + 134, 12, 56, 36, 0x2a4562);
-      for (let gx = 52; gx < 100; gx += 12) wall(0, a + gx, b + 134, 14, 10, 32, bulb | 0x4b87a8);
-      box(a + 38, b + 126, 48, 76, 20, 5, conc, concShade, concDark);
-      // Campanário esguio inclinado lateral
-      box(a + 184, b + 36, 10, 18, 22, 142, conc, concShade, concDark);
-      box(a + 180, b + 32, 152, 26, 30, 6, conc, concShade, concDark);
+      // Fachada de vidro / entrada central sob marquise parabólica branca
+      wall(0, a + 48, b + 136, 12, 56, 36, 0x243e59);
+      for (let gx = 52; gx < 100; gx += 12) wall(0, a + gx, b + 136, 14, 10, 32, bulb | 0x4b87a8);
+      box(a + 38, b + 126, 48, 76, 22, 5, conc, concShade, concDark);
+      // Campanário esguio inclinado (característico de Niemeyer!)
+      for (let k = 0; k < 16; k++) {
+        const z = 10 + k * 9;
+        const lean = Math.round(k * 0.65);
+        box(a + 186 - lean * 0.35, b + 36, z, 18 + Math.round(k * 0.4), 22, 10, conc, concShade, concDark);
+      }
+      box(a + 178, b + 32, 154, 28, 30, 6, conc, concShade, concDark);
       // Cruz metálica no topo
-      line([a + 193, b + 47, 158], [a + 193, b + 47, 198], 0x354354, 3);
-      line([a + 181, b + 47, 186], [a + 205, b + 47, 186], 0x354354, 3);
-      // Pequeno volume lateral (nave secundária)
-      box(a + 150, b + 78, 10, 34, 48, 42, conc, concShade, concDark);
-      glow(a + 76, b + 136, 32, 92, 0);
-      glow(a + 193, b + 47, 158, 52, 0);
+      line([a + 192, b + 47, 160], [a + 192, b + 47, 200], 0x2a3848, 3);
+      line([a + 180, b + 47, 188], [a + 204, b + 47, 188], 0x2a3848, 3);
+      glow(a + 76, b + 138, 32, 96, 0);
+      glow(a + 192, b + 47, 160, 56, 0);
+    }
+
+    function paintShibuya109(a, b) {
+      const { cyl, box, label, dot, bulb, neon } = Pixel;
+      const { glow } = Street;
+      const silver = 0xe8edf5, slate = 0x5c6980, darkBand = 0x243045, glassCol = 0x3b6791;
+      const coral = 0xe84855, white = 0xffffff;
+      const cx = a + 84, cy = b + 82;
+      // Base comercial cilíndrica ampla
+      cyl(cx, cy, 2, 74, 48, silver, 0xd0d8e6, slate, 28);
+      cyl(cx, cy, 50, 72, 10, darkBand, 0x1a2233, 0x121826, 28);
+      // Torre cilíndrica escalonada icônica com faixas de vidro
+      for (let fl = 0; fl < 6; fl++) {
+        const z = 60 + fl * 32;
+        const rad = 64 - fl * 2;
+        cyl(cx, cy, z, rad, 24, fl % 2 ? 0xf2f5fa : silver, glassCol | bulb, 0x264463, 28);
+        cyl(cx, cy, z + 24, rad + 2, 8, fl === 5 ? coral : darkBand, 0xdde5f0, 0x3b465c, 28);
+      }
+      // Coroa cilíndrica luminosa com grande emblema "109"
+      cyl(cx, cy, 252, 54, 46, coral, 0xd13847, 0x992431, 28);
+      cyl(cx, cy, 298, 57, 8, white, 0xe8edf5, slate, 28);
+      // Placa frontal crisp "109"
+      box(cx - 28, cy + 44, 256, 56, 12, 34, 0x1a1f2e, 0x1a1f2e, 0x121622);
+      label(0, cx - 26, cy + 56, 263, 52, "109", 3, neon | 0xffffff);
+      // Luzes de topo (calmas, sem flash)
+      dot(cx, cy, 312, neon | 0xffd56e, 4);
+      glow(cx, cy + 50, 272, 92, 0);
+      glow(cx, cy, 180, 120, 1);
+      Street.data.glow.push([cx - cy, (cx + cy) * 0.5 - 220, 88, 130, 0xe84855]);
     }
 
     function paintHachikoPlaza(a, b) {
@@ -3546,7 +3771,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         f.panel(0, 68, len, 6, neon | 0x3b8ed9, 2);
         f.panel(0, 60, len, 8, 0x1b2438, 2);
         if (s === 0) {
-          label(0, a + 6, b + d + 4, 62, w - 12, "KONBINI 24H", 2, neon | 0xffffff);
+          label(0, a + 6, b + d + 4, 62, w - 12, "24H", 2, neon | 0xffffff);
         }
         // Vitrines super iluminadas
         for (let x = 10; x < len - 18; x += 28) {
@@ -3599,21 +3824,23 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       const buildingSlots = [];
       const landmarkSlots = [];
       const clockDials = [];
+      const jpSigns = [];
+      let qfrontScreen = null;
       let heroFocus = { x: 0, y: 690, zoom: 1.0 };
       let pierInfo = null;
       let lakeInfo = null;
 
       if (tema === "dm") {
-        PLAN.seed = 237; PLAN.street = "DM AV"; PLAN.avenue = "CENTRAL";
-        PLAN.busLabel = "DM"; PLAN.busLine = "01";
+        PLAN.seed = 237; PLAN.street = "AV DM"; PLAN.avenue = "R CENTRAL";
+        PLAN.busLabel = "DM"; PLAN.busLine = "01"; PLAN.pavementStyle = "padrao";
         Street.data.wardrobe = { 5: { role: "camera", coat: 0x265594 }, 23: { hair: "bun", coat: 0xe5723e } };
         Street.data.sunX = -460;
         flat(WORLD_L - 1200, -1800, 5600, 4800, 0, 0x85b76d);
 
-        // Quadra (0,0) HERO NORTE: Torre do Relógio DM + Mercado + Café (estilo clock-market.png!)
-        // Quadra (0,1) HERO OESTE: Praça da Lagoa Koi + árvores orgânicas + bancos + cão
-        // Quadra (1,0) HERO LESTE: Estação DM + prédios de projetos
-        // Quadra (1,1) SUL: Recuado do cruzamento para manter ônibus, faixa e ciclistas 100% livres!
+        // Quadra (0,0) HERO NORTE: Torre do Relógio DM + LAB DM + CAFE DM
+        // Quadra (0,1) HERO OESTE: PRACA DM (Lagoa Koi + árvores orgânicas + bancos + cão)
+        // Quadra (1,0) HERO LESTE: ESTACAO DM + prédios de projetos
+        // Quadra (1,1) SUL: Esplanada arborizada + LIVROS / ARTES / OFICINA
         let pIdx = 0;
         const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
         for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
@@ -3622,8 +3849,8 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
               grass(a + 132, b + 148, 424, 144);
               for (let k = 0; k < 5; k++) tree(a + 160 + k * 84, b + 178, k % 4);
               bed(a + 216, b + 260, 336, 30);
-              building(a + 140, b + 318, 240, 256, 1, 0xf3bd76, 0xc54c35, "MARKET", 1);
-              building(a + 388, b + 338, 188, 236, 1, 0xffe4a8, 0x188785, "CAFE", 2, "BAKERY");
+              building(a + 140, b + 318, 240, 256, 1, 0xf3bd76, 0xc54c35, "LAB DM", 1);
+              building(a + 388, b + 338, 188, 236, 1, 0xffe4a8, 0x188785, "CAFE DM", 2, "PADARIA");
               const dials = paintClockTower(a + 206, b + 452);
               for (const dl of dials) clockDials.push(dl);
               bench(a + 158, b + 268);
@@ -3675,13 +3902,13 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
               tree(a + 154, b + 306, 4);
               const pr3 = nextProj();
               buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 176, w: 214, d: 204, slotIdx: 2 }, pr3));
-              building(a + 152, b + 390, 200, 186, 1, 0xe18a6c, 0x304d74, "BOOKS", 1, "INK");
+              building(a + 152, b + 390, 200, 186, 1, 0xe18a6c, 0x304d74, "LIVROS", 1, "ARTES");
               const pr4 = nextProj();
               buildingSlots.push(paintProjectBuilding({ a: a + 372, b: b + 396, w: 204, d: 182, slotIdx: 3 }, pr4));
               sprite("flowerbox_s", a + 172, b + 582, 3);
               sprite("parasol_table", a + 448, b + 590, 3, 2);
             } else {
-              const names = pick([["FLOWERS", "VINYL", "BOOKS"], ["BREAD", "TEA", "INK"], ["PIZZA", "DELI", "CAFE"]]);
+              const names = pick([["FLORES", "ARTES", "LIVROS"], ["PADARIA", "CAFE DM", "LAB DM"], ["OFICINA", "PRACA DM", "ARTES"]]);
               District.row(a, b, names, (Math.abs(i * 3 + j) % 3));
             }
           });
@@ -3697,11 +3924,11 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
           if (!p) break;
           buildingSlots.push(paintProjectBuilding(es, p));
         }
-        // Enquadramento herói estilo clock-market.png: Torre do Relógio + Mercado + Café + Faixa + Ônibus + Cão!
+        // Enquadramento herói: Torre do Relógio DM + LAB DM + CAFE DM + Faixa + Ônibus DM + Cão!
         heroFocus = { x: -165, y: 470, zoom: 1.0 };
       } else if (tema === "savassi") {
-        PLAN.seed = 419; PLAN.street = "SAVASSI"; PLAN.avenue = "GETULIO";
-        PLAN.busLabel = "BH"; PLAN.busLine = "BH";
+        PLAN.seed = 419; PLAN.street = "AV GETULIO"; PLAN.avenue = "R PERNAMBUCO";
+        PLAN.busLabel = "MOVE"; PLAN.busLine = "BH"; PLAN.pavementStyle = "portuguesa";
         Street.data.sunX = -320;
         // Terra acima da orla (b < 1080) e Lagoa da Pampulha generosa (b >= 1080)
         flat(WORLD_L - 1200, -1800, 5600, 2880, 0, 0x85b76d);
@@ -3709,18 +3936,17 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
 
         let pIdx = 0;
         const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
-        // Quadras norte da orla (j = -1, 0) com ruas, Ipês amarelos/rosados e Palmeiras Imperiais
+        // Quadras norte da orla (j = -1, 0) com Pedra Portuguesa, Ipês amarelos/rosados e Palmeiras Imperiais
         for (let j = -1; j <= 0; j++) for (let i = -1; i <= 2; i++) {
           block(i, j, (a, b) => {
             if (i === 0 && j === 0) {
-              // Praça da Liberdade + Coreto + Ipês amarelos e rosados + Palmeiras Imperiais
-              grass(a + 132, b + 132, 472, 468, 2, 1);
+              // Praça da Savassi / Liberdade + Coreto + Ipês amarelos e rosados + Palmeiras Imperiais
+              grass(a + 148, b + 148, 440, 436, 2, 1);
               paintCoretoBH(a + 368, b + 368);
-              tree(a + 178, b + 186, 4); // Palmeira Imperial
-              tree(a + 556, b + 186, 4); // Palmeira Imperial
+              tree(a + 178, b + 186, 4); // Alameda de Palmeiras Imperiais
+              tree(a + 556, b + 186, 4);
               tree(a + 178, b + 542, 4);
               tree(a + 556, b + 542, 4);
-              // Ipês amarelos (variant 3) e rosados (variant 0) desenhados folha-a-folha
               drawTree(a + 240, b + 172, 2, 3, 168, 1.0);
               drawTree(a + 498, b + 172, 2, 0, 166, 1.0);
               drawTree(a + 168, b + 364, 2, 3, 162, 0.96);
@@ -3734,7 +3960,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
               walk(a + 150, b + 280, a + 580, b + 280, 2, 2, 12);
               landmarkSlots.push({ id: "savassi-coreto", a: a + 368, b: b + 368, z: 145, r: 98 });
             } else if (i === 1 && j === 0) {
-              // Prédios reais + Barraca de Pão de Queijo na esquina
+              // Prédios reais + CAFE SAVASSI + Barraca de PAO DE QUEIJO
               grass(a + 148, b + 142, 424, 120, 2, 2);
               drawTree(a + 188, b + 182, 2, 3, 164, 0.95);
               drawTree(a + 520, b + 180, 2, 0, 164, 0.95);
@@ -3742,7 +3968,6 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
               buildingSlots.push(paintProjectBuilding({ a: a + 154, b: b + 258, w: 224, d: 204, slotIdx: 0 }, pr));
               const pr2 = nextProj();
               buildingSlots.push(paintProjectBuilding({ a: a + 402, b: b + 268, w: 180, d: 196, slotIdx: 1 }, pr2));
-              // Barraca / Stall de Pão de Queijo
               sprite("stall", a + 240, b + 544, 4);
               sprite("crate_apples", a + 188, b + 558, 4);
               sprite("parasol_table", a + 332, b + 560, 4, 1);
@@ -3755,7 +3980,10 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
               if (pr) {
                 buildingSlots.push(paintProjectBuilding({ a: a + 156, b: b + 240, w: 230, d: 220, slotIdx: pIdx + 1 }, pr));
               } else {
-                District.row(a, b, ["PAO", "CAFE", "DOCE"], Math.abs(i + j) % 3);
+                const bhNames = (i === -1 && j === 0)
+                  ? ["CAFE SAVASSI", "LIVRARIA", "PADARIA"]
+                  : ["PAO DE QUEIJO", "PADARIA", "CAFE SAVASSI"];
+                District.row(a, b, bhNames, Math.abs(i + j) % 3);
               }
             }
           });
@@ -3768,7 +3996,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
           bed(bx, 850, 96, 26, true, 1);
           if (bx % 440 === 280) drawTree(bx + 120, 868, 2, 3, 154, 0.92);
         }
-        // Orla calçada em madeira ripada (estilo west-pier.png!) ao longo de b = 960..1080
+        // Orla calçada em madeira ripada ao longo de b = 960..1080
         box(-800, 960, 0, 3200, 120, 10, 0xc78b55, 0x945337, 0x613e3d);
         for (let bb = 960; bb < 1079; bb += 7) {
           flat(-800, bb, 3200, 6, 11, pick([0xe9b972, 0xf6cf89, 0xefbd76]));
@@ -3790,19 +4018,19 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         // Caminho de pedestres no calçadão da orla
         walk(520, 995, 1460, 995, 5, 11, 11);
 
-        // Píer de madeira ripada REAL (District.pier) estendendo-se para a Lagoa da Pampulha!
-        pier(pierInfo.a, pierInfo.y, pierInfo.length);
+        // Píer da Pampulha 100% PT-BR (EMBARQUE / SAIDA)!
+        pier(pierInfo.a, pierInfo.y, pierInfo.length, { boardLabel: "EMBARQUE", exitLabel: "SAIDA" });
 
-        // Igrejinha da Pampulha (Niemeyer) à direita do píer, com reflexo ondulado real na água!
+        // Igrejinha da Pampulha (Niemeyer + Portinari) à direita do píer, refletida na Lagoa!
         paintIgrejinhaPampulha(1240, 820);
         landmarkSlots.push({ id: "savassi-pampulha", a: pierA + 95, b: 1185, z: 42, r: 165 });
 
-        // Enquadramento herói estilo west-pier.png: Píer + Lancha + Reflexo + Wake + Gaivotas!
-        heroFocus = { x: -340, y: 1120, zoom: 1.0 };
+        heroFocus = { x: -420, y: 1165, zoom: 1.0 };
       } else {
-        // Shibuya · Neon Calmo
-        PLAN.seed = 901; PLAN.street = "SCRAMBLE"; PLAN.avenue = "HACHIKO";
+        // Shibuya · Tóquio (mão esquerda japonesa!)
+        PLAN.seed = 901; PLAN.street = "SHIBUYA"; PLAN.avenue = "HACHIKO";
         PLAN.busLabel = "SH"; PLAN.busLine = "88"; PLAN.railLabel = "YAMANOTE";
+        PLAN.pavementStyle = "padrao";
         Street.data.sunX = -520;
         Street.data.taxis = true;
         flat(WORLD_L - 1200, -1800, 5600, 4800, 0, 0x454e66);
@@ -3812,23 +4040,26 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
           block(i, j, (a, b) => {
             if (i === 0 && j === 0) {
-              // Torre da Estação + Telão de Telemetria + Sakura
               const pr = nextProj();
               if (pr) {
                 buildingSlots.push(paintProjectBuilding({ a: a + 152, b: b + 152, w: 220, d: 212, slotIdx: 0 }, pr));
               } else {
                 office(a + 152, b + 152, 220, 212, 4, 0x3b638f, "SHIBUYA", 1);
               }
+              // Edifício QFRONT na esquina principal com grande telão luminoso de telemetria real!
               office(a + 392, b + 162, 186, 200, 4, 0x355378, "QFRONT", 2);
+              qfrontScreen = { a: a + 412, b: b + 372, w: 146, z0: 96, z1: 184 };
+              jpSigns.push({ text: "渋谷", a: a + 260, b: b + 372, z: 220, col: "#7fefff" });
+              jpSigns.push({ text: "駅", a: a + 190, b: b + 566, z: 96, col: "#ffd666" });
               paintHachikoPlaza(a + 156, b + 402);
               drawTree(a + 480, b + 480, 2, 0, 168, 1.0);
               Street.data.blossoms.push([a + 480 - (b + 480), (a + 480 + b + 480) * 0.5]);
               landmarkSlots.push({ id: "shibuya-hachiko", a: a + 240, b: b + 484, z: 66, r: 95 });
             } else if (i === 1 && j === 0) {
-              // Konbini 24h na esquina + torre de projeto
               const pr2 = nextProj();
               buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 166, w: 206, d: 224, slotIdx: 1 }, pr2));
               paintKonbini(a + 156, b + 412, 224, 152);
+              jpSigns.push({ text: "24H コンビニ", a: a + 268, b: b + 572, z: 82, col: "#7ff5c8" });
               tree(a + 486, b + 484, 2);
               sprite("crates", a + 178, b + 576, 3);
               sprite("bollard", a + 356, b + 578, 3);
@@ -3836,39 +4067,43 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
             } else if (i === 0 && j === 1) {
               const pr3 = nextProj();
               buildingSlots.push(paintProjectBuilding({ a: a + 158, b: b + 164, w: 220, d: 210, slotIdx: 2 }, pr3));
-              building(a + 398, b + 186, 180, 188, 2, 0x627394, 0x208480, "RAMEN", 1, "GYOZA");
-              building(a + 168, b + 402, 200, 174, 2, 0x4e6485, 0xc65d36, "VINYL", 0, "BOOKS");
-              building(a + 388, b + 406, 190, 170, 1, 0x5c6f91, 0x3b6e91, "ARCADE", 0, "");
+              building(a + 398, b + 186, 180, 188, 2, 0x627394, 0x208480, "RAMEN", 1, "CAFE");
+              jpSigns.push({ text: "ラーメン", a: a + 488, b: b + 382, z: 112, col: "#ffcf70" });
+              building(a + 168, b + 402, 200, 174, 2, 0x4e6485, 0xc65d36, "SHIBUYA", 0, "CAFE");
+              building(a + 388, b + 406, 190, 170, 1, 0x5c6f91, 0x3b6e91, "24H", 0, "");
+              jpSigns.push({ text: "カフェ", a: a + 268, b: b + 584, z: 94, col: "#ffb0d6" });
             } else if (i === 1 && j === 1) {
-              // Esplanada limpa na esquina sul do Scramble X (não tampa os pedestres!)
-              grass(a + 132, b + 132, 180, 174, 2, 0);
+              // Esplanada aberta na esquina do Scramble (visibilidade 100% livre para o cruzamento em X!)
+              grass(a + 132, b + 132, 196, 180, 2, 0);
               bench(a + 186, b + 198, 0, true, 3);
               sprite("parasol_table", a + 240, b + 248, 3, 2);
               const pr4 = nextProj();
               buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 176, w: 212, d: 196, slotIdx: 3 }, pr4));
-              building(a + 160, b + 400, 210, 176, 2, 0x576b8c, 0xbb423b, "AUDIO", 1, "TECH");
-              building(a + 390, b + 402, 188, 172, 2, 0x4a5d80, 0x304d74, "PRINT", 0, "");
+              // Torre cilíndrica icônica SHIBUYA 109 deslocada ao lado do cruzamento (sem tapar o Scramble X!)
+              paintShibuya109(a + 148, b + 372);
+              landmarkSlots.push({ id: "shibuya-109", a: a + 232, b: b + 454, z: 180, r: 95 });
+              building(a + 390, b + 402, 188, 172, 2, 0x4a5d80, 0x304d74, "JR", 0, "");
             } else {
-              District.row(a, b, ["RAMEN", "ARCADE", "BOBA"], Math.abs(i * 2 + j) % 3);
+              District.row(a, b, ["RAMEN", "CAFE", "24H"], Math.abs(i * 2 + j) % 3);
             }
           });
         }
         // Faixas diagonais em X no cruzamento central (736, 736)
         paintScrambleCrosswalk(S, S);
         landmarkSlots.push({ id: "shibuya-scramble", a: S, b: S, z: 4, r: 118 });
-        // Viaduto elevado atravessando o fundo superior
+        // Viaduto elevado da JR Yamanote Line atravessando o fundo superior
         for (let x = -400; x <= 1900; x += 260) {
           box(x, 224, 0, 24, 34, 152, 0x8d95a6, 0x626b7d, 0x454d5e);
         }
         box(-460, 212, 152, 2480, 58, 18, 0xa2aab8, 0x6e778a, 0x4f5666);
         flat(-460, 224, 2480, 6, 170, 0x4a5263);
         flat(-460, 252, 2480, 6, 170, 0x4a5263);
-        heroFocus = { x: 0, y: 710, zoom: 1.05 };
+        heroFocus = { x: 10, y: 635, zoom: 0.74 };
       }
 
       // Garante ao menos um endereço de referência no bairro
       Street.data.places = landmarkSlots.map(l => [l.id, l.id, l.a - l.b, (l.a + l.b) * 0.5 - l.z]);
-      return { buildingSlots, landmarkSlots, clockDials, heroFocus, pierInfo, lakeInfo };
+      return { buildingSlots, landmarkSlots, clockDials, heroFocus, pierInfo, lakeInfo, jpSigns, qfrontScreen };
     }
 
     // --- Cache de bake estático por (tema, hash dos projetos) ---
@@ -3961,6 +4196,8 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         heroFocus: info.heroFocus,
         pierInfo: info.pierInfo,
         lakeInfo: info.lakeInfo,
+        jpSigns: info.jpSigns || [],
+        qfrontScreen: info.qfrontScreen || null,
         bounds: {
           x: WORLD_L,
           y: WORLD_T,
@@ -4088,6 +4325,399 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
           offCanvas = null; offCtx = null; offImg = null;
         }
       }
+    }
+
+    // --- Simulação cinética física determinística (dt=0.05s, zero teleporte, zero colisão em X!) ---
+    const SIM_DT = 0.05;
+    const BOX_LO = 615;
+    const BOX_HI = 857;
+    const FRONT_STOP_POS = 608; // < BOX_LO (615)
+    const FRONT_STOP_NEG = 864; // > BOX_HI (857)
+    const HALF_LEN = { car: 52, taxi: 52, van: 52, bus: 92, moveBus: 92, bike: 21 };
+    const simCaches = new Map();
+
+    function criarEstadoInicialSim(temaId, comRota) {
+      const lt = leftTrafficPorTema(temaId);
+      const taxiPrefix = temaId === "savassi" ? "taxi_bh" : temaId === "shibuya" ? "taxi_jp" : "taxi";
+      const pickCarSp = (rev, idx, isTaxi) => isTaxi ? (taxiPrefix + rev) : ("c" + (mod(idx, 12) + rev * 12));
+
+      const lanes = {};
+      function addLane(dir, kind, startCoord, endCoord, entities) {
+        const meta = faixaPorDirecao(dir, lt, kind);
+        const isPos = meta.da > 0 || meta.db > 0;
+        const startS = isPos ? startCoord : -startCoord;
+        const endS = isPos ? endCoord : -endCoord;
+        const stopFrontS = isPos ? FRONT_STOP_POS : -FRONT_STOP_NEG;
+        const boxLoS = isPos ? BOX_LO : -BOX_HI;
+        const boxHiS = isPos ? BOX_HI : -BOX_LO;
+        const axisGroup = (dir === "SE" || dir === "NW") ? "A" : "B";
+        lanes[meta.laneKey] = {
+          meta, isPos, startS, endS, stopFrontS, boxLoS, boxHiS, axisGroup,
+          actors: entities.map(e => ({
+            ...e,
+            s: isPos ? e.initCoord : -e.initCoord,
+            vel: e.cruise,
+            braking: false,
+            active: true,
+            stopTimer: 0,
+            hasStopped: false,
+            halfLen: HALF_LEN[e.tipo] || 52,
+            isBus: e.tipo === "bus" || e.tipo === "moveBus",
+            isBike: e.tipo === "bike",
+          })),
+        };
+      }
+
+      // Eixo A — SE (+a): ônibus DM/MOVE + van (se rota ativa) + carros/táxis
+      const seActors = [];
+      if (temaId === "dm") {
+        seActors.push({ id: "bus:dm1", tipo: "bus", spriteKey: "b0", initCoord: 520, cruise: 82, stopAt: 1000, stopDur: 3.0, z: 1 });
+        if (comRota) seActors.push({ id: "van:entrega", tipo: "van", spriteKey: "c5", initCoord: 220, cruise: 96, z: 1 });
+        seActors.push({ id: "car:SE:0", tipo: "car", spriteKey: pickCarSp(0, 2, false), initCoord: -80, cruise: 94, z: 1 });
+        seActors.push({ id: "car:SE:1", tipo: "taxi", spriteKey: pickCarSp(0, 3, true), initCoord: -320, cruise: 92, z: 1 });
+      } else if (temaId === "savassi") {
+        seActors.push({ id: "bus:move1", tipo: "moveBus", spriteKey: "moveBus0", initCoord: 480, cruise: 82, stopAt: 975, stopDur: 3.0, z: 1 });
+        if (comRota) seActors.push({ id: "van:entrega", tipo: "van", spriteKey: "c5", initCoord: 180, cruise: 96, z: 1 });
+        seActors.push({ id: "car:SE:0", tipo: "taxi", spriteKey: pickCarSp(0, 2, true), initCoord: -110, cruise: 94, z: 1 });
+        seActors.push({ id: "car:SE:1", tipo: "car", spriteKey: pickCarSp(0, 4, false), initCoord: -360, cruise: 92, z: 1 });
+      } else {
+        if (comRota) seActors.push({ id: "van:entrega", tipo: "van", spriteKey: "c5", initCoord: 490, cruise: 96, z: 1 });
+        seActors.push({ id: "car:SE:0", tipo: "car", spriteKey: pickCarSp(0, 2, false), initCoord: 240, cruise: 96, z: 1 });
+        seActors.push({ id: "car:SE:1", tipo: "taxi", spriteKey: pickCarSp(0, 3, true), initCoord: -10, cruise: 94, z: 1 });
+        seActors.push({ id: "car:SE:2", tipo: "car", spriteKey: pickCarSp(0, 4, false), initCoord: -260, cruise: 94, z: 1 });
+      }
+      addLane("SE", "car", -260, 1860, seActors);
+
+      // Eixo A — NW (-a): começa limpo em movimento para SE/NW
+      addLane("NW", "car", 1860, -260, [
+        { id: "car:NW:0", tipo: "taxi", spriteKey: pickCarSp(1, 4, true), initCoord: 960, cruise: 94, z: 1 },
+        { id: "car:NW:1", tipo: "car", spriteKey: pickCarSp(1, 5, false), initCoord: 1230, cruise: 92, z: 1 },
+        { id: "car:NW:2", tipo: "car", spriteKey: pickCarSp(1, 6, false), initCoord: 1500, cruise: 90, z: 1 },
+      ]);
+
+      // Eixo B — SW (+b) e NE (-b): começam ESTRITAMENTE fora da caixa [615..857]!
+      // Na Savassi, SW/NE param ao norte do calçadão da Pampulha (b <= 940 < 950!).
+      if (temaId === "savassi") {
+        addLane("SW", "car", -240, 900, [
+          { id: "car:SW:0", tipo: "car", spriteKey: pickCarSp(0, 6, false), initCoord: 450, cruise: 94, z: 1 },
+          { id: "car:SW:1", tipo: "taxi", spriteKey: pickCarSp(0, 7, true), initCoord: 180, cruise: 92, z: 1 },
+        ]);
+        addLane("NE", "car", 940, -240, [
+          { id: "car:NE:0", tipo: "taxi", spriteKey: pickCarSp(1, 8, true), initCoord: 920, cruise: 94, z: 1 },
+          { id: "car:NE:1", tipo: "car", spriteKey: pickCarSp(1, 9, false), initCoord: 938, cruise: 92, z: 1 }, // aguardará spawn livre
+        ]);
+        // Marca o segundo carro da NE para entrar assim que o primeiro avançar!
+        lanes["NE:veh"].actors[1].active = false;
+        lanes["NE:veh"].actors[1].s = -940;
+      } else {
+        addLane("SW", "car", -260, 1860, [
+          { id: "car:SW:0", tipo: "car", spriteKey: pickCarSp(0, 6, false), initCoord: 440, cruise: 94, z: 1 },
+          { id: "car:SW:1", tipo: "taxi", spriteKey: pickCarSp(0, 7, true), initCoord: 180, cruise: 92, z: 1 },
+          { id: "car:SW:2", tipo: "car", spriteKey: pickCarSp(0, 8, false), initCoord: -80, cruise: 90, z: 1 },
+        ]);
+        addLane("NE", "car", 1860, -260, [
+          { id: "car:NE:0", tipo: "taxi", spriteKey: pickCarSp(1, 8, true), initCoord: 950, cruise: 94, z: 1 },
+          { id: "car:NE:1", tipo: "car", spriteKey: pickCarSp(1, 9, false), initCoord: 1210, cruise: 92, z: 1 },
+          { id: "car:NE:2", tipo: "car", spriteKey: pickCarSp(1, 10, false), initCoord: 1470, cruise: 90, z: 1 },
+        ]);
+      }
+
+      // Ciclistas nos 4 sentidos (respeitam sinal do eixo + caixa de exclusão!)
+      addLane("SE", "bike", -120, 1760, [
+        { id: "bike:SE:0", tipo: "bike", variant: 0, initCoord: 380, cruise: 58, z: 2 },
+        { id: "bike:SE:1", tipo: "bike", variant: 2, initCoord: 40, cruise: 56, z: 2 },
+      ]);
+      addLane("NW", "bike", 1760, -120, [
+        { id: "bike:NW:0", tipo: "bike", variant: 1, initCoord: 940, cruise: 58, z: 2 },
+        { id: "bike:NW:1", tipo: "bike", variant: 3, initCoord: 1320, cruise: 56, z: 2 },
+      ]);
+      if (temaId === "savassi") {
+        addLane("SW", "bike", -120, 900, [
+          { id: "bike:SW:0", tipo: "bike", variant: 1, initCoord: 500, cruise: 56, z: 2 },
+        ]);
+        addLane("NE", "bike", 920, -120, [
+          { id: "bike:NE:0", tipo: "bike", variant: 2, initCoord: 900, cruise: 56, z: 2 },
+        ]);
+      } else {
+        addLane("SW", "bike", -120, 1760, [
+          { id: "bike:SW:0", tipo: "bike", variant: 1, initCoord: 490, cruise: 56, z: 2 },
+          { id: "bike:SW:1", tipo: "bike", variant: 3, initCoord: 150, cruise: 54, z: 2 },
+        ]);
+        addLane("NE", "bike", 1760, -120, [
+          { id: "bike:NE:0", tipo: "bike", variant: 2, initCoord: 920, cruise: 56, z: 2 },
+          { id: "bike:NE:1", tipo: "bike", variant: 0, initCoord: 1280, cruise: 54, z: 2 },
+        ]);
+      }
+
+      return { lanes, t: 0, lt, temaId, snapshots: [] };
+    }
+
+    function snapshotSim(sim) {
+      const out = [];
+      for (const lane of Object.values(sim.lanes)) {
+        const ori = orientacaoPorVetor(lane.meta.da, lane.meta.db);
+        for (const act of lane.actors) {
+          if (!act.active) continue;
+          const rawPos = lane.isPos ? act.s : -act.s;
+          const a = lane.meta.fixedCoord === "a" ? lane.meta.laneCoord : rawPos;
+          const b = lane.meta.fixedCoord === "b" ? lane.meta.laneCoord : rawPos;
+          out.push({
+            id: act.id,
+            tipo: act.tipo,
+            spriteKey: act.spriteKey,
+            variant: act.variant || 0,
+            a, b,
+            z: act.z,
+            axis: ori.axis,
+            rev: ori.rev,
+            da: lane.meta.da,
+            db: lane.meta.db,
+            dir: ori.dir,
+            laneKey: lane.meta.laneKey,
+            leftTraffic: sim.lt,
+            braking: act.braking,
+            riderFrame: act.isBike ? mod(Math.floor(sim.t * 10) + (act.variant || 0) * 4, 16) : 0,
+          });
+        }
+      }
+      const sig = estadoSemaforoEixos(sim.temaId, sim.t);
+      const { occA, occB } = ocupacaoCaixa(sim);
+      return { veiculos: out, sig, occA, occB };
+    }
+
+    function ocupacaoCaixa(sim) {
+      let occA = false, occB = false;
+      for (const lane of Object.values(sim.lanes)) {
+        for (const act of lane.actors) {
+          if (!act.active) continue;
+          const front = act.s + act.halfLen;
+          const rear = act.s - act.halfLen;
+          if (front > lane.boxLoS - 6 && rear < lane.boxHiS + 6) {
+            if (lane.axisGroup === "A") occA = true;
+            else occB = true;
+          }
+        }
+      }
+      return { occA, occB };
+    }
+
+    function reqGapSim(prev, cur) {
+      if (prev.isBus || cur.isBus) return 290;
+      if (prev.isBike && cur.isBike) return 195;
+      return 220;
+    }
+
+    function avancarTickSim(sim) {
+      const sig = estadoSemaforoEixos(sim.temaId, sim.t);
+      const { occA, occB } = ocupacaoCaixa(sim);
+
+      for (const lane of Object.values(sim.lanes)) {
+        const myGreen = lane.axisGroup === "A" ? sig.eixoAVerde : sig.eixoBVerde;
+        const perpBusy = lane.axisGroup === "A" ? occB : occA;
+        const canEnter = myGreen && !perpBusy;
+
+        // Ordena ativos do líder (maior s) para o último (menor s)
+        const ativos = lane.actors.filter(a => a.active).sort((x, y) => y.s - x.s);
+        for (let i = 0; i < ativos.length; i++) {
+          const act = ativos[i];
+          let maxS = Infinity;
+          let braking = false;
+
+          // Parada de ponto do ônibus (sempre APÓS o cruzamento: DM a=1000, Savassi a=975!)
+          if (act.stopAt !== undefined && !act.hasStopped) {
+            const stopS = lane.isPos ? act.stopAt : -act.stopAt;
+            if (act.s >= stopS - 2 && act.s <= stopS + 6) {
+              act.stopTimer += SIM_DT;
+              act.vel = 0;
+              act.braking = true;
+              if (act.stopTimer >= (act.stopDur || 3.0)) {
+                act.hasStopped = true;
+                act.stopTimer = 0;
+              }
+              continue;
+            } else if (act.s < stopS) {
+              maxS = Math.min(maxS, stopS);
+              if (stopS - act.s < 28) braking = true;
+            }
+          }
+
+          // Retenção semafórica ANTES da stopLine (nunca recua se já entrou no cruzamento!)
+          const frontS = act.s + act.halfLen;
+          if (!canEnter && frontS <= lane.stopFrontS + 0.01) {
+            const stopCenterS = lane.stopFrontS - act.halfLen;
+            maxS = Math.min(maxS, stopCenterS);
+            if (stopCenterS - act.s < 16) braking = true;
+          }
+
+          // Seguimento seguro atrás do veículo da frente na MESMA faixa (zero empurrar pra trás!)
+          if (i > 0) {
+            const ahead = ativos[i - 1];
+            const gap = reqGapSim(ahead, act);
+            const followCap = ahead.s - gap;
+            if (followCap - act.s < 16) braking = true;
+            maxS = Math.min(maxS, followCap);
+          }
+
+          const targetS = act.s + act.cruise * SIM_DT;
+          // REGRA DE OURO: s NUNCA diminui (monotonicidade estrita!)
+          const nextS = Math.max(act.s, Math.min(targetS, maxS));
+          act.vel = (nextS - act.s) / SIM_DT;
+          act.braking = braking || act.vel < 1;
+          act.s = nextS;
+        }
+
+        // Wrap-around seguro: só entra no início da via se o spawn estiver 100% livre!
+        for (const act of lane.actors) {
+          if (act.active && act.s > lane.endS) {
+            act.active = false;
+            act.hasStopped = false;
+            act.stopTimer = 0;
+          }
+          if (!act.active) {
+            let spawnFree = true;
+            for (const other of lane.actors) {
+              if (!other.active || other === act) continue;
+              const gap = reqGapSim(other, act);
+              if (Math.abs(other.s - lane.startS) < gap) {
+                spawnFree = false;
+                break;
+              }
+            }
+            if (spawnFree) {
+              act.s = lane.startS;
+              act.vel = act.cruise;
+              act.braking = false;
+              act.active = true;
+              act.hasStopped = false;
+              act.stopTimer = 0;
+            }
+          }
+        }
+      }
+
+      sim.t = Math.round((sim.t + SIM_DT) * 1000) / 1000;
+      sim.snapshots.push(snapshotSim(sim));
+    }
+
+    function obterSnapshotSim(temaId, tSec, comRota) {
+      const key = temaId + ":" + (comRota ? "1" : "0");
+      let sim = simCaches.get(key);
+      if (!sim) {
+        sim = criarEstadoInicialSim(temaId, comRota);
+        sim.snapshots.push(snapshotSim(sim));
+        simCaches.set(key, sim);
+      }
+      // Limite seguro de 180s contínuos antes de reutilizar suavemente o início do ciclo
+      const tClamped = Math.max(0, Number(tSec) || 0) % 180;
+      const targetIdx = Math.floor(tClamped / SIM_DT + 1e-6);
+      while (sim.snapshots.length <= targetIdx) {
+        avancarTickSim(sim);
+      }
+      return sim.snapshots[targetIdx];
+    }
+
+    function simularTrafego(tema, animT, state = {}) {
+      const temaId = tema === "savassi" || tema === "shibuya" ? tema : "dm";
+      const lt = leftTrafficPorTema(temaId);
+      const comRota = Array.isArray(state.rotas) && state.rotas.length > 0;
+      const snap = obterSnapshotSim(temaId, animT, comRota);
+      const veiculos = snap.veiculos.slice();
+      const pedestresScramble = [];
+
+      // Trem elevado JR Yamanote Line (Shibuya) — independente no viaduto superior (z=174)
+      if (temaId === "shibuya") {
+        const tr = state.tremShibuya;
+        if (tr && tr.ativo) {
+          const dir = tr.direcao >= 0 ? 1 : -1;
+          const ori = orientacaoPorVetor(dir, 0);
+          const baseA = dir > 0 ? (-320 + tr.progresso * 2100) : (1780 - tr.progresso * 2100);
+          for (let v = 0; v < 4; v++) {
+            const va = baseA - v * 238 * dir;
+            veiculos.push({
+              id: "train:yamanote:" + v,
+              tipo: "train",
+              spriteKey: dir > 0 ? "train0" : "train1",
+              a: va, b: 238, z: 174,
+              axis: ori.axis,
+              rev: ori.rev,
+              da: dir, db: 0,
+              dir: ori.dir,
+              laneKey: "RAIL:" + ori.dir,
+              leftTraffic: true,
+              braking: false,
+            });
+          }
+        }
+        // Pedestres atravessando o Scramble em X somente com pedestreVerde E caixa livre!
+        if (snap.sig.pedestreVerde && !snap.occA && !snap.occB) {
+          for (let i = 0; i < 8; i++) {
+            const f = mod(animT * 0.24 + i * 0.125, 1);
+            const diag = i % 2 === 0;
+            const px = 656 + (diag ? f : 1 - f) * 160 + (i - 4) * 5;
+            const py = 656 + f * 160 + ((i % 3) - 1) * 8;
+            const da = diag ? 160 : -160;
+            const db = 160;
+            const row = rowPorVetor(da, db); // diag ? 0 (S) : 6 (W) — ZERO de costas!
+            pedestresScramble.push({
+              id: i, a: px, b: py, z: 2, da, db, row,
+              step: mod(Math.floor(animT * 9 + i * 2), 12),
+            });
+          }
+        }
+      }
+
+      // Lancha da Pampulha (Savassi): órbita livre da ponta do píer (pierEndB = 1285 => casco >= 1343!)
+      let barco = null;
+      if (temaId === "savassi") {
+        const pierEndB = 1285;
+        const poseFn = (clock) => {
+          const ph = clock * 0.22;
+          const a = 920 + Math.cos(ph) * 220;
+          const b = 1425 + Math.sin(ph) * 48;
+          const da = -Math.sin(ph) * 220 * 0.22;
+          const db = Math.cos(ph) * 48 * 0.22;
+          return { a, b, da, db, heading: Math.atan2(db, da), speed: Math.hypot(da, db) * 1.6 };
+        };
+        const bp = poseFn(animT);
+        barco = {
+          id: "barco:pampulha",
+          tipo: "barco",
+          a: bp.a, b: bp.b, z: 0,
+          da: bp.da, db: bp.db,
+          heading: bp.heading,
+          speed: bp.speed,
+          pierEndB,
+          minHullB: bp.b - 34,
+          poseFn,
+        };
+      }
+
+      return { veiculos, pedestresScramble, barco, leftTraffic: lt, semaforoEixos: snap.sig };
+    }
+
+    function coletarVeiculosFrame(tema, tempoMs = 0, dados = {}) {
+      const temaId = tema === "savassi" || tema === "shibuya" ? tema : "dm";
+      const tSec = (Number(tempoMs) || 0) / 1000;
+      const sim = simularTrafego(temaId, tSec, dados);
+      const out = sim.veiculos.slice();
+      if (sim.barco) {
+        const bk = sim.barco;
+        const ori = orientacaoPorVetor(bk.da, bk.db);
+        out.push({
+          id: bk.id,
+          tipo: "barco",
+          a: bk.a, b: bk.b, z: 0,
+          axis: ori.axis, rev: ori.rev,
+          da: bk.da, db: bk.db,
+          dir: ori.dir,
+          heading: bk.heading,
+          pierEndB: bk.pierEndB,
+          minHullB: bk.minHullB,
+          laneKey: "WATER:pampulha",
+          leftTraffic: false,
+        });
+      }
+      return out;
     }
 
     // --- Renderização de um frame completo Z-buffered ---
@@ -4367,19 +4997,21 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
           mark(10, 13, white, 8, 4); mark(16, 14, eye, 3, 2); mark(12, 17, eye, 2, 2);
         }, 70);
       }
-      function pushVehicle(a, b, z, id, axis, rev, braking, kind) {
-        const isBus = kind === "bus";
-        const sp = spritesMap[isBus ? ("b" + rev) : kind === "taxi" ? ("taxi" + rev) : ("c" + (mod(id, 12) + rev * 12))];
+      function pushVehicle(a, b, z, id, axis, rev, braking, kind, spriteKey) {
+        const isBus = kind === "bus" || kind === "moveBus";
+        const key = spriteKey || (isBus ? (kind === "moveBus" ? ("moveBus" + rev) : ("b" + rev)) : kind === "taxi" ? ("taxi" + rev) : ("c" + (mod(id, 12) + rev * 12)));
+        const sp = spritesMap[key];
         if (!sp) return;
         pushActor(a, b, z, (x, y, h) => {
           carShadow(x, y, !!axis, isBus);
           if (mood === 2) roadLights(x, y, !!axis, !!rev, isBus, braking);
           blit(sp, x, y, h, !!axis);
         }, 190);
+        const nome = kind === "moveBus" ? "Ônibus MOVE" : isBus ? "Ônibus DM" : (key.startsWith("taxi_bh") ? "Táxi BH" : key.startsWith("taxi_jp") ? "Táxi Tóquio" : kind === "van" ? "Van de entregas" : kind === "taxi" ? "Táxi" : "Carro");
         actorMeta.push({
-          id: (isBus ? "bus:" : "car:") + id,
+          id: String(id),
           tipo: isBus ? "bonde" : "carro",
-          nome: isBus ? "Ônibus DM" : (kind === "taxi" ? "Táxi" : "Carro"),
+          nome,
           wx: a - b,
           wy: (a + b) * 0.5 - z,
         });
@@ -4437,75 +5069,26 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         pushPerson(1022, 564, 4, 14, 1, 0, false, true);
       }
 
-      // 3) Tráfego real: Ônibus DM (230px), Carros (134px), Táxis e Ciclistas (64x88)
-      if (tema === "dm" || tema === "shibuya") {
-        const busCycle = mod(animT, 16);
-        let busPos = -9999;
-        if (tema === "dm") {
-          // Ônibus para suavemente na Estação DM e passa bem visível pelo cruzamento!
-          if (busCycle < 5) busPos = 320 + (busCycle / 5) * 680;
-          else if (busCycle < 9.5) busPos = 1000;
-          else busPos = 1000 + ((busCycle - 9.5) / 6.5) * 860;
-          if (busPos > -100 && busPos < 1850) {
-            pushVehicle(busPos, 708, 1, 1, 0, 1, busCycle >= 4.2 && busCycle < 9.5, "bus");
-          }
-        }
-        // Carros em ambas as avenidas principais (sem sobrepor ônibus DM ou pedestres no Scramble!)
-        const sem = state.semaforo || { verdeVeiculo: true, verdePedestre: false };
-        const shibuyaHold = tema === "shibuya" && !sem.verdeVeiculo;
-        for (let c = 0; c < 4; c++) {
-          let p0 = mod(animT * 74 + c * 440, 1720) - 100;
-          if (tema === "dm" && Math.abs(p0 - busPos) < 280) continue;
-          if (shibuyaHold && p0 > 460 && p0 < 980) p0 = c % 2 === 0 ? 520 : 950;
-          pushVehicle(p0, 708, 1, c + 4, 0, 1, shibuyaHold, tema === "shibuya" && c % 2 === 0 ? "taxi" : "car");
-          let p1 = mod(animT * 66 + c * 470 + 180, 1720) - 100;
-          if (shibuyaHold && p1 > 460 && p1 < 980) p1 = c % 2 === 0 ? 520 : 950;
-          pushVehicle(764, p1, 1, c + 8, 1, 0, shibuyaHold, tema === "shibuya" && c % 2 === 1 ? "taxi" : "car");
-        }
-        // Ciclistas 64x88 nas ciclofaixas verdes!
-        for (let r = 0; r < 3; r++) {
-          const bp = mod(animT * 52 + r * 540, 1680) - 80;
-          if (!(shibuyaHold && bp > 520 && bp < 920)) {
-            pushRider(bp, 804, 2, r, 0, 0, mod(Math.floor(animT * 10) + r * 4, 16));
-          }
-          const bp2 = mod(animT * 48 + r * 560, 1680) - 80;
-          if (!(shibuyaHold && bp2 > 520 && bp2 < 920)) {
-            pushRider(668, bp2, 2, r + 1, 1, 0, mod(Math.floor(animT * 10) + r * 5, 16));
-          }
-        }
-      }
-
-      // 4) Onda de pedestres 64x64 atravessando o Scramble em X (Shibuya)
-      if (tema === "shibuya") {
-        const sem = state.semaforo || { verdePedestre: false };
-        if (sem.verdePedestre) {
-          for (let i = 0; i < 8; i++) {
-            const f = mod(animT * 0.24 + i * 0.125, 1);
-            const diag = i % 2 === 0;
-            const px = 656 + (diag ? f : 1 - f) * 160 + (i - 4) * 5;
-            const py = 656 + f * 160 + ((i % 3) - 1) * 8;
-            pushPerson(px, py, 2, i, diag ? 0 : 2, mod(Math.floor(animT * 9 + i * 2), 12), false, false);
-          }
-        }
-        // Trem elevado de 4 vagões no viaduto superior!
-        const tr = state.tremShibuya;
-        if (tr && tr.ativo && spritesMap.train0) {
-          const baseA = -320 + tr.progresso * 2100;
-          for (let v = 0; v < 4; v++) {
-            const va = baseA - v * 238 * tr.direcao;
-            pushActor(va, 238, 174, (x, y, h) => {
-              blit(tr.direcao > 0 ? spritesMap.train0 : spritesMap.train1, x, y, h, false);
+      // 3) Tráfego real unificado (Ônibus DM/MOVE, Carros, Táxis BH/Tóquio, Van em L, Ciclistas, Trem Yamanote)
+      const trafficSim = simularTrafego(tema, animT, state);
+      for (const v of trafficSim.veiculos) {
+        if (v.tipo === "bike") {
+          pushRider(v.a, v.b, v.z, v.variant, v.axis, v.rev, v.riderFrame);
+        } else if (v.tipo === "train") {
+          const spTrain = spritesMap[v.spriteKey];
+          if (spTrain) {
+            pushActor(v.a, v.b, v.z, (x, y, h) => {
+              blit(spTrain, x, y, h, !!v.axis);
             }, 260);
           }
+        } else {
+          pushVehicle(v.a, v.b, v.z, v.id, v.axis, v.rev, v.braking, v.tipo, v.spriteKey);
         }
       }
 
-      // 5) Van de entregas em L (se houver rota ativa em state.rotas)
-      if (Array.isArray(state.rotas) && state.rotas.length > 0 && spritesMap.c5) {
-        const f = mod(animT * 0.12, 1);
-        const va = f < 0.5 ? 240 + f * 2 * 520 : 760;
-        const vb = f < 0.5 ? 764 : 764 - (f - 0.5) * 2 * 440;
-        pushVehicle(va, vb, 1, 5, f < 0.5 ? 0 : 1, 0, f > 0.85, "car");
+      // 4) Onda de pedestres 64x64 atravessando o Scramble em X (Shibuya — row=0 S / row=6 W!)
+      for (const pd of trafficSim.pedestresScramble) {
+        pushPerson(pd.a, pd.b, pd.z, pd.id, pd.row, pd.step, false, false);
       }
 
       // 6) Carpas koi (FLEET.koi) e patos na Lagoa Koi (DM) + Lagoa da Pampulha (Savassi)
@@ -4534,16 +5117,9 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       }
 
       // 7) Barquinho / Lancha da Pampulha + reflexo ondulado (Water.hull) + esteira (Water.wake) + gaivotas!
-      if (tema === "savassi" && baked.pierInfo) {
-        const poseFn = (clock) => {
-          const ph = clock * 0.22;
-          const a = 920 + Math.cos(ph) * 200;
-          const b = 1365 + Math.sin(ph) * 65;
-          const da = -Math.sin(ph) * 200 * 0.22;
-          const db = Math.cos(ph) * 65 * 0.22;
-          return { a, b, heading: Math.atan2(db, da), speed: Math.hypot(da, db) * 1.6 };
-        };
-        const bp = poseFn(animT);
+      if (tema === "savassi" && baked.pierInfo && trafficSim.barco) {
+        const poseFn = trafficSim.barco.poseFn;
+        const bp = trafficSim.barco;
         if (wetSpans.length > 0) {
           Water.wake(waterFrame, poseFn, animT, mood);
         }
@@ -4708,11 +5284,12 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         }
       }
 
-      // 10) Luzes ativas dos semáforos
-      const sem = state.semaforo || { fase: "veiculos" };
+      // 10) Luzes ativas dos semáforos sincronizadas por eixo real (side=0: Eixo A, side=1: Eixo B)
+      const sigEixos = trafficSim.semaforoEixos || estadoSemaforoEixos(tema, animT);
       for (const [sx, sy, side, k, sz] of baked.signals) {
-        const active = k === (sem.fase === "pedestres" ? 0 : sem.fase === "transicao" ? 1 : 2);
-        if (active) {
+        const verde = side === 0 ? sigEixos.eixoAVerde : sigEixos.eixoBVerde;
+        const ativoK = verde ? 0 : (sigEixos.allRed ? 1 : 2);
+        if (k === ativoK) {
           const col = color([0x46fbac, 0xffb341, 0xff5144][k]);
           putPx(sx - L - 2, sy - T - 2, sz + 8, col, 5, 5);
         }
@@ -4770,6 +5347,12 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         bounds: baked.bounds,
         buildings: baked.buildingSlots,
         landmarks: baked.landmarkSlots,
+        jpSigns: baked.jpSigns || [],
+        qfrontScreen: baked.qfrontScreen || null,
+        vehicles: trafficSim.veiculos,
+        semaforoEixos: trafficSim.semaforoEixos,
+        scramblePedestrians: trafficSim.pedestresScramble,
+        barco: trafficSim.barco ? { a: trafficSim.barco.a, b: trafficSim.barco.b, da: trafficSim.barco.da, db: trafficSim.barco.db, heading: trafficSim.barco.heading, pierEndB: trafficSim.barco.pierEndB, minHullB: trafficSim.barco.minHullB } : null,
         actors: actorMeta,
         stats: {
           ...baked.stats,
@@ -4802,10 +5385,20 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       getMetrics: () => { ensureFleet(); return { ...fleetMetrics }; },
       bakeDistrict,
       renderFrame,
+      simularTrafego,
+      coletarVeiculosFrame,
+      orientacaoPorVetor,
+      faixaPorDirecao,
+      leftTrafficPorTema,
+      spriteFrontVec,
+      screenVelocity,
+      rowPorVetor,
+      estadoSemaforoEixos,
       getCacheInfo,
       clearCache,
       // Exporta primitivas para testes/auditoria
       Pixel, Water, Street, District, Buildings, People, Vehicles, Riders, Fleet, Wildlife, drawTree,
+      getSprites: () => ensureFleet(),
     };
   }
 
@@ -4825,6 +5418,15 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
     getDefaultEngine,
     bakeDistrict: (tema, predios, opts) => getDefaultEngine().bakeDistrict(tema, predios, opts),
     renderFrame: (ctx, w, h, state) => getDefaultEngine().renderFrame(ctx, w, h, state),
+    coletarVeiculosFrame: (tema, tMs, dados) => getDefaultEngine().coletarVeiculosFrame(tema, tMs, dados),
+    simularTrafego: (tema, tSec, state) => getDefaultEngine().simularTrafego(tema, tSec, state),
+    orientacaoPorVetor,
+    faixaPorDirecao,
+    leftTrafficPorTema,
+    spriteFrontVec,
+    screenVelocity,
+    rowPorVetor,
+    estadoSemaforoEixos,
     getMetrics: () => getDefaultEngine().getMetrics(),
     getCacheInfo: () => getDefaultEngine().getCacheInfo(),
   };

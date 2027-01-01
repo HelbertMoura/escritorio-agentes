@@ -33,7 +33,7 @@ body:has(#cidade[open]) { overflow:hidden; }
 .cid-ico { width:14px; height:14px; flex:0 0 14px; filter:drop-shadow(0 0 1px rgb(255 244 220 / 68%)) brightness(1.18); transition:transform 180ms ease, filter 180ms ease; }
 .cid-mapa-bt:hover .cid-ico, .cid-mapa-bt[aria-pressed="true"] .cid-ico { transform:scale(1.12); filter:drop-shadow(0 0 3px rgb(255 197 77 / 78%)) brightness(1.25); }
 .cid-cam-bt { font:700 17px/1 var(--fonte-pixel); padding-inline:6px; }
-@media (min-width:960px) {
+@media (min-width:1020px) {
   #cid-mapa-barra { flex-wrap:nowrap; gap:6px; padding:5px 10px; }
   .cid-mapa-grupo { flex-wrap:nowrap; gap:3px; flex-shrink:0; }
 }
