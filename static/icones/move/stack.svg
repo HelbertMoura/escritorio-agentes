@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="-4 -4 32 32" fill="none"><title>stack</title><metadata>tabler · MIT License
+
+Copyright (c) 2020-2026 Paweł Kuna
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</metadata><g data-piece="0"><path d="M3.03 13.17L10.01 9.69Q12 8.68 13.99 9.69L20.97 13.17Q23.31 14.52 20.97 15.98L13.99 20.12Q12 21.26 10.01 20.12L3.03 15.98Q.69 14.52 3.03 13.17Z" fill="#d9b088" stroke="#591337" stroke-width="1.32" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/></g><g data-piece="1"><path d="M2.97 7.44L10.17 3.69Q12 2.74 13.83 3.69L21.03 7.44Q23.21 8.7 21.03 10.04L13.83 13.98Q12 15 10.17 13.98L2.97 10.04Q.79 8.7 2.97 7.44Z" fill="#ffe7b9" stroke="#591337" stroke-width="1.32" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/></g></svg>

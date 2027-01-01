@@ -6,6 +6,34 @@ window.Comando = (() => {
   const dlg = document.getElementById("cidade"), abrirBotao = document.getElementById("abrir-cidade");
   const vista = $c("vista"), ctxCidade = vista.getContext("2d"), corpo = dlg.querySelector(".cid-corpo");
   const prefixo = "firmopolis:cidade:1:";
+  const CHAVE_VISTA = "firmopolis:cidade:vista";
+  const CHAVE_TEMA = "firmopolis:cidade:tema";
+  const VISTAS_OK = ["iso", "classica"];
+  const TEMAS_OK = ["dm", "savassi", "shibuya"];
+  function lerPref(k, validos, padrao) {
+    try {
+      const v = typeof localStorage !== "undefined" && localStorage.getItem ? localStorage.getItem(k) : null;
+      return validos.includes(v) ? v : padrao;
+    } catch { return padrao; }
+  }
+  function gravarPref(k, v) {
+    try {
+      if (typeof localStorage !== "undefined" && localStorage.setItem) localStorage.setItem(k, v);
+    } catch { /* navegador sem armazenamento */ }
+  }
+  const mqReduzido = typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const prefereMenosMovimento = () => Boolean((typeof menosMovimento !== "undefined" && menosMovimento?.matches) || mqReduzido?.matches);
+  let modoMapa = lerPref(CHAVE_VISTA, VISTAS_OK, "iso");
+  let temaIso = lerPref(CHAVE_TEMA, TEMAS_OK, "dm");
+  let camIso = typeof window !== "undefined" && window.DistritoIso ? window.DistritoIso.criarCamera() : null;
+  let isoLarg = 0, isoAlt = 0, isoDpr = 1, ultimoUsoIso = null, precisaQuadro = true, ultimoReduzido = -2000;
+  let suprimirClique = false;
+  let followIso = { ativo: false, alvoId: null, tipo: null, nome: "", zoomAlvo: 1.55 };
+  let interacaoIso = null, semaforoOverrideIso = null, toastTimer = null, tipAlvoId = null, tipFechadoManual = false;
+  let ultimoClimaIso = "limpo", ultimoTempoIso = 0;
+  const ponteirosAtivos = new Map();
+  let arraste = null, pinchInicial = null;
   const avisar = msg => { $c("aviso").textContent = msg; };
   const botao = (texto, executar, classe = "botao fantasma") => {
     const b = elem("button", classe, texto);
@@ -295,13 +323,175 @@ window.Comando = (() => {
     modo = ""; projetoDoFormulario = null; $c("form").hidden = true; $c("form").reset();
     $c("depende").replaceChildren(); $c("para").replaceChildren();
   }
+  function silenciarAudio() {
+    if (typeof window !== "undefined" && window.DistritoAudio?.desativar) {
+      window.DistritoAudio.desativar();
+    }
+    const bt = $c("iso-audio");
+    if (bt) bt.setAttribute("aria-pressed", "false");
+  }
+  function atualizarBotaoSeguir() {
+    const bt = $c("iso-seguir");
+    if (bt) bt.setAttribute("aria-pressed", String(Boolean(followIso.ativo)));
+  }
+  function mostrarToast(msg, ms = 3600) {
+    const el = $c("evento-toast");
+    if (!el) return;
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    if (!msg) { el.hidden = true; el.textContent = ""; return; }
+    el.textContent = String(msg);
+    el.hidden = false;
+    if (ms > 0) {
+      toastTimer = setTimeout(() => { el.hidden = true; toastTimer = null; }, ms);
+    }
+  }
+  function cancelarFollowIso(avisarCancelamento = false) {
+    const estava = followIso.ativo;
+    if (typeof window !== "undefined" && window.DistritoIso?.cancelarFollow) {
+      window.DistritoIso.cancelarFollow(followIso);
+    } else {
+      followIso.ativo = false; followIso.alvoId = null; followIso.tipo = null; followIso.nome = "";
+    }
+    atualizarBotaoSeguir();
+    if (estava && avisarCancelamento) {
+      mostrarToast("Câmera livre.");
+      pedirQuadro();
+    }
+    return estava;
+  }
+  function iniciarFollowAlvo(alvo) {
+    if (!alvo || !window.DistritoIso?.iniciarFollow) return false;
+    followIso = window.DistritoIso.iniciarFollow(alvo);
+    atualizarBotaoSeguir();
+    if (followIso.ativo) {
+      mostrarToast("Seguindo · " + followIso.nome);
+      pedirQuadro();
+    }
+    return followIso.ativo;
+  }
+  function alternarFollowIso() {
+    if (!usarIso()) return false;
+    if (followIso.ativo) {
+      cancelarFollowIso(true);
+      return false;
+    }
+    const atores = areas?.atores || [];
+    const preferido = atores.find(a => a.tipo === "van") || atores.find(a => a.tipo === "pedestre") || atores[0];
+    if (!preferido) {
+      mostrarToast("Nenhum cidadão ou van em movimento agora.");
+      return false;
+    }
+    return iniciarFollowAlvo(preferido);
+  }
+  function alternarAudioIso() {
+    if (typeof window === "undefined" || !window.DistritoAudio) return false;
+    const ligado = window.DistritoAudio.alternar({ tema: temaIso, clima: ultimoClimaIso, proximidadeLago: calcularProximidadeLago() });
+    const bt = $c("iso-audio");
+    if (bt) bt.setAttribute("aria-pressed", String(ligado));
+    mostrarToast(ligado ? "Áudio ligado · " + (window.DistritoAudio.TRILHAS?.[temaIso]?.nome || temaIso) : "Áudio silenciado.");
+    return ligado;
+  }
+  function ehCampoEditavel(el) {
+    if (!el) return false;
+    const tag = String(el.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (el.isContentEditable === true) return true;
+    const ce = el.getAttribute?.("contenteditable");
+    return ce === "" || ce === "true";
+  }
+  function baixarPostalIso() {
+    if (!usarIso() || !window.DistritoIso?.gerarCartaoPostal) return null;
+    const ceu = typeof Ceu !== "undefined" && Ceu?.agora ? Ceu.agora() : { hora: "", periodo: "", h: 13, escuro: 0 };
+    const clima = typeof Clima !== "undefined" && Clima?.tipo ? Clima.tipo() : ultimoClimaIso;
+    const climaTxt = typeof Clima !== "undefined" && Clima?.texto ? (Clima.texto(true) || ceu.periodo || "") : (ultimoClimaIso || "");
+    const p = predios.find(x => x.id === replay?.evento.projeto) || projeto();
+    const r = replay?.rota || viagem?.rota;
+    const empresa = config?.empresa || document.getElementById?.("empresa")?.textContent?.trim() || "Firmópolis";
+    const postal = window.DistritoIso.gerarCartaoPostal({
+      dados: { predios: prediosIso(p?.id), ceu, clima, atual: p?.id, rotas: r ? [r] : [], conexoes: conexoesAtuais },
+      tema: temaIso,
+      tempo: ultimoTempoIso,
+      reducedMotion: prefereMenosMovimento(),
+      empresa,
+      horarioTexto: ceu.hora || "",
+      climaTexto: climaTxt,
+      criarCanvas: (w, h) => {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        return c;
+      },
+    });
+    const dispararLink = (href, revogar) => {
+      const a = document.createElement?.("a");
+      if (a) {
+        a.href = href;
+        a.download = postal.arquivo;
+        a.click?.();
+      }
+      if (revogar && typeof URL !== "undefined" && URL.revokeObjectURL) {
+        setTimeout(() => URL.revokeObjectURL(href), 120);
+      }
+    };
+    const cv = postal?.canvas;
+    if (cv) {
+      if (typeof cv.toBlob === "function" && typeof URL !== "undefined" && URL.createObjectURL) {
+        cv.toBlob(blob => {
+          if (blob) dispararLink(URL.createObjectURL(blob), true);
+          else if (typeof cv.toDataURL === "function") dispararLink(cv.toDataURL("image/png"), false);
+        }, "image/png");
+      } else if (typeof cv.toDataURL === "function") {
+        dispararLink(cv.toDataURL("image/png"), false);
+      }
+    }
+    window.DistritoIso.dispararCelebracao?.(p?.id || "geral", ultimoTempoIso);
+    window.DistritoAudio?.tocarEfeito?.("chime");
+    mostrarToast("Cartão postal salvo · " + postal.arquivo);
+    pedirQuadro();
+    return postal;
+  }
+  function calcularProximidadeLago() {
+    const lm = areas?.lagoMundo;
+    if (!lm || !camIso) return 0;
+    const dist = Math.hypot((camIso.x || 0) - lm.wx, (camIso.y || 0) - lm.wy);
+    return Math.max(0, Math.min(1, 1 - dist / 280));
+  }
+  const NOMES_ESTILO = { oficina: "Oficina", torre: "Torre", jardim: "Jardim" };
+  function esconderTooltip() {
+    const tip = $c("tooltip");
+    if (tip) tip.hidden = true;
+    tipAlvoId = null;
+  }
+  function mostrarTooltip(id) {
+    const tip = $c("tooltip");
+    if (!tip || !usarIso()) { esconderTooltip(); return; }
+    const p = predios.find(x => x.id === id);
+    if (!p) { esconderTooltip(); return; }
+    tipAlvoId = p.id;
+    const nomeEl = $c("tip-nome"), estEl = $c("tip-estilo"), statsEl = $c("tip-stats");
+    if (nomeEl) nomeEl.textContent = p.nome;
+    if (estEl) estEl.textContent = NOMES_ESTILO[p.estilo] || "Oficina";
+    if (statsEl) {
+      const partes = [
+        quantidade(p.membros?.length || 0, "agente"),
+        quantidade(p.entregas || 0, "entrega"),
+      ];
+      if (p.bloqueios) partes.push(p.bloqueios + " (!)");
+      if (p.esperas) partes.push(p.esperas + " (?)");
+      statsEl.textContent = partes.join(" · ");
+    }
+    tip.hidden = false;
+  }
   function limpar() {
     cancelar(); cancelAnimationFrame(quadroId); festaEntrega = null;
+    silenciarAudio(); cancelarFollowIso(false); esconderTooltip(); mostrarToast("", 0);
+    interacaoIso = null; semaforoOverrideIso = null; tipFechadoManual = false;
     atualizarFarol(null);
     const gargalos = $c("gargalos");
     if (gargalos) { gargalos.hidden = true; gargalos.open = false; }
     $c("gargalos-lista")?.replaceChildren(); assinaturaGargalos = "";
     replay = null; reunidos = null; viagem = null; arrastada = null; conexoesAtuais = [];
+    ponteirosAtivos.clear(); arraste = null; pinchInicial = null; suprimirClique = false;
     if ($c("fluxo")) { $c("fluxo").hidden = true; $c("fluxo").replaceChildren(); }
     equipe.clear(); agentes.clear(); predios = []; areas = []; assinaturaFonte = null;
     for (const id of ["agentes", "missoes", "predios", "nome", "aviso", "contagem", "fonte", "form-titulo", "filme", "local"]) $c(id).replaceChildren();
@@ -322,12 +512,121 @@ window.Comando = (() => {
     if (replay) { replay = null; interior = false; avisar(""); renderizar(); $c("ver").focus(); return; }
     interior = !interior; reunidos = null; viagem = null; replay = null; renderizar();
   }
+  function usarIso() {
+    return modoMapa === "iso" && !interior && !!window.DistritoIso;
+  }
+  function prediosIso(atualId) {
+    if (predios.length <= 16) return predios;
+    const fatia = predios.slice(0, 16);
+    if (atualId && !fatia.some(x => x.id === atualId)) {
+      const alvo = predios.find(x => x.id === atualId);
+      if (alvo) fatia[fatia.length - 1] = alvo;
+    }
+    return fatia;
+  }
+  function atualizarBarraMapa() {
+    const barra = $c("mapa-barra"), temasEl = $c("temas"), camEl = $c("cam");
+    const emIso = modoMapa === "iso" && !interior;
+    if (barra) {
+      barra.hidden = !!interior;
+      for (const b of barra.querySelectorAll?.("[data-cid-mapa]") || []) {
+        b.setAttribute("aria-pressed", String(b.dataset.cidMapa === modoMapa));
+      }
+      for (const b of barra.querySelectorAll?.("[data-cid-tema]") || []) {
+        b.setAttribute("aria-pressed", String(b.dataset.cidTema === temaIso));
+      }
+    }
+    if (temasEl) temasEl.hidden = !emIso;
+    if (camEl) camEl.hidden = !emIso;
+    if (vista.classList?.toggle) vista.classList.toggle("cid-vista-iso", emIso && !!window.DistritoIso);
+    if (emIso && window.DistritoIso) {
+      vista.setAttribute("role", "application");
+      vista.setAttribute("tabindex", "0");
+      vista.setAttribute("aria-label", "Mapa interativo do distrito em vista isométrica. Arraste ou use setas para mover, mais e menos para zoom, zero para ver tudo.");
+    } else if (interior) {
+      vista.setAttribute("role", "img");
+      vista.removeAttribute("tabindex");
+      vista.setAttribute("aria-label", "Interior da sala do projeto");
+      silenciarAudio(); cancelarFollowIso(false); esconderTooltip();
+    } else {
+      vista.setAttribute("role", "img");
+      vista.removeAttribute("tabindex");
+      vista.setAttribute("aria-label", "Avenida clássica do distrito");
+      silenciarAudio(); cancelarFollowIso(false); esconderTooltip();
+    }
+    atualizarBotaoSeguir();
+  }
+  function pedirQuadro() {
+    precisaQuadro = true;
+    anterior = -100;
+  }
+  function definirVista(nova) {
+    if (!VISTAS_OK.includes(nova)) return;
+    modoMapa = nova;
+    gravarPref(CHAVE_VISTA, nova);
+    cancelarFollowIso(false);
+    if (nova !== "iso") {
+      silenciarAudio();
+      esconderTooltip();
+    }
+    if (nova === "iso" && window.DistritoIso) {
+      camIso = window.DistritoIso.criarCamera();
+    }
+    dimensionar();
+    atualizarBarraMapa();
+    pedirQuadro();
+  }
+  function definirTema(novo) {
+    if (!TEMAS_OK.includes(novo)) return;
+    temaIso = novo;
+    gravarPref(CHAVE_TEMA, novo);
+    cancelarFollowIso(false);
+    interacaoIso = null;
+    semaforoOverrideIso = null;
+    if (typeof window !== "undefined" && window.DistritoAudio?.definirTema) {
+      window.DistritoAudio.definirTema(novo);
+    }
+    atualizarBarraMapa();
+    pedirQuadro();
+  }
+  function resetarCamIso() {
+    if (!window.DistritoIso || !camIso || !isoLarg || !isoAlt) return;
+    cancelarFollowIso(false);
+    const p = predios.find(x => x.id === replay?.evento.projeto) || projeto();
+    const layout = window.DistritoIso.calcularLayout(prediosIso(p?.id), { atual: p?.id, tema: temaIso });
+    window.DistritoIso.resetarCamera(camIso, layout.bounds, isoLarg, isoAlt);
+    pedirQuadro();
+  }
+  function zoomCamIso(fator, cx, cy) {
+    if (!window.DistritoIso || !camIso) return;
+    cancelarFollowIso(false);
+    window.DistritoIso.aplicarZoom(camIso, fator, cx, cy, isoLarg, isoAlt);
+    pedirQuadro();
+  }
   function dimensionar() {
     if (!dlg.open) return;
     const w = vista.clientWidth;
+    const emIso = usarIso();
+    ultimoUsoIso = emIso;
     porPagina = w < 560 ? 2 : w < 780 ? 3 : 4;
-    vista.width = Math.max(144, Math.round(w / 2)); vista.height = w < 560 ? 144 : 158;
+    if (emIso) {
+      const hCss = vista.clientHeight || (w < 560 ? 296 : 380);
+      isoDpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+      isoLarg = Math.max(280, Math.round(w));
+      isoAlt = Math.max(220, Math.round(hCss));
+      vista.width = Math.round(isoLarg * isoDpr);
+      vista.height = Math.round(isoAlt * isoDpr);
+      if (camIso) camIso.fitted = false;
+    } else {
+      isoLarg = Math.max(144, Math.round(w / 2));
+      isoAlt = w < 560 ? 144 : 158;
+      isoDpr = 1;
+      vista.width = isoLarg;
+      vista.height = isoAlt;
+    }
+    atualizarBarraMapa();
     rua();
+    pedirQuadro();
   }
   function pagina() {
     // Uma transferência coloca origem e destino na mesma rua, inclusive entre páginas.
@@ -391,6 +690,7 @@ window.Comando = (() => {
     if (op.acao === "entregar" || op.acao === "conferir_entrega") {
       interior = false;
       festaEntrega = { projeto: atual, inicio: performance.now() };
+      window.DistritoIso?.dispararCelebracao?.(atual, ultimoTempoIso);
       corpo.scrollTop = 0;
     }
     avisar(m ? verbos[op.acao] + " · " + m.titulo : "Projeto salvo · " + projeto().nome);
@@ -797,7 +1097,10 @@ window.Comando = (() => {
   }
   function renderizar() {
     const p = projeto(), foco = document.activeElement?.dataset.foco;
+    if (dlg.open && usarIso() !== ultimoUsoIso) dimensionar();
     rua();
+    atualizarBarraMapa();
+    pedirQuadro();
     $c("mapa").hidden = !p.sala || !!replay;
     const paineis = dlg.querySelector(".cid-paineis");
     $c("editar").hidden = $c("novo").hidden = !!replay;
@@ -863,8 +1166,16 @@ window.Comando = (() => {
     if (!dlg.open) return;
     if (!permitida()) { fechar(); return; }
     quadroId = requestAnimationFrame(animar);
-    if (t && t - anterior < 80) return;
-    anterior = t;
+    const emIso = usarIso();
+    const reduz = prefereMenosMovimento();
+    if (emIso) {
+      if (reduz && !precisaQuadro && t - ultimoReduzido < 1000) return;
+      ultimoReduzido = t;
+      precisaQuadro = false;
+    } else {
+      if (t && t - anterior < 80) return;
+      anterior = t;
+    }
     if (dadosGargalos && Date.now() > dadosGargalos.ate) atualizarGargalos(null);
     if (viagem && t >= viagem.fim) { viagem = null; rua(); }
     if (replay?.auto && t - replay.inicio > (replay.rota ? 5700 : 2200)) {
@@ -873,22 +1184,177 @@ window.Comando = (() => {
       else replay.auto = false;
     }
     const ceu = Ceu.agora(), clima = Clima.tipo(), r = replay?.rota || viagem?.rota;
-    const tempo = menosMovimento.matches ? 0 : r ? Math.max(0, Math.min(5680, t - (replay?.inicio ?? (viagem.fim - 8500)))) : t;
+    ultimoClimaIso = clima || "limpo";
+    const tempo = reduz ? 0 : r ? Math.max(0, Math.min(5680, t - (replay?.inicio ?? (viagem.fim - 8500)))) : t;
+    ultimoTempoIso = tempo;
     textoSe($c("tempo"), ceu.hora + " · " + (Clima.texto(true) || ceu.periodo));
     const p = predios.find(p => p.id === replay?.evento.projeto) || projeto();
     if (interior) {
+      if (typeof ctxCidade.setTransform === "function") ctxCidade.setTransform(1, 0, 0, 1, 0, 0);
       const ids = replay?.evento.presentes || replay?.evento.equipe || reunidos || [...p.equipe];
       const pessoas = ids.map(id => agentes.get(id)).filter(Boolean);
       areas = SalaProjeto.desenhar(ctxCidade, vista.width, vista.height, p, pessoas, ceu, tempo, replay?.evento, !!reunidos);
+    } else if (emIso) {
+      if (!camIso) camIso = window.DistritoIso.criarCamera();
+      if (followIso.ativo && areas?.atores) {
+        const achou = window.DistritoIso.atualizarFollow(camIso, followIso, areas.atores, reduz ? 1 : 0.14);
+        if (!achou) cancelarFollowIso(false);
+      }
+      if (interacaoIso && tempo >= interacaoIso.fim) interacaoIso = null;
+      if (semaforoOverrideIso && tempo >= semaforoOverrideIso.ate) semaforoOverrideIso = null;
+      const lw = isoLarg || vista.width, lh = isoAlt || vista.height;
+      if (typeof ctxCidade.setTransform === "function") ctxCidade.setTransform(isoDpr, 0, 0, isoDpr, 0, 0);
+      areas = window.DistritoIso.desenhar(
+        ctxCidade, lw, lh,
+        { predios: prediosIso(p.id), ceu, clima, atual: p.id, rotas: r ? [r] : [], conexoes: conexoesAtuais },
+        tempo,
+        { tema: temaIso, camera: camIso, reducedMotion: reduz, interacaoAtiva: interacaoIso, semaforoOverride: semaforoOverrideIso }
+      );
+      if (typeof window !== "undefined" && window.DistritoAudio?.atualizarAmbiente) {
+        window.DistritoAudio.atualizarAmbiente({ clima: ultimoClimaIso, proximidadeLago: calcularProximidadeLago() });
+      }
+      celebrar(t, p.id);
     } else {
+      if (typeof ctxCidade.setTransform === "function") ctxCidade.setTransform(1, 0, 0, 1, 0, 0);
       areas = Distrito.desenhar(ctxCidade, vista.width, vista.height,
         { predios: pagina(), ceu, clima, atual: p.id, rotas: r ? [r] : [], conexoes: conexoesAtuais }, tempo);
       celebrar(t, p.id);
     }
   }
-  vista.addEventListener("click", ev => {
+  function coordsCanvas(ev) {
     const ret = vista.getBoundingClientRect();
-    const x = (ev.clientX - ret.left) * vista.width / ret.width, y = (ev.clientY - ret.top) * vista.height / ret.height;
+    const lw = usarIso() ? (isoLarg || ret.width) : vista.width;
+    const lh = usarIso() ? (isoAlt || ret.height) : vista.height;
+    return {
+      x: (ev.clientX - ret.left) * lw / (ret.width || 1),
+      y: (ev.clientY - ret.top) * lh / (ret.height || 1),
+    };
+  }
+  vista.addEventListener("pointerdown", ev => {
+    if (!usarIso()) return;
+    ponteirosAtivos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    try { vista.setPointerCapture?.(ev.pointerId); } catch { /* noop */ }
+    if (ponteirosAtivos.size === 1) {
+      suprimirClique = false;
+      arraste = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, lx: ev.clientX, ly: ev.clientY, moveu: false };
+      pinchInicial = null;
+    } else if (ponteirosAtivos.size === 2) {
+      const [a, b] = [...ponteirosAtivos.values()];
+      pinchInicial = { dist: Math.hypot(b.x - a.x, b.y - a.y) || 1 };
+      arraste = null;
+      suprimirClique = true;
+    }
+  });
+  vista.addEventListener("pointermove", ev => {
+    if (!usarIso()) return;
+    if (!ponteirosAtivos.has(ev.pointerId)) {
+      if (ev.pointerType === "mouse" || !ev.pointerType) {
+        const { x, y } = coordsCanvas(ev);
+        const hit = window.DistritoIso.hitTest(areas, x, y);
+        if (hit) {
+          if (tipAlvoId !== hit.id) { tipFechadoManual = false; mostrarTooltip(hit.id); }
+        } else if (!tipFechadoManual && tipAlvoId && tipAlvoId !== atual) {
+          esconderTooltip();
+        }
+      }
+      return;
+    }
+    ponteirosAtivos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (ponteirosAtivos.size === 2 && pinchInicial && camIso) {
+      const [a, b] = [...ponteirosAtivos.values()];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const fator = dist / pinchInicial.dist;
+      pinchInicial.dist = dist;
+      const ret = vista.getBoundingClientRect();
+      const cx = (((a.x + b.x) * 0.5) - ret.left) * (isoLarg || ret.width) / (ret.width || 1);
+      const cy = (((a.y + b.y) * 0.5) - ret.top) * (isoAlt || ret.height) / (ret.height || 1);
+      zoomCamIso(fator, cx, cy);
+      return;
+    }
+    if (arraste && arraste.id === ev.pointerId && camIso) {
+      const dx = ev.clientX - arraste.lx, dy = ev.clientY - arraste.ly;
+      if (!arraste.moveu && Math.hypot(ev.clientX - arraste.sx, ev.clientY - arraste.sy) > 6) {
+        arraste.moveu = true;
+        suprimirClique = true;
+        cancelarFollowIso(false);
+        vista.classList?.add("cid-arrastando");
+      }
+      if (arraste.moveu) {
+        arraste.lx = ev.clientX; arraste.ly = ev.clientY;
+        window.DistritoIso.moverCamera(camIso, dx, dy);
+        pedirQuadro();
+      }
+    }
+  });
+  function soltarPonteiro(ev) {
+    ponteirosAtivos.delete(ev.pointerId);
+    if (arraste?.id === ev.pointerId) arraste = null;
+    if (ponteirosAtivos.size < 2) pinchInicial = null;
+    if (ponteirosAtivos.size === 0) vista.classList?.remove("cid-arrastando");
+  }
+  vista.addEventListener("pointerup", soltarPonteiro);
+  vista.addEventListener("pointercancel", soltarPonteiro);
+  vista.addEventListener("wheel", ev => {
+    if (!usarIso() || !camIso) return;
+    ev.preventDefault();
+    const { x, y } = coordsCanvas(ev);
+    const fator = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+    zoomCamIso(fator, x, y);
+  }, { passive: false });
+  vista.addEventListener("keydown", ev => {
+    if (!usarIso() || !camIso) return;
+    const passo = 36;
+    if (ev.key === "Escape" && followIso.ativo) { ev.preventDefault(); ev.stopPropagation(); cancelarFollowIso(true); }
+    else if (ev.key === "ArrowLeft") { ev.preventDefault(); cancelarFollowIso(false); window.DistritoIso.moverCamera(camIso, passo, 0); pedirQuadro(); }
+    else if (ev.key === "ArrowRight") { ev.preventDefault(); cancelarFollowIso(false); window.DistritoIso.moverCamera(camIso, -passo, 0); pedirQuadro(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); cancelarFollowIso(false); window.DistritoIso.moverCamera(camIso, 0, passo); pedirQuadro(); }
+    else if (ev.key === "ArrowDown") { ev.preventDefault(); cancelarFollowIso(false); window.DistritoIso.moverCamera(camIso, 0, -passo); pedirQuadro(); }
+    else if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); zoomCamIso(1.18); }
+    else if (ev.key === "-" || ev.key === "_") { ev.preventDefault(); zoomCamIso(1 / 1.18); }
+    else if (ev.key === "0" || ev.key === "Home") { ev.preventDefault(); resetarCamIso(); }
+  });
+  vista.addEventListener("click", ev => {
+    if (suprimirClique) { suprimirClique = false; return; }
+    const { x, y } = coordsCanvas(ev);
+    if (usarIso()) {
+      // Prioridade 1: prédio de projeto (polígono exato — evita bbox diagonal engolir cruzamentos/landmarks)
+      const alvo = window.DistritoIso.hitTest(areas, x, y, true);
+      if (alvo) {
+        tipFechadoManual = false;
+        escolher(alvo.id);
+        mostrarTooltip(alvo.id);
+        return;
+      }
+      // Prioridade 2: landmark clicável
+      const lm = window.DistritoIso.hitTestInteracao?.(areas?.landmarks, x, y);
+      if (lm) {
+        const res = window.DistritoIso.dispararInteracao?.(lm, ultimoTempoIso);
+        if (res) {
+          interacaoIso = res;
+          if (res.id === "shibuya-scramble") {
+            semaforoOverrideIso = { fase: "pedestres", inicio: res.inicio, ate: res.fim, duracao: res.duracao };
+          }
+          window.DistritoAudio?.tocarEfeito?.(res.som);
+          mostrarToast(res.texto);
+          pedirQuadro();
+        }
+        return;
+      }
+      // Prioridade 3: cidadão/agente ou van -> ativa Follow Camera
+      const ator = window.DistritoIso.hitTestInteracao?.(areas?.atores, x, y);
+      if (ator) {
+        iniciarFollowAlvo(ator);
+        return;
+      }
+      // Prioridade 4: fallback por bounding box de prédio caso nada mais tenha sido atingido
+      const alvoFallback = window.DistritoIso.hitTest(areas, x, y);
+      if (alvoFallback) {
+        tipFechadoManual = false;
+        escolher(alvoFallback.id);
+        mostrarTooltip(alvoFallback.id);
+      }
+      return;
+    }
     const alvo = areas.find(a => x >= a.x && y >= a.y && x < a.x + a.w && y < a.y + a.h);
     if (!alvo) return;
     if (!interior) escolher(alvo.id);
@@ -915,6 +1381,25 @@ window.Comando = (() => {
   };
   $c("novo").onclick = () => formulario("novo"); $c("editar").onclick = () => formulario("editar");
   $c("criar").onclick = () => formulario("criar"); $c("reunir").onclick = reunir; $c("cancelar").onclick = cancelar;
+  if ($c("mapa-barra")) {
+    for (const b of $c("mapa-barra").querySelectorAll?.("[data-cid-mapa]") || []) {
+      b.addEventListener("click", () => definirVista(b.dataset.cidMapa));
+    }
+    for (const b of $c("mapa-barra").querySelectorAll?.("[data-cid-tema]") || []) {
+      b.addEventListener("click", () => definirTema(b.dataset.cidTema));
+    }
+  }
+  if ($c("iso-mais")) $c("iso-mais").addEventListener("click", () => zoomCamIso(1.2));
+  if ($c("iso-menos")) $c("iso-menos").addEventListener("click", () => zoomCamIso(1 / 1.2));
+  if ($c("iso-reset")) $c("iso-reset").addEventListener("click", resetarCamIso);
+  if ($c("iso-seguir")) $c("iso-seguir").addEventListener("click", alternarFollowIso);
+  if ($c("iso-audio")) $c("iso-audio").addEventListener("click", alternarAudioIso);
+  if ($c("iso-postal")) $c("iso-postal").addEventListener("click", baixarPostalIso);
+  if ($c("tip-entrar")) $c("tip-entrar").addEventListener("click", () => {
+    if (tipAlvoId && tipAlvoId !== atual) escolher(tipAlvoId);
+    alternarSala();
+  });
+  if ($c("tip-fechar")) $c("tip-fechar").addEventListener("click", () => { tipFechadoManual = true; esconderTooltip(); });
   if ($c("bt-roteiro")) $c("bt-roteiro").onclick = abrirRoteiro;
   if ($c("controles")) {
     for (const b of $c("controles").querySelectorAll?.("[data-cid-visao]") || []) {
@@ -927,12 +1412,35 @@ window.Comando = (() => {
   dlg.addEventListener("keydown", ev => {
     if (ev.altKey && ev.shiftKey && ev.code === "KeyP" && !ev.ctrlKey && !ev.metaKey) return;
     ev.stopPropagation();
+    if (!dlg.open || !usarIso() || interior) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ehCampoEditavel(ev.target) || ehCampoEditavel(document.activeElement)) return;
+    const k = String(ev.key || "").toLowerCase();
+    if (k === "1") { ev.preventDefault(); definirTema("dm"); }
+    else if (k === "2") { ev.preventDefault(); definirTema("savassi"); }
+    else if (k === "3") { ev.preventDefault(); definirTema("shibuya"); }
+    else if (k === "f") { ev.preventDefault(); alternarFollowIso(); }
+    else if (k === "m") { ev.preventDefault(); alternarAudioIso(); }
+    else if (k === "r") { ev.preventDefault(); resetarCamIso(); }
+    else if (k === "p") { ev.preventDefault(); baixarPostalIso(); }
+    else if (ev.key === "Escape") {
+      const tip = $c("tooltip");
+      if (followIso.ativo) { ev.preventDefault(); cancelarFollowIso(true); }
+      else if (tip && !tip.hidden) { ev.preventDefault(); tipFechadoManual = true; esconderTooltip(); }
+    }
   });
-  dlg.addEventListener("cancel", ev => { ev.preventDefault(); if (modo || autorizacao) cancelar(); else fechar(); });
+  dlg.addEventListener("cancel", ev => {
+    ev.preventDefault();
+    const tip = $c("tooltip");
+    if (followIso.ativo) { cancelarFollowIso(true); return; }
+    if (tip && !tip.hidden) { tipFechadoManual = true; esconderTooltip(); return; }
+    if (modo || autorizacao) cancelar();
+    else fechar();
+  });
   new ResizeObserver(dimensionar).observe(vista);
   document.addEventListener?.("visibilitychange", () => {
     if (!document.hidden) { atualizar(); sync?.atualizar(); }
-    else if (autorizacao) cancelar();
+    else { silenciarAudio(); if (autorizacao) cancelar(); }
   });
   for (const evento of ["ponte-situacao", "ponte", "apresentacao", "hashchange", "pageshow", "acesso:retomar"]) addEventListener(evento, atualizar);
   for (const evento of ["acesso:suspender", "pagehide"]) addEventListener(evento, suspender);
@@ -946,5 +1454,5 @@ window.Comando = (() => {
     } catch { /* navegador sem armazenamento */ }
   });
   addEventListener("storage", ev => { if (chave && (!ev.key || ev.key === chave)) { suspender(); atualizar(); } });
-  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos };
+  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos, definirVista, definirTema, alternarFollowIso, cancelarFollowIso, alternarAudioIso, baixarPostalIso, estaSeguindo: () => Boolean(followIso.ativo) };
 })();
