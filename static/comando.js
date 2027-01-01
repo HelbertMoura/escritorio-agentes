@@ -391,6 +391,65 @@ window.Comando = (() => {
     mostrarToast(ligado ? "Áudio ligado · " + (window.DistritoAudio.TRILHAS?.[temaIso]?.nome || temaIso) : "Áudio silenciado.");
     return ligado;
   }
+  function ehCampoEditavel(el) {
+    if (!el) return false;
+    const tag = String(el.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (el.isContentEditable === true) return true;
+    const ce = el.getAttribute?.("contenteditable");
+    return ce === "" || ce === "true";
+  }
+  function baixarPostalIso() {
+    if (!usarIso() || !window.DistritoIso?.gerarCartaoPostal) return null;
+    const ceu = typeof Ceu !== "undefined" && Ceu?.agora ? Ceu.agora() : { hora: "", periodo: "", h: 13, escuro: 0 };
+    const clima = typeof Clima !== "undefined" && Clima?.tipo ? Clima.tipo() : ultimoClimaIso;
+    const climaTxt = typeof Clima !== "undefined" && Clima?.texto ? (Clima.texto(true) || ceu.periodo || "") : (ultimoClimaIso || "");
+    const p = predios.find(x => x.id === replay?.evento.projeto) || projeto();
+    const r = replay?.rota || viagem?.rota;
+    const empresa = config?.empresa || document.getElementById?.("empresa")?.textContent?.trim() || "Firmópolis";
+    const postal = window.DistritoIso.gerarCartaoPostal({
+      dados: { predios: prediosIso(p?.id), ceu, clima, atual: p?.id, rotas: r ? [r] : [], conexoes: conexoesAtuais },
+      tema: temaIso,
+      tempo: ultimoTempoIso,
+      reducedMotion: prefereMenosMovimento(),
+      empresa,
+      horarioTexto: ceu.hora || "",
+      climaTexto: climaTxt,
+      criarCanvas: (w, h) => {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        return c;
+      },
+    });
+    const dispararLink = (href, revogar) => {
+      const a = document.createElement?.("a");
+      if (a) {
+        a.href = href;
+        a.download = postal.arquivo;
+        a.click?.();
+      }
+      if (revogar && typeof URL !== "undefined" && URL.revokeObjectURL) {
+        setTimeout(() => URL.revokeObjectURL(href), 120);
+      }
+    };
+    const cv = postal?.canvas;
+    if (cv) {
+      if (typeof cv.toBlob === "function" && typeof URL !== "undefined" && URL.createObjectURL) {
+        cv.toBlob(blob => {
+          if (blob) dispararLink(URL.createObjectURL(blob), true);
+          else if (typeof cv.toDataURL === "function") dispararLink(cv.toDataURL("image/png"), false);
+        }, "image/png");
+      } else if (typeof cv.toDataURL === "function") {
+        dispararLink(cv.toDataURL("image/png"), false);
+      }
+    }
+    window.DistritoIso.dispararCelebracao?.(p?.id || "geral", ultimoTempoIso);
+    window.DistritoAudio?.tocarEfeito?.("chime");
+    mostrarToast("Cartão postal salvo · " + postal.arquivo);
+    pedirQuadro();
+    return postal;
+  }
   function calcularProximidadeLago() {
     const lm = areas?.lagoMundo;
     if (!lm || !camIso) return 0;
@@ -631,6 +690,7 @@ window.Comando = (() => {
     if (op.acao === "entregar" || op.acao === "conferir_entrega") {
       interior = false;
       festaEntrega = { projeto: atual, inicio: performance.now() };
+      window.DistritoIso?.dispararCelebracao?.(atual, ultimoTempoIso);
       corpo.scrollTop = 0;
     }
     avisar(m ? verbos[op.acao] + " · " + m.titulo : "Projeto salvo · " + projeto().nome);
@@ -1334,6 +1394,7 @@ window.Comando = (() => {
   if ($c("iso-reset")) $c("iso-reset").addEventListener("click", resetarCamIso);
   if ($c("iso-seguir")) $c("iso-seguir").addEventListener("click", alternarFollowIso);
   if ($c("iso-audio")) $c("iso-audio").addEventListener("click", alternarAudioIso);
+  if ($c("iso-postal")) $c("iso-postal").addEventListener("click", baixarPostalIso);
   if ($c("tip-entrar")) $c("tip-entrar").addEventListener("click", () => {
     if (tipAlvoId && tipAlvoId !== atual) escolher(tipAlvoId);
     alternarSala();
@@ -1351,10 +1412,28 @@ window.Comando = (() => {
   dlg.addEventListener("keydown", ev => {
     if (ev.altKey && ev.shiftKey && ev.code === "KeyP" && !ev.ctrlKey && !ev.metaKey) return;
     ev.stopPropagation();
+    if (!dlg.open || !usarIso() || interior) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ehCampoEditavel(ev.target) || ehCampoEditavel(document.activeElement)) return;
+    const k = String(ev.key || "").toLowerCase();
+    if (k === "1") { ev.preventDefault(); definirTema("dm"); }
+    else if (k === "2") { ev.preventDefault(); definirTema("savassi"); }
+    else if (k === "3") { ev.preventDefault(); definirTema("shibuya"); }
+    else if (k === "f") { ev.preventDefault(); alternarFollowIso(); }
+    else if (k === "m") { ev.preventDefault(); alternarAudioIso(); }
+    else if (k === "r") { ev.preventDefault(); resetarCamIso(); }
+    else if (k === "p") { ev.preventDefault(); baixarPostalIso(); }
+    else if (ev.key === "Escape") {
+      const tip = $c("tooltip");
+      if (followIso.ativo) { ev.preventDefault(); cancelarFollowIso(true); }
+      else if (tip && !tip.hidden) { ev.preventDefault(); tipFechadoManual = true; esconderTooltip(); }
+    }
   });
   dlg.addEventListener("cancel", ev => {
     ev.preventDefault();
+    const tip = $c("tooltip");
     if (followIso.ativo) { cancelarFollowIso(true); return; }
+    if (tip && !tip.hidden) { tipFechadoManual = true; esconderTooltip(); return; }
     if (modo || autorizacao) cancelar();
     else fechar();
   });
@@ -1375,5 +1454,5 @@ window.Comando = (() => {
     } catch { /* navegador sem armazenamento */ }
   });
   addEventListener("storage", ev => { if (chave && (!ev.key || ev.key === chave)) { suspender(); atualizar(); } });
-  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos, definirVista, definirTema, alternarFollowIso, cancelarFollowIso, alternarAudioIso, estaSeguindo: () => Boolean(followIso.ativo) };
+  return { abrir, abrirComRascunho, resumo, atualizar, suspender, atualizarGargalos, definirVista, definirTema, alternarFollowIso, cancelarFollowIso, alternarAudioIso, baixarPostalIso, estaSeguindo: () => Boolean(followIso.ativo) };
 })();

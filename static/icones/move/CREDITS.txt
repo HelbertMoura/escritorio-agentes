@@ -1,5 +1,5 @@
 Move Icons Offline Assets (static/icones/move/)
-Icons used: map, stack, moon, mountain, sparkles, eye, music, zoom-in, refresh (Duo style)
+Icons used: map, stack, moon, mountain, sparkles, eye, music, zoom-in, refresh, camera (Duo style)
 
 === TABLER ===
 MIT License

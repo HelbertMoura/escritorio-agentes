@@ -1,4 +1,4 @@
-// Motor isométrico 2:1 offline da Sala de Comando (Firmópolis · Onda 2).
+// Motor isométrico 2:1 offline da Sala de Comando (Firmópolis · Onda 3).
 // Compatível com browser (window.DistritoIso) e Node/testes (module.exports).
 // Coordenadas de solo: (a, b), elevação z >= 0. Projeção clássica 2:1.
 "use strict";
@@ -382,7 +382,7 @@ const DistritoIso = (() => {
     "dm-torre": { duracao: 4200, som: "torre", texto: "Torre Maestri · pulso âmbar disparado do relógio." },
     "dm-cafe": { duracao: 4800, som: "cafe", texto: "Café da Esquina · um cidadão pegou um café quentinho." },
     "dm-lago": { duracao: 4200, som: "agua", texto: "Lagoa da Praça · ondulações e salto das carpas koi." },
-    "dm-estacao": { duracao: 5200, som: "bonde", texto: "Estação DM · micro-ônibus DM chegando ao ponto." },
+    "dm-estacao": { duracao: 5600, som: "bonde", texto: "Estação DM · bonde DM encostando para embarque e desembarque." },
     "savassi-coreto": { duracao: 4800, som: "coreto", texto: "Coreto da Liberdade · passarinhos e chuva de pétalas de ipê." },
     "savassi-pampulha": { duracao: 4200, som: "agua", texto: "Lagoa da Pampulha · reflexos e ondulações na orla." },
     "savassi-paodequeijo": { duracao: 4800, som: "cafe", texto: "Barraca de Pão de Queijo · fornada quentinha saindo." },
@@ -405,6 +405,172 @@ const DistritoIso = (() => {
       duracao: meta.duracao,
       texto: meta.texto,
     };
+  }
+
+  // --- Pilar 1: Transporte & Vida exclusivos por distrito (funções puras testáveis) ---
+  function easeOutCubic(u) {
+    const x = limitar(u);
+    return 1 - Math.pow(1 - x, 3);
+  }
+  function easeInCubic(u) {
+    const x = limitar(u);
+    return x * x * x;
+  }
+
+  // 1) Distrito DM — Bonde / micro-ônibus DM com ciclo approach -> stop -> board -> depart
+  function estadoBondeDM(t = 0, interacaoAtiva = null) {
+    const tempo = Math.max(0, Number(t) || 0);
+    const acionado = Boolean(
+      interacaoAtiva &&
+      interacaoAtiva.id === "dm-estacao" &&
+      (!Number.isFinite(interacaoAtiva.fim) || tempo < interacaoAtiva.fim)
+    );
+    if (acionado) {
+      const inicio = Number.isFinite(interacaoAtiva.inicio) ? interacaoAtiva.inicio : 0;
+      const dur = Math.max(1, Number(interacaoAtiva.duracao) || 5600);
+      const u = limitar((tempo - inicio) / dur);
+      if (u < 0.22) {
+        const p = u / 0.22;
+        return { fase: "aproximando", progresso: p, portaAberta: false, embarcando: false, desembarcando: false, a: -64 * (1 - easeOutCubic(p)), b: 16, dir: 1 };
+      }
+      if (u < 0.34) {
+        const p = (u - 0.22) / 0.12;
+        return { fase: "parado", progresso: p, portaAberta: false, embarcando: false, desembarcando: false, a: 0, b: 16, dir: 1 };
+      }
+      if (u < 0.78) {
+        const p = (u - 0.34) / 0.44;
+        return { fase: "embarque", progresso: p, portaAberta: true, embarcando: p >= 0.32, desembarcando: p <= 0.68, a: 0, b: 16, dir: 1 };
+      }
+      const p = (u - 0.78) / 0.22;
+      return { fase: "partindo", progresso: p, portaAberta: false, embarcando: false, desembarcando: false, a: 68 * easeInCubic(p), b: 16, dir: 1 };
+    }
+
+    const CICLO = 16000;
+    const u = ciclo(tempo, CICLO) / CICLO;
+    if (u < 0.20) {
+      const p = u / 0.20;
+      return { fase: "circulando", progresso: p, portaAberta: false, embarcando: false, desembarcando: false, a: -96 + 38 * p, b: 16, dir: 1 };
+    }
+    if (u < 0.36) {
+      const p = (u - 0.20) / 0.16;
+      return { fase: "aproximando", progresso: p, portaAberta: false, embarcando: false, desembarcando: false, a: -58 * (1 - easeOutCubic(p)), b: 16, dir: 1 };
+    }
+    if (u < 0.45) {
+      const p = (u - 0.36) / 0.09;
+      return { fase: "parado", progresso: p, portaAberta: false, embarcando: false, desembarcando: false, a: 0, b: 16, dir: 1 };
+    }
+    if (u < 0.73) {
+      const p = (u - 0.45) / 0.28;
+      return { fase: "embarque", progresso: p, portaAberta: true, embarcando: p >= 0.32, desembarcando: p <= 0.68, a: 0, b: 16, dir: 1 };
+    }
+    if (u < 0.89) {
+      const p = (u - 0.73) / 0.16;
+      return { fase: "partindo", progresso: p, portaAberta: false, embarcando: false, desembarcando: false, a: 58 * easeInCubic(p), b: 16, dir: 1 };
+    }
+    const p = (u - 0.89) / 0.11;
+    return { fase: "circulando", progresso: p, portaAberta: false, embarcando: false, desembarcando: false, a: 58 + 38 * p, b: 16, dir: 1 };
+  }
+
+  // 2) Savassi · BH — Pedalinho / barquinho determinístico na Lagoa da Pampulha (coordenadas normalizadas [0..1] da lagoa)
+  function estadoBarcoPampulha(t = 0, reduzido = false) {
+    const cx = 0.58, cy = 0.66, rx = 0.22, ry = 0.17;
+    const vel = 0.00046;
+    const angBase = reduzido ? 0.65 : (Math.max(0, Number(t) || 0) * vel);
+    const ponto = th => ({ a: cx + Math.cos(th) * rx, b: cy + Math.sin(th) * ry });
+    const atual = ponto(angBase);
+    const da = -Math.sin(angBase) * rx;
+    const db = Math.cos(angBase) * ry;
+    const heading = Math.atan2(db, da);
+    const speed = reduzido ? 0 : Math.hypot(da, db);
+    const wake = [];
+    const N = 12;
+    const passo = 0.11;
+    for (let k = 1; k <= N; k++) {
+      const idade = k / N;
+      const wp = ponto(angBase - k * passo);
+      wake.push({
+        a: wp.a,
+        b: wp.b,
+        idade,
+        largura: 1.4 + idade * 4.8,
+      });
+    }
+    return { a: atual.a, b: atual.b, heading, speed, wake };
+  }
+
+  // 3) Shibuya · Neon Calmo — Trem elevado discreto (4 vagões)
+  function estadoTremShibuya(t = 0) {
+    const tempo = Math.max(0, Number(t) || 0);
+    const CICLO = 18000;
+    const nCiclo = Math.floor(tempo / CICLO);
+    const u = ciclo(tempo, CICLO) / CICLO;
+    const direcao = nCiclo % 2 === 0 ? 1 : -1;
+    const vagoes = 4;
+    if (u >= 0.76) {
+      return { ativo: false, progresso: 1, direcao, vagoes, a: direcao > 0 ? 1.2 : -0.2, b: 0 };
+    }
+    const progresso = u / 0.76;
+    const a = direcao > 0 ? (-0.2 + progresso * 1.4) : (1.2 - progresso * 1.4);
+    return { ativo: true, progresso, direcao, vagoes, a, b: 0 };
+  }
+
+  // Telemetria 100% REAL dos dados da empresa (ZERO números inventados!)
+  function resumirTelemetriaReal(dados = {}) {
+    const lista = Array.isArray(dados?.predios) ? dados.predios : [];
+    const projetos = lista.length;
+    const membrosIds = new Set();
+    let membrosContagem = 0;
+    let entregas = 0;
+    let pendencias = 0;
+    for (const p of lista) {
+      if (!p) continue;
+      if (Array.isArray(p.membros)) {
+        for (const m of p.membros) {
+          if (typeof m === "string" || typeof m === "number") membrosIds.add(String(m));
+          else membrosContagem++;
+        }
+      } else if (p.membros && typeof p.membros === "object" && Number.isFinite(p.membros.size)) {
+        membrosContagem += p.membros.size;
+      } else if (Number.isFinite(p.membros)) {
+        membrosContagem += Math.max(0, Math.floor(p.membros));
+      } else if (p.equipe && Number.isFinite(p.equipe.size)) {
+        membrosContagem += p.equipe.size;
+      } else if (Number.isFinite(p.agentes)) {
+        membrosContagem += Math.max(0, Math.floor(p.agentes));
+      }
+      entregas += Math.max(0, Number(p.entregas) || 0);
+      // Em M.cidade (missoes.js), p.bloqueios já inclui p.esperas; Math.max evita dupla contagem.
+      pendencias += Math.max(0, Number(p.bloqueios) || 0, Number(p.esperas) || 0);
+    }
+    const agentes = membrosIds.size + membrosContagem;
+    const linha1 = `${projetos} PROJ · ${agentes} AG`;
+    const linha2 = pendencias > 0 ? `${entregas} ENTR · !${pendencias}` : `${entregas} ENTR · OK`;
+    return { projetos, agentes, entregas, pendencias, linha1, linha2 };
+  }
+
+  // --- Pilar 2: Micro-celebração luminosa finita (~2.2s) ---
+  const DURACAO_CELEBRACAO = 2200;
+  let celebracoesAtivas = [];
+  let seqCelebracao = 0;
+
+  function dispararCelebracao(alvoId, t = 0) {
+    const inicio = Math.max(0, Number(t) || 0);
+    const ev = {
+      id: `cel:${++seqCelebracao}`,
+      alvoId: alvoId ? String(alvoId) : "geral",
+      inicio,
+      fim: inicio + DURACAO_CELEBRACAO,
+      duracao: DURACAO_CELEBRACAO,
+    };
+    celebracoesAtivas = celebracoesAtivas.filter(c => inicio < c.fim && c.alvoId !== ev.alvoId);
+    celebracoesAtivas.push(ev);
+    return ev;
+  }
+
+  function listarCelebracoes(t = 0) {
+    const tempo = Math.max(0, Number(t) || 0);
+    celebracoesAtivas = celebracoesAtivas.filter(c => tempo >= c.inicio - 50 && tempo < c.fim);
+    return celebracoesAtivas.slice();
   }
 
   // --- Roteamento ortogonal real (em L / Manhattan) pelas vias ---
@@ -731,6 +897,13 @@ const DistritoIso = (() => {
     }
     const topoLm = proj(parque2.cx, parque2.cy, 82);
     if (topoLm.y < minY) minY = topoLm.y;
+    if (opts.tema === "shibuya") {
+      const viaEsq = proj(0, -14, 38);
+      const viaDir = proj(maxA, -14, 38);
+      if (viaEsq.y < minY) minY = viaEsq.y;
+      if (viaDir.y < minY) minY = viaDir.y;
+      if (viaEsq.x < minX) minX = viaEsq.x;
+    }
 
     const pad = 8;
     minX -= pad; maxX += pad; minY -= pad; maxY += pad;
@@ -820,6 +993,12 @@ const DistritoIso = (() => {
     const semaf = tema.id === "shibuya"
       ? estadoSemaforo(tempo, opcoes.semaforoOverride || (eventoAtivo?.id === "shibuya-scramble" ? { fase: "pedestres", inicio: eventoAtivo.inicio, ate: eventoAtivo.fim, duracao: eventoAtivo.duracao } : null))
       : null;
+    const telemetria = resumirTelemetriaReal(dados);
+    const tempoRelogio = Math.max(0, Number(t) || 0);
+    const celebracoes = [
+      ...listarCelebracoes(tempoRelogio),
+      ...(opcoes.celebracao && tempoRelogio < opcoes.celebracao.fim ? [opcoes.celebracao] : []),
+    ];
 
     const layout = calcularLayout(predios, { atual: dados.atual, tema: tema.id });
     const cam = opcoes.camera || criarCamera();
@@ -1106,7 +1285,7 @@ const DistritoIso = (() => {
         ctx.fillRect(Math.round(kp.x - 2), Math.round(kp.y - 1), 4, 2);
       }
 
-      // Igrejinha da Pampulha reconhecível (abóbadas brancas + campanário lateral!) em Savassi
+      // Igrejinha da Pampulha reconhecível (abóbadas brancas + campanário lateral!) + pedalinho com esteira e reflexo em Savassi
       if (tema.id === "savassi") {
         const igA = lagoA0 + 12, igB = lagoB0 + 8;
         // Reflexo estilizado branco invertido na água
@@ -1127,6 +1306,78 @@ const DistritoIso = (() => {
         ctx.fillRect(Math.round(igBase.x - 2), Math.round(igBase.y - 4), 7, 5);
         // Campanário fino lateral
         caixaIso(ctx, igA + 20, igB - 1, 3, 3, 2.5, 19, "#f7f4eb", "#e3ded2", "#b3afc0", tema.tinta, 0.55);
+
+        // Barquinho / pedalinho com esteira (wake) e reflexo espelhado (inspirado em pixel-city-atlas/references/water.md)
+        const barco = estadoBarcoPampulha(tempo, reduced);
+        const wPts = barco.wake.map(w => ({
+          ...w,
+          wa: lagoA0 + w.a * lagoAw,
+          wb: lagoB0 + w.b * lagoBw,
+        }));
+        // Esteira (wake) — espuma quebrada divergente alargando e esmaecendo atrás da popa
+        for (let k = wPts.length - 1; k >= 0; k--) {
+          const wk = wPts[k];
+          const ant = k > 0 ? wPts[k - 1] : { wa: lagoA0 + barco.a * lagoAw, wb: lagoB0 + barco.b * lagoBw };
+          const da = ant.wa - wk.wa, db = ant.wb - wk.wb;
+          const len = Math.hypot(da, db) || 1;
+          const na = -db / len, nb = da / len;
+          const off = wk.largura * 0.6;
+          const pEsq = proj(wk.wa + na * off, wk.wb + nb * off, 2.58);
+          const pDir = proj(wk.wa - na * off, wk.wb - nb * off, 2.58);
+          const alpha = (1 - wk.idade) * (reduced ? 0.34 : 0.72);
+          ctx.fillStyle = rgba("#f5fdff", alpha);
+          const tamEsp = k % 2 === 0 ? 2.4 : 1.7;
+          ctx.fillRect(Math.round(pEsq.x - 1), Math.round(pEsq.y - 0.5), tamEsp, 1.5);
+          ctx.fillRect(Math.round(pDir.x - 1), Math.round(pDir.y - 0.5), tamEsp, 1.5);
+        }
+
+        const ba = lagoA0 + barco.a * lagoAw;
+        const bb = lagoB0 + barco.b * lagoBw;
+        const bp = proj(ba, bb, 2.62);
+        const ha = Math.cos(barco.heading), hb = Math.sin(barco.heading);
+        const dirTela = proj(ha, hb, 0);
+        const angTela = Math.atan2(dirTela.y, dirTela.x);
+        const trem = reduced ? 0 : Math.sin(tempo * 0.008) * 0.9;
+
+        // Reflexo espelhado do casco/toldo na linha d'água com leve tremulação horizontal
+        ctx.save();
+        ctx.translate(Math.round(bp.x + trem), Math.round(bp.y + 4.5));
+        ctx.rotate(angTela * 0.22);
+        ctx.fillStyle = rgba("#f7f4eb", 0.26);
+        ctx.fillRect(-5, 0, 10, 2.5);
+        ctx.fillStyle = rgba("#3f8fc4", 0.22);
+        ctx.fillRect(-3, 2, 6, 1.8);
+        ctx.restore();
+
+        // Casco pixel-art + faixa azul-turquesa + toldo + ocupante orientado conforme heading
+        ctx.save();
+        ctx.translate(Math.round(bp.x), Math.round(bp.y));
+        const flip = dirTela.x < 0 ? -1 : 1;
+        ctx.scale(flip, 1);
+        // Sombra de contato
+        ctx.fillStyle = rgba("#0d2233", 0.4);
+        ctx.fillRect(-5.5, 0.5, 11, 2);
+        // Casco creme com proa afilada
+        ctx.fillStyle = tema.tinta;
+        ctx.fillRect(-5, -2.5, 10, 3.5);
+        ctx.fillRect(4.5, -2, 2, 2);
+        ctx.fillStyle = "#fff7e6";
+        ctx.fillRect(-4, -2, 8.5, 2.2);
+        ctx.fillStyle = "#3f8fc4";
+        ctx.fillRect(-4, -0.8, 8, 1);
+        // Ocupante pixel-art
+        ctx.fillStyle = "#e9556e";
+        ctx.fillRect(-2, -5, 3, 3);
+        ctx.fillStyle = "#f2b386";
+        ctx.fillRect(-1.5, -7, 2.5, 2.2);
+        // Toldo listrado leve do pedalinho
+        ctx.fillStyle = tema.tinta;
+        ctx.fillRect(-4.5, -8.5, 6, 2);
+        ctx.fillStyle = "#ffd166";
+        ctx.fillRect(-4, -8, 2.5, 1.2);
+        ctx.fillStyle = "#fff7e6";
+        ctx.fillRect(-1.5, -8, 2.5, 1.2);
+        ctx.restore();
       }
 
       // Ondulações concêntricas elípticas quando clicado
@@ -1301,17 +1552,79 @@ const DistritoIso = (() => {
         ctx.fillStyle = tema.ouro; ctx.font = "bold 6.5px Figtree, monospace";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText("DM", pl.x, pl.y + 0.5);
-        // Micro-ônibus / bonde DM chegando periodicamente pela via (ou imediatamente no clique!)
-        const busProg = ev !== null ? ev : ((reduced ? 0.5 : (tempo % 14000) / 14000));
-        const busOff = busProg < 0.35 ? (-60 + (busProg / 0.35) * 60)
-          : busProg < 0.65 ? 0
-          : ((busProg - 0.65) / 0.35) * 60;
-        const busA = lm.a - 11 + busOff, busB = lm.b + 16;
-        caixaIso(ctx, busA, busB, 22, 9, 0.8, 10.5, "#fff4dc", "#ffc54d", "#d49428", tema.tinta, 0.75);
-        caixaIso(ctx, busA + 2, busB + 0.8, 18, 7.4, 5.5, 9.2, "#4e6d8e", "#6da4c9", "#3c6180", tema.tinta, 0.45);
-        if (busOff === 0 && !reduced && quadro % 4 < 2) {
-          const sig = proj(busA + 22, busB + 4, 4);
-          ctx.fillStyle = "#ffae36"; ctx.fillRect(sig.x - 1, sig.y - 1, 3, 3);
+        // Micro-ônibus / bonde DM com embarque & desembarque real (approach -> stop -> board -> depart)
+        const bonde = estadoBondeDM(tempo, eventoAtivo);
+        const busA = lm.a - 11 + bonde.a, busB = lm.b + bonde.b;
+        const paradoOuEmbarque = bonde.fase === "parado" || bonde.fase === "embarque";
+        // Sombra no asfalto
+        quadSolo(ctx, busA + 1, busB + 1, 24, 9.5, 0.25, rgba("#0c0d1b", 0.42));
+        // Cone de farol suave à frente à noite ou chuva
+        if (noite > 0.28 || chuva) {
+          poligono(ctx, [
+            proj(busA + 24, busB + 1, 2.5), proj(busA + 42, busB - 2.5, 0.3),
+            proj(busA + 42, busB + 11.5, 0.3), proj(busA + 24, busB + 8.5, 2.5),
+          ], rgba("#fff3b0", 0.2));
+        }
+        // Carroceria creme/âmbar com faixa azul-petróleo DM
+        caixaIso(ctx, busA, busB, 24, 9.5, 0.9, 11.5, "#fff4dc", "#ffc54d", "#d49428", tema.tinta, 0.78);
+        caixaIso(ctx, busA + 2, busB + 0.8, 20, 7.9, 6.2, 9.6, "#385270", "#6da4c9", "#3c6180", tema.tinta, 0.45);
+        // Faixa azul-petróleo na lateral
+        const f1 = proj(busA + 1, busB + 9.55, 4.4), f2 = proj(busA + 23, busB + 9.55, 4.4);
+        ctx.strokeStyle = "#2b425c"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(f1.x, f1.y); ctx.lineTo(f2.x, f2.y); ctx.stroke();
+        // Unidade de teto / pantógrafo discreto
+        caixaIso(ctx, busA + 7, busB + 2, 10, 5.5, 11.5, 13, "#e4ebf5", "#c2cde0", "#8e9bb0", tema.tinta, 0.45);
+        // Porta lateral acesa em âmbar/creme quente quando aberta
+        if (bonde.portaAberta) {
+          const pPorta = [
+            proj(busA + 13.5, busB + 9.6, 1.0),
+            proj(busA + 20.5, busB + 9.6, 1.0),
+            proj(busA + 20.5, busB + 9.6, 8.8),
+            proj(busA + 13.5, busB + 9.6, 8.8),
+          ];
+          poligono(ctx, pPorta, "#ffe79e", tema.tinta, 0.75);
+          // Vão quente interno / degrau luminoso
+          const pVao = [
+            proj(busA + 15.0, busB + 9.62, 1.6),
+            proj(busA + 19.0, busB + 9.62, 1.6),
+            proj(busA + 19.0, busB + 9.62, 7.6),
+            proj(busA + 15.0, busB + 9.62, 7.6),
+          ];
+          poligono(ctx, pVao, "#fff8dc");
+          // Luz âmbar projetada na calçada da estação e lateral da via
+          quadSolo(ctx, busA + 12.5, busB - 5.5, 9, 5.5, 0.28, rgba("#ffc54d", 0.42));
+          quadSolo(ctx, busA + 12.5, busB + 9.6, 9, 4.5, 0.28, rgba("#ffc54d", 0.32));
+        }
+        // Pisca-alerta âmbar durante parada/embarque
+        if (paradoOuEmbarque && (reduced || quadro % 4 < 2)) {
+          const sigF = proj(busA + 24, busB + 4.5, 3.8);
+          const sigT = proj(busA, busB + 4.5, 3.8);
+          ctx.fillStyle = "#ffae36";
+          ctx.fillRect(sigF.x - 1.5, sigF.y - 1.5, 3, 3);
+          ctx.fillRect(sigT.x - 1.5, sigT.y - 1.5, 3, 3);
+        }
+        // Passageiros pixel-art: desembarcando para a calçada e aguardando/embarcando pela porta aberta
+        const desenharPassageiro = (pa, pb, corRoupa, corPele) => {
+          const pp = proj(pa, pb, 2.2);
+          ctx.fillStyle = rgba("#0d0e1a", 0.38); ctx.fillRect(pp.x - 2.5, pp.y - 0.5, 5, 1.5);
+          ctx.fillStyle = tema.tinta; ctx.fillRect(pp.x - 2, pp.y - 7, 4, 6);
+          ctx.fillStyle = corRoupa; ctx.fillRect(pp.x - 1.5, pp.y - 6, 3, 4);
+          ctx.fillStyle = corPele; ctx.fillRect(pp.x - 1.5, pp.y - 9.5, 3, 3);
+        };
+        if (bonde.desembarcando) {
+          const uDes = limitar(bonde.progresso / 0.68);
+          const da = lm.a + 6 - uDes * 10;
+          const db = lm.b + 10.5 - uDes * 4.5;
+          desenharPassageiro(da, db, "#4fc4b4", "#e69c6d");
+        }
+        if (bonde.embarcando) {
+          const uEmb = limitar((bonde.progresso - 0.32) / 0.68);
+          const ea = a0 + 18 + (lm.a + 6 - (a0 + 18)) * uEmb;
+          const eb = b0 + 7 + (lm.b + 11 - (b0 + 7)) * uEmb;
+          if (uEmb < 0.94) desenharPassageiro(ea, eb, "#e9556e", "#f2b386");
+        } else if (bonde.fase !== "embarque") {
+          // Passageiro aguardando tranquilamente no abrigo
+          desenharPassageiro(a0 + 18, b0 + 7, "#e9556e", "#f2b386");
         }
       } else if (lm.id === "savassi-coreto") {
         // Coreto octogonal clássico com cúpula
@@ -1356,6 +1669,32 @@ const DistritoIso = (() => {
             ctx.fillRect(pp.x, pp.y, 2, 2);
           }
         }
+        // 3 borboletas / passarinhos delicados voando suavemente ao redor dos Ipês e do Coreto
+        const coresAsa = ["#ffd166", "#f29ec4", "#fff7e6"];
+        for (let b = 0; b < 3; b++) {
+          if (reduced) {
+            // Pousados calmamente nas copas dos Ipês em reducedMotion
+            const pa = b === 0 ? lm.a + 22 : b === 1 ? lm.a - 14 : lm.a;
+            const pb = b === 0 ? lm.b - 10 : b === 1 ? lm.b + 17 : lm.b - 6;
+            const bp = proj(pa, pb, z0 + (b === 2 ? 24 : 18.5));
+            ctx.fillStyle = coresAsa[b];
+            ctx.fillRect(Math.round(bp.x - 1), Math.round(bp.y - 1), 2, 2);
+          } else {
+            const ang = tempo * (0.001 + b * 0.00022) + b * 2.1;
+            const pa = lm.a + Math.cos(ang) * (15 + b * 4.5);
+            const pb = lm.b + Math.sin(ang * 1.15) * (13 + b * 3.5);
+            const pz = z0 + 18 + Math.sin(ang * 2.1) * 4 + b * 2.5;
+            const bp = proj(pa, pb, pz);
+            const bater = Math.sin(tempo * 0.014 + b * 1.7) > 0 ? 1.8 : 0.6;
+            ctx.strokeStyle = coresAsa[b];
+            ctx.lineWidth = 1.15;
+            ctx.beginPath();
+            ctx.moveTo(bp.x - 2.6, bp.y - bater);
+            ctx.lineTo(bp.x, bp.y);
+            ctx.lineTo(bp.x + 2.6, bp.y - bater);
+            ctx.stroke();
+          }
+        }
         // Revoada de passarinhos no clique
         if (ev !== null) {
           for (let b = 0; b < 5; b++) {
@@ -1389,25 +1728,38 @@ const DistritoIso = (() => {
         // Estação coberta + telão calmo + pedestal do Hachikō
         const a0 = lm.a - 20, b0 = lm.b - 14;
         caixaIso(ctx, a0, b0, 40, 20, z0, z0 + 20, "#3b4766", "#5c6c91", "#333f5c", tema.tinta, 0.8);
-        // Telão pixel-art animado de forma calma (ZERO flash WCAG!)
+        // Telão pixel-art em perspectiva isométrica 2:1 real exibindo TELEMETRIA REAL da empresa (ZERO flash WCAG!)
+        const tA0 = a0 + 2.5, tW = 35, tZ0 = z0 + 4.5, tZ1 = z0 + 18.5, tH = tZ1 - tZ0;
         const telaPts = [
-          proj(a0 + 4, b0 + 20, z0 + 6),
-          proj(a0 + 36, b0 + 20, z0 + 6),
-          proj(a0 + 36, b0 + 20, z0 + 18),
-          proj(a0 + 4, b0 + 20, z0 + 18),
+          proj(tA0, b0 + 20.1, tZ0),
+          proj(tA0 + tW, b0 + 20.1, tZ0),
+          proj(tA0 + tW, b0 + 20.1, tZ1),
+          proj(tA0, b0 + 20.1, tZ1),
         ];
         const paletaTela = ["#4fe3e3", "#f276b8", "#ffc54d"];
-        const idx = reduced ? 0 : Math.floor(tempo / 3500) % paletaTela.length;
-        const mixT = reduced ? 0 : (tempo % 3500) / 3500;
-        const corTela = misturar(paletaTela[idx], paletaTela[(idx + 1) % paletaTela.length], mixT);
-        poligono(ctx, telaPts, misturar(corTela, "#1d2238", 0.35), tema.tinta, 0.7);
-        const midTela = proj(a0 + 20, b0 + 20, z0 + 12);
-        ctx.fillStyle = rgba("#f2f5ff", 0.7);
-        ctx.fillRect(midTela.x - 9, midTela.y - 2, 18, 2);
-        ctx.fillRect(midTela.x - 5, midTela.y + 1, 10, 2);
+        const idx = reduced ? 0 : Math.floor(tempo / 4500) % paletaTela.length;
+        const mixT = reduced ? 0 : (tempo % 4500) / 4500;
+        const corBordaTela = misturar(paletaTela[idx], paletaTela[(idx + 1) % paletaTela.length], mixT);
+        poligono(ctx, telaPts, "#0e1528", corBordaTela, 1.15);
 
-        // Pedestal e estátua pixel-art do Hachikō
-        const ha = lm.a, hb = lm.b + 18;
+        // Texto e brilho interno projetados na face isométrica (+a => (1, 0.5), +y tela => (0, 1))
+        const oTela = proj(tA0, b0 + 20.15, tZ1);
+        ctx.save();
+        ctx.translate(oTela.x, oTela.y);
+        if (typeof ctx.transform === "function") ctx.transform(1, 0.5, 0, 1, 0, 0);
+        ctx.fillStyle = rgba(corBordaTela, 0.14);
+        ctx.fillRect(1.5, 1.5, tW - 3, tH - 3);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 4.4px monospace";
+        ctx.fillStyle = "#f2f5ff";
+        ctx.fillText(telemetria.linha1, tW * 0.5, tH * 0.34, tW - 3.5);
+        ctx.fillStyle = telemetria.pendencias > 0 ? "#ffc54d" : "#5ce6a5";
+        ctx.fillText(telemetria.linha2, tW * 0.5, tH * 0.72, tW - 3.5);
+        ctx.restore();
+
+        // Pedestal e estátua pixel-art do Hachikō posicionados à frente/direita para nunca cobrir o telão
+        const ha = lm.a + 12, hb = lm.b + 24;
         caixaIso(ctx, ha - 5, hb - 5, 10, 10, z0, z0 + 6, "#b6bccb", "#969eb0", "#697182", tema.tinta, 0.65);
         const hp = proj(ha, hb, z0 + 6);
         // Silhueta reconhecível (cachorro sentado, orelhas pontudas, rabinho enrolado)
@@ -1671,6 +2023,32 @@ const DistritoIso = (() => {
         const sy = ptTopo.y - 18 + bob;
         poligono(ctx, [{ x: ptTopo.x - 6, y: sy - 6 }, { x: ptTopo.x + 6, y: sy - 6 }, { x: ptTopo.x, y: sy + 1 }], tema.ouro, tema.tinta, 1.2);
       }
+      const temMissaoAtiva = (p.ativas || 0) > 0 || (p.trabalhos || 0) > 0;
+      const emReuniao = (Array.isArray(p.membros) ? p.membros.length : (Number(p.membros) || 0)) >= 2
+        || (p.equipe && (p.equipe.size ?? p.equipe.length ?? 0) >= 2)
+        || Boolean(p.reuniao);
+      if (temMissaoAtiva) {
+        const fasePulso = reduced ? 0.6 : (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(tempo * 0.0022 + n)));
+        const pPortaPulso = proj(a0 + aw * 0.5, b0 + bw + 1.5, z0 + 0.25);
+        ctx.strokeStyle = rgba(p.bloqueios > 0 ? "#e0a84a" : "#66e6bf", 0.28 + 0.34 * fasePulso);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(pPortaPulso.x, pPortaPulso.y, 7 + fasePulso * 2.5, 3.2 + fasePulso * 1.1, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (emReuniao) {
+        // Mini-indicador discreto de reunião (canto oposto ao selo !/?/✓ para nunca sobrepor!)
+        const rx = Math.round(ptTopo.x - 18), ry = Math.round(ptTopo.y - 4);
+        ctx.fillStyle = tema.tinta;
+        ctx.fillRect(rx - 8, ry - 4.5, 16, 9);
+        ctx.fillStyle = "#1d2236";
+        ctx.fillRect(rx - 7, ry - 3.5, 14, 7);
+        const faseDot = reduced ? 0 : Math.floor(tempo / 520) % 3;
+        for (let di = 0; di < 3; di++) {
+          ctx.fillStyle = di === faseDot ? "#ffc54d" : "#66e6bf";
+          ctx.fillRect(rx - 4.5 + di * 3.8, ry - 1, 2, 2);
+        }
+      }
       if (p.bloqueios > 0) desenharSelo(ptTopo.x + 18, ptTopo.y - 4, "!", "#e0a84a");
       else if (p.esperas > 0) desenharSelo(ptTopo.x + 18, ptTopo.y - 4, "?", "#ffdd86");
       else if (p.ativas > 0 || p.trabalhos > 0) desenharSelo(ptTopo.x + 18, ptTopo.y - 4, "✓", "#5fc48a");
@@ -1757,6 +2135,176 @@ const DistritoIso = (() => {
         }
       }
       return lista;
+    }
+
+    // --- Pilar 2: Mensageiros temáticos carregando pastinha/pacote pelas calçadas ortogonais ---
+    function gerarMensageiros() {
+      const lista = [];
+      const lotesMap = new Map(layout.lotes.map(l => [l.id, l]));
+      const pares = [];
+      for (const c of conexoes) {
+        if (c && c.de !== c.para && lotesMap.has(c.de) && lotesMap.has(c.para)) {
+          pares.push({ de: c.de, para: c.para, bloqueada: Boolean(c.bloqueada) });
+        }
+      }
+      if (!pares.length && layout.lotes.length >= 2) {
+        const ativos = layout.lotes.filter(l => (l.predio.ativas || 0) > 0 || (l.predio.trabalhos || 0) > 0);
+        const fonte = ativos.length >= 2 ? ativos : layout.lotes;
+        for (let i = 0; i < Math.min(3, fonte.length - 1); i++) {
+          pares.push({ de: fonte[i].id, para: fonte[(i + 1) % fonte.length].id, bloqueada: false });
+        }
+      }
+      for (let i = 0; i < Math.min(4, pares.length); i++) {
+        const par = pares[i];
+        const wps = calcularRotaVan(par.de, par.para, layout);
+        if (wps.length < 2) continue;
+        // Deslocamento sutil para caminhar na borda da calçada ao lado da pista
+        const wpsCalcada = wps.map(pt => ({ a: pt.a, b: Math.max(2, pt.b - 6) }));
+        const u = reduced ? (0.3 + i * 0.17) % 0.9 : (((tempo * 0.00014) + i * 0.29) % 1);
+        const pos = amostrarRota(wpsCalcada, u);
+        if (!pos) continue;
+        const lOrigem = lotesMap.get(par.de);
+        const lDest = lotesMap.get(par.para);
+        lista.push({
+          id: `msg:${i}`,
+          tipo: "mensageiro",
+          nome: `Mensageiro · ${lOrigem?.predio?.nome || "Projeto"} → ${lDest?.predio?.nome || "Projeto"}`,
+          a: pos.a, b: pos.b, dir: pos.dir, i: i + 1,
+          corPacote: hex(lOrigem?.predio?.cor || tema.ouro),
+          bloqueada: par.bloqueada,
+          depth: pos.a + pos.b + 0.65,
+        });
+      }
+      return lista;
+    }
+
+    function desenharMensageiro(msg) {
+      const pt = proj(msg.a, msg.b, 2.2);
+      const x = Math.round(pt.x), y = Math.round(pt.y);
+      const passo = reduced ? 0 : [0, 1, 0, -1][(piso(quadro / 3) + msg.i) % 4];
+      ctx.fillStyle = rgba("#0d0e1a", 0.42);
+      ctx.fillRect(x - 3, y - 1, 6, 2);
+      ctx.fillStyle = tema.tinta;
+      ctx.fillRect(x - 2 + passo * 0.5, y - 3, 2, 3);
+      ctx.fillRect(x + 1 - passo * 0.5, y - 3, 2, 3);
+      ctx.fillStyle = tema.tinta;
+      ctx.fillRect(x - 3, y - 8, 6, 6);
+      ctx.fillStyle = "#fff4dc";
+      ctx.fillRect(x - 2, y - 7, 4, 4);
+      ctx.fillStyle = tema.tinta;
+      ctx.fillRect(x - 2, y - 12, 5, 5);
+      ctx.fillStyle = "#f2b386";
+      ctx.fillRect(x - 1, y - 11, 3, 3);
+      // Pastinha / pacote na cor do prédio de origem
+      const px = msg.dir >= 0 ? x + 2 : x - 6;
+      ctx.fillStyle = tema.tinta;
+      ctx.fillRect(px - 1, y - 7, 6, 5);
+      ctx.fillStyle = msg.corPacote;
+      ctx.fillRect(px, y - 6, 4, 3);
+      ctx.fillStyle = msg.bloqueada ? "#ffdd86" : "#fff4dc";
+      ctx.fillRect(px + 1, y - 6, 2, 1);
+      const tp = paraTela(pt.x, pt.y - 6, cam, largura, altura);
+      return { id: msg.id, tipo: "mensageiro", nome: msg.nome, wx: pt.x, wy: pt.y - 6, cx: tp.x, cy: tp.y, x: tp.x - 10, y: tp.y - 12, w: 20, h: 24, depth: msg.depth };
+    }
+
+    // --- Viaduto elevado discreto + trem pixel-art em Shibuya (b = -14, nunca obstrui prédios nem o Scramble!) ---
+    function desenharViadutoETremShibuya() {
+      if (tema.id !== "shibuya") return;
+      const bVia = -14;
+      const zDeck = 24;
+      const bwVia = 9;
+      // Pilares com vão livre por baixo
+      for (let pa = 24; pa <= layout.maxA - 20; pa += 78) {
+        caixaIso(ctx, pa, bVia + 2, 4, 5, 0, zDeck, "#59637d", "#454f68", "#2d3448", tema.tinta, 0.55);
+      }
+      // Deck elevado e guarda-corpo discreto
+      caixaIso(ctx, 0, bVia, layout.maxA, bwVia, zDeck, zDeck + 3.2, "#4b5570", "#3a435c", "#262c40", tema.tinta, 0.65);
+      // Trilhos claros sutis
+      const tr1a = proj(0, bVia + 2.5, zDeck + 3.3), tr1b = proj(layout.maxA, bVia + 2.5, zDeck + 3.3);
+      const tr2a = proj(0, bVia + 6.5, zDeck + 3.3), tr2b = proj(layout.maxA, bVia + 6.5, zDeck + 3.3);
+      ctx.strokeStyle = rgba("#cfd8eb", 0.55); ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(tr1a.x, tr1a.y); ctx.lineTo(tr1b.x, tr1b.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tr2a.x, tr2a.y); ctx.lineTo(tr2b.x, tr2b.y); ctx.stroke();
+
+      const trem = estadoTremShibuya(tempo);
+      if (!trem.ativo) return;
+      const compVagao = 22, espaco = 2.5;
+      const cabecaA = trem.a * layout.maxA;
+      for (let vi = 0; vi < trem.vagoes; vi++) {
+        const va = trem.direcao > 0
+          ? cabecaA - vi * (compVagao + espaco)
+          : cabecaA + vi * (compVagao + espaco) - compVagao;
+        if (va + compVagao < -4 || va > layout.maxA + 4) continue;
+        const a0 = Math.max(0, va);
+        const a1 = Math.min(layout.maxA, va + compVagao);
+        if (a1 - a0 < 2) continue;
+        caixaIso(ctx, a0, bVia + 1.2, a1 - a0, 6.6, zDeck + 3.4, zDeck + 11.2, "#dce3f0", "#aeb9cf", "#717e99", tema.tinta, 0.55);
+        // Faixa ciano calma de metrô de Shibuya
+        const f1 = proj(a0, bVia + 7.85, zDeck + 5.6), f2 = proj(a1, bVia + 7.85, zDeck + 5.6);
+        ctx.strokeStyle = "#4fe3e3"; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(f1.x, f1.y); ctx.lineTo(f2.x, f2.y); ctx.stroke();
+        // Janelas iluminadas quentes
+        for (let ju = 2.5; ju < a1 - a0 - 3; ju += 5) {
+          const jp = [
+            proj(a0 + ju, bVia + 7.85, zDeck + 7.0),
+            proj(a0 + ju + 3.2, bVia + 7.85, zDeck + 7.0),
+            proj(a0 + ju + 3.2, bVia + 7.85, zDeck + 9.4),
+            proj(a0 + ju, bVia + 7.85, zDeck + 9.4),
+          ];
+          poligono(ctx, jp, "#ffe8a3", tema.tinta, 0.3);
+        }
+        // Farol dianteiro no primeiro vagão
+        if (vi === 0) {
+          const fa = trem.direcao > 0 ? a1 : a0;
+          const fp = proj(fa, bVia + 4.5, zDeck + 6.2);
+          ctx.fillStyle = rgba("#fff4c4", 0.32);
+          ctx.beginPath(); ctx.arc(fp.x, fp.y, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#fff8dc";
+          ctx.fillRect(fp.x - 1.5, fp.y - 1.5, 3, 3);
+        }
+      }
+    }
+
+    // --- Micro-celebração luminosa finita (~2.2s) ---
+    function desenharCelebracoes() {
+      if (!celebracoes.length) return;
+      const cores = ["#ffc54d", "#fff4dc", "#ffe082"];
+      for (const c of celebracoes) {
+        const u = limitar((tempoRelogio - c.inicio) / Math.max(1, c.duracao));
+        if (u >= 1) continue;
+        const lote = layout.lotes.find(l => l.id === c.alvoId);
+        const lm = layout.landmarks.find(l => l.id === c.alvoId);
+        const pt = lote
+          ? proj(lote.cx, lote.cy, lote.h + 24)
+          : lm
+            ? proj(lm.a, lm.b, (lm.h || 20) + 12)
+            : proj(layout.maxA * 0.5, layout.maxB * 0.5, 42);
+        const alpha = reduced ? (u < 0.85 ? 0.72 : (1 - u) / 0.15 * 0.72) : (1 - u * u);
+        if (reduced) {
+          // Estático e calmo em reducedMotion
+          ctx.strokeStyle = rgba("#ffc54d", alpha * 0.65);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 16, 0, Math.PI * 2); ctx.stroke();
+          for (let i = 0; i < 6; i++) {
+            const ang = (i / 6) * Math.PI * 2;
+            ctx.fillStyle = rgba(cores[i % cores.length], alpha);
+            ctx.fillRect(Math.round(pt.x + Math.cos(ang) * 18 - 1.5), Math.round(pt.y + Math.sin(ang) * 12 - 1.5), 3, 3);
+          }
+        } else {
+          ctx.strokeStyle = rgba("#ffc54d", alpha * 0.55);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 8 + u * 26, 0, Math.PI * 2); ctx.stroke();
+          for (let i = 0; i < 14; i++) {
+            const ang = (i / 14) * Math.PI * 2 + 0.2;
+            const raio = 6 + u * (22 + (i % 3) * 9);
+            const sx = pt.x + Math.cos(ang) * raio;
+            const sy = pt.y + Math.sin(ang) * raio * 0.6 - u * 16 + u * u * 12;
+            ctx.fillStyle = rgba(cores[i % cores.length], alpha);
+            const sz = i % 3 === 0 ? 3 : 2;
+            ctx.fillRect(Math.round(sx - sz * 0.5), Math.round(sy - sz * 0.5), sz, sz);
+          }
+        }
+      }
     }
 
     function desenharPedestre(ped) {
@@ -1998,6 +2546,7 @@ const DistritoIso = (() => {
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
 
+      desenharViadutoETremShibuya();
       desenharBaseEChao();
 
       const itens = [];
@@ -2006,6 +2555,7 @@ const DistritoIso = (() => {
       for (const arv of layout.arvores) itens.push({ tipo: "arvore", depth: arv.depth, ref: arv });
       for (const p of layout.postes) itens.push({ tipo: "poste", depth: p.depth, ref: p });
       for (const ped of gerarPedestres()) itens.push({ tipo: "pedestre", depth: ped.depth, ref: ped });
+      for (const msg of gerarMensageiros()) itens.push({ tipo: "mensageiro", depth: msg.depth, ref: msg });
       for (const v of gerarVeiculos()) itens.push({ tipo: "carro", depth: v.depth, ref: v });
 
       const ordenados = ordenarProfundidade(itens);
@@ -2024,12 +2574,15 @@ const DistritoIso = (() => {
           desenharPoste(it.ref);
         } else if (it.tipo === "pedestre") {
           atores.push(desenharPedestre(it.ref));
+        } else if (it.tipo === "mensageiro") {
+          atores.push(desenharMensageiro(it.ref));
         } else if (it.tipo === "carro") {
           atores.push(desenharCarro(it.ref));
         }
       }
 
       desenharConexoes();
+      desenharCelebracoes();
 
       for (const pl of placas) {
         desenharPlaca(pl.placaPos.x, pl.placaPos.y, pl.nome, pl.cor, pl.atual);
@@ -2046,11 +2599,122 @@ const DistritoIso = (() => {
     areas.atores = atores;
     areas.layout = layout;
     areas.semaforo = semaf;
+    areas.telemetria = telemetria;
     if (layout.praca) {
       const lw = proj(layout.praca.lagoA0 + layout.praca.lagoAw * 0.5, layout.praca.lagoB0 + layout.praca.lagoBw * 0.5, 2.5);
       areas.lagoMundo = { wx: lw.x, wy: lw.y };
     }
     return areas;
+  }
+
+  // --- Pilar 3: Exportação 'Cartão Postal PNG' (1600x900, 100% offline, zero tainted canvas) ---
+  function gerarCartaoPostal(opcoes = {}) {
+    const L = 1600, A = 900;
+    const temaObj = obterTema(opcoes.tema || opcoes.dados?.tema);
+    const dados = opcoes.dados || {};
+    const tempo = Math.max(0, Number(opcoes.tempo) || 0);
+    const reduced = Boolean(opcoes.reducedMotion);
+    const empresa = String(opcoes.empresa || "Firmópolis").trim() || "Firmópolis";
+    const horarioTexto = String(opcoes.horarioTexto || dados?.ceu?.hora || "").trim();
+    const climaTexto = String(opcoes.climaTexto || dados?.clima || "").trim();
+    const telemetria = resumirTelemetriaReal(dados);
+
+    const criarCanvas = typeof opcoes.criarCanvas === "function"
+      ? opcoes.criarCanvas
+      : (w, h) => {
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          return c;
+        };
+    const canvas = criarCanvas(L, A);
+    const ctx = canvas.getContext("2d");
+
+    // Fundo grafite DESIGN.md
+    ctx.fillStyle = "#14141A";
+    ctx.fillRect(0, 0, L, A);
+
+    // Renderiza a cena completa na janela superior do postal (1552 x 768)
+    const padX = 24, padTop = 24, rodapeH = 84;
+    const cenaW = L - padX * 2;
+    const cenaH = A - padTop - rodapeH - 12;
+    const layout = calcularLayout(dados.predios || [], { atual: dados.atual, tema: temaObj.id });
+    const camPostal = criarCamera();
+    enquadrarCamera(camPostal, layout.bounds, cenaW, cenaH);
+
+    ctx.save();
+    if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function" && typeof ctx.clip === "function") {
+      ctx.beginPath();
+      ctx.rect(padX, padTop, cenaW, cenaH);
+      ctx.clip();
+    }
+    ctx.translate(padX, padTop);
+    desenhar(ctx, cenaW, cenaH, dados, tempo, { tema: temaObj.id, camera: camPostal, reducedMotion: reduced });
+    ctx.restore();
+
+    // Moldura elegante grafite / âmbar (#14141A / #FFC54D) + cantoneiras pixel-art
+    ctx.strokeStyle = "#FFC54D";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(padX, padTop, cenaW, cenaH);
+    ctx.strokeStyle = "rgba(255, 197, 77, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(10, 10, L - 20, A - 20);
+
+    const cantos = [
+      [8, 8, 1, 1],
+      [L - 8, 8, -1, 1],
+      [8, A - 8, 1, -1],
+      [L - 8, A - 8, -1, -1],
+    ];
+    ctx.fillStyle = "#FFC54D";
+    for (const [cx, cy, sx, sy] of cantos) {
+      ctx.fillRect(cx + (sx < 0 ? -18 : 0), cy + (sy < 0 ? -4 : 0), 18, 4);
+      ctx.fillRect(cx + (sx < 0 ? -4 : 0), cy + (sy < 0 ? -18 : 0), 4, 18);
+    }
+
+    // Faixa de rodapé nítida
+    const ry = A - rodapeH - 12;
+    ctx.fillStyle = "#14141A";
+    ctx.fillRect(padX, ry, cenaW, rodapeH);
+    ctx.fillStyle = "#FFC54D";
+    ctx.fillRect(padX, ry, cenaW, 2);
+
+    ctx.textBaseline = "middle";
+    // Esquerda: empresa real + distrito
+    ctx.textAlign = "left";
+    ctx.font = "bold 26px Figtree, sans-serif";
+    ctx.fillStyle = "#FFF4DC";
+    ctx.fillText(empresa, padX + 20, ry + 32);
+    ctx.font = "600 17px Figtree, sans-serif";
+    ctx.fillStyle = "#FFC54D";
+    ctx.fillText(temaObj.nome, padX + 20, ry + 62);
+
+    // Centro: hora, clima e telemetria real
+    const projTxt = `${telemetria.projetos} ${telemetria.projetos === 1 ? "projeto" : "projetos"}`;
+    const entrTxt = `${telemetria.entregas} ${telemetria.entregas === 1 ? "entrega" : "entregas"}`;
+    const meta1 = [horarioTexto, climaTexto].filter(Boolean).join(" · ");
+    const meta2 = `${projTxt} · ${entrTxt}` + (telemetria.pendencias > 0 ? ` · !${telemetria.pendencias}` : "");
+    ctx.textAlign = "center";
+    ctx.font = "600 16px Figtree, sans-serif";
+    ctx.fillStyle = "#C9C5D4";
+    ctx.fillText(meta1 || temaObj.nome, L * 0.5, ry + 31);
+    ctx.font = "bold 18px monospace";
+    ctx.fillStyle = "#FFF4DC";
+    ctx.fillText(meta2, L * 0.5, ry + 60);
+
+    // Direita: selo discreto Firmópolis · Mundo 2:1
+    ctx.textAlign = "right";
+    ctx.font = "bold 16px monospace";
+    ctx.fillStyle = "#FFC54D";
+    ctx.fillText("Firmópolis · Mundo 2:1", L - padX - 20, ry + 46);
+
+    return {
+      canvas,
+      largura: L,
+      altura: A,
+      arquivo: `firmopolis-postal-${temaObj.id}.png`,
+      telemetria,
+    };
   }
 
   return {
@@ -2064,7 +2728,14 @@ const DistritoIso = (() => {
     listarLandmarks,
     calcularRotaVan,
     estadoSemaforo,
+    estadoBondeDM,
+    estadoBarcoPampulha,
+    estadoTremShibuya,
+    resumirTelemetriaReal,
     dispararInteracao,
+    dispararCelebracao,
+    listarCelebracoes,
+    gerarCartaoPostal,
     alturaPredio,
     criarCamera,
     enquadrarCamera,

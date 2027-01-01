@@ -24,15 +24,19 @@ body:has(#cidade[open]) { overflow:hidden; }
 #cid-vista { display:block; width:100%; image-rendering:pixelated; background:var(--lateral); cursor:pointer; }
 #cid-vista.cid-vista-iso { height:380px; image-rendering:auto; cursor:grab; touch-action:none; }
 #cid-vista.cid-vista-iso.cid-arrastando { cursor:grabbing; }
-#cid-mapa-barra { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; padding:6px 12px; background:var(--campo); border-bottom:2px solid var(--borda); max-width:100%; min-width:0; }
-.cid-mapa-grupo { display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0; max-width:100%; }
-.cid-mapa-bt { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:36px; min-width:36px; padding:4px 9px; background:var(--cartao2); color:var(--texto); border:2px solid var(--borda-forte); border-radius:4px; font:600 12px/1.2 Figtree,sans-serif; cursor:pointer; white-space:nowrap; }
+#cid-mapa-barra { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; padding:5px 10px; background:var(--campo); border-bottom:2px solid var(--borda); max-width:100%; min-width:0; }
+.cid-mapa-grupo { display:flex; flex-wrap:wrap; align-items:center; gap:3px; min-width:0; max-width:100%; }
+.cid-mapa-bt { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:34px; min-width:32px; padding:4px 7px; background:var(--cartao2); color:var(--texto); border:2px solid var(--borda-forte); border-radius:4px; font:600 11.5px/1.2 Figtree,sans-serif; cursor:pointer; white-space:nowrap; }
 .cid-mapa-bt:hover { background:var(--cartao3); color:var(--creme); border-color:var(--creme); }
 .cid-mapa-bt[aria-pressed="true"] { background:var(--cartao3); color:var(--creme); border-color:var(--destaque); box-shadow:inset 0 -2px var(--destaque); }
 .cid-mapa-bt:focus-visible, #cid-vista:focus-visible { outline:2px solid var(--creme); outline-offset:-2px; }
-.cid-ico { width:16px; height:16px; flex:0 0 16px; filter:drop-shadow(0 0 1px rgb(255 244 220 / 68%)) brightness(1.18); transition:transform 180ms ease, filter 180ms ease; }
+.cid-ico { width:14px; height:14px; flex:0 0 14px; filter:drop-shadow(0 0 1px rgb(255 244 220 / 68%)) brightness(1.18); transition:transform 180ms ease, filter 180ms ease; }
 .cid-mapa-bt:hover .cid-ico, .cid-mapa-bt[aria-pressed="true"] .cid-ico { transform:scale(1.12); filter:drop-shadow(0 0 3px rgb(255 197 77 / 78%)) brightness(1.25); }
-.cid-cam-bt { font:700 18px/1 var(--fonte-pixel); padding-inline:8px; }
+.cid-cam-bt { font:700 17px/1 var(--fonte-pixel); padding-inline:6px; }
+@media (min-width:960px) {
+  #cid-mapa-barra { flex-wrap:nowrap; gap:6px; padding:5px 10px; }
+  .cid-mapa-grupo { flex-wrap:nowrap; gap:3px; flex-shrink:0; }
+}
 .cid-tooltip { position:absolute; left:12px; bottom:12px; z-index:4; width:min(290px,calc(100% - 24px)); max-width:calc(100% - 24px); padding:10px 12px; background:rgb(20 20 26 / 94%); color:var(--texto); border:2px solid var(--borda-forte); border-radius:6px; box-shadow:0 8px 24px rgb(0 0 0 / 45%); display:grid; gap:6px; }
 .cid-tip-topo { display:flex; align-items:center; gap:6px; min-width:0; }
 .cid-tip-topo strong { color:var(--creme); font:600 14px/1.2 Figtree,sans-serif; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -109,10 +113,11 @@ body:has(#cidade[open]) { overflow:hidden; }
   #cidade h2 { font-size:17px; }
   #cid-tempo { font-size:12px; }
   #cidade button, #cid-rua button { min-height:48px; }
-  #cid-mapa-barra { padding:8px 12px; gap:8px; }
+  #cid-mapa-barra { padding:8px 10px; gap:6px; }
   #cid-mapa-barra button, #cid-rua button { min-height:48px; min-width:48px; }
-  .cid-mapa-grupo { flex:1 1 auto; }
-  .cid-mapa-bt { padding:8px 12px; font-size:13px; }
+  .cid-mapa-grupo { flex:1 1 auto; gap:4px; }
+  .cid-mapa-bt { padding:8px 10px; font-size:12.5px; }
+  .cid-ico { width:16px; height:16px; flex:0 0 16px; }
   #cid-vista.cid-vista-iso { height:296px; }
   .cid-tooltip { left:8px; bottom:8px; width:calc(100% - 16px); max-width:calc(100% - 16px); }
   #cidade #cid-tip-entrar { min-height:48px; width:100%; }

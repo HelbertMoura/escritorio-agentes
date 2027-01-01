@@ -273,6 +273,7 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "icones/move/music.svg": "image/svg+xml",
     "icones/move/zoom-in.svg": "image/svg+xml",
     "icones/move/refresh.svg": "image/svg+xml",
+    "icones/move/camera.svg": "image/svg+xml",
     "sala_projeto.js": "text/javascript; charset=utf-8",
     "missoes.js": "text/javascript; charset=utf-8",
     "cidade_sync.js": "text/javascript; charset=utf-8",

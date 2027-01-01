@@ -43,6 +43,9 @@ function criarCtxMock() {
       const stops = [];
       return { stops, addColorStop(p, c) { stops.push([p, c]); } };
     },
+    rect() {},
+    clip() {},
+    rotate() {},
     measureText(t) { return { width: String(t).length * 5.2 }; },
     fillText(t, x, y) { textos.push([String(t), Math.round(x), Math.round(y), ctx.fillStyle]); },
     clearRect() {},
@@ -382,6 +385,7 @@ function criarAudioCtxMock() {
     trocando: false, estadoAndar: "principal",
     Missoes: require("./static/missoes.js"), Farol: require("./static/farol.js"),
     addEventListener() {}, ResizeObserver: class { observe() {} }, cancelAnimationFrame() {},
+    setTimeout: () => 1, clearTimeout() {},
     Andar: { atual: "principal", geracao: 0, perfil: () => ({ noSaguao: false }) },
     chaveContaFavoritos: () => "/inst/ana", podeExibirRecepcao: () => true,
   };
@@ -404,29 +408,39 @@ function criarAudioCtxMock() {
   assert.match(comandoSrc, /if\s*\(\s*ponteirosAtivos\.size\s*===\s*1\s*\)\s*\{\s*suprimirClique\s*=\s*false;/);
 }
 
-// 13) Whitelist ARQUIVOS, ?v=184 uniforme, CREDITS.txt, CSP-safe e static/distrito.js intacto
+// 13) Whitelist ARQUIVOS, ?v=185 uniforme, CREDITS.txt, CSP-safe e static/distrito.js intacto
 {
   const esc = fs.readFileSync(path.join(__dirname, "escritorio.py"), "utf8");
   assert.match(esc, /"distrito_iso\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
   assert.match(esc, /"distrito_audio\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
-  const svgs = ["map", "stack", "moon", "mountain", "sparkles", "eye", "music", "zoom-in", "refresh"];
+  const svgs = ["map", "stack", "moon", "mountain", "sparkles", "eye", "music", "zoom-in", "refresh", "camera"];
   for (const s of svgs) {
     assert.match(esc, new RegExp(`"icones/move/${s}\\.svg"\\s*:\\s*"image/svg\\+xml"`), `SVG ${s}.svg deve estar em ARQUIVOS`);
     assert.ok(fs.existsSync(path.join(__dirname, "static/icones/move", `${s}.svg`)), `arquivo ${s}.svg deve existir`);
   }
-  assert.ok(fs.existsSync(path.join(__dirname, "static/icones/move/CREDITS.txt")), "CREDITS.txt deve existir");
+  const credits = fs.readFileSync(path.join(__dirname, "static/icones/move/CREDITS.txt"), "utf8");
+  assert.ok(credits.includes("camera"), "CREDITS.txt deve listar camera");
+  const cameraSvg = fs.readFileSync(path.join(__dirname, "static/icones/move/camera.svg"), "utf8");
+  assert.ok(cameraSvg.includes("#bfe4fc") && cameraSvg.includes("#fffdfc"), "camera.svg deve ter corpo claro e flash de alto contraste");
+  assert.ok(!/<script|https?:\/\/(?!www\.w3\.org\/2000\/svg|frommove\.com)/i.test(cameraSvg), "camera.svg deve ser limpo e offline");
   const refreshSvg = fs.readFileSync(path.join(__dirname, "static/icones/move/refresh.svg"), "utf8");
   assert.ok(!/stroke\s*=\s*["']#591337["']/i.test(refreshSvg), "refresh.svg não deve usar stroke escuro #591337 sobre fundo grafite");
+
+  const instalar = fs.readFileSync(path.join(__dirname, "instalar.sh"), "utf8");
+  assert.ok(instalar.includes("static/icones/move/*.svg") && instalar.includes("static/icones/move/CREDITS.txt"), "instalar.sh deve copiar todos os SVGs e CREDITS.txt");
 
   const diffDistrito = execSync("git diff --stat static/distrito.js", { cwd: __dirname, encoding: "utf8" }).trim();
   assert.equal(diffDistrito, "", "static/distrito.js NÃO pode ser alterado");
 
   const html = fs.readFileSync(path.join(__dirname, "static/index.html"), "utf8");
-  assert.ok(html.includes('src="distrito_iso.js?v=184"'));
-  assert.ok(html.includes('src="distrito_audio.js?v=184"'));
-  assert.ok(html.includes('href="comando.css?v=184"'));
-  assert.ok(html.includes('src="comando.js?v=184"'));
-  assert.ok(!/\?v=183\b/.test(html), "não deve sobrar nenhum ?v=183 em index.html");
+  assert.ok(html.includes('src="distrito_iso.js?v=185"'));
+  assert.ok(html.includes('src="distrito_audio.js?v=185"'));
+  assert.ok(html.includes('href="comando.css?v=185"'));
+  assert.ok(html.includes('src="comando.js?v=185"'));
+  assert.ok(html.includes('id="cid-iso-postal"'));
+  assert.ok(html.includes('src="icones/move/camera.svg?v=185"'));
+  const versoes = [...new Set(html.match(/\?v=\d+/g) || [])];
+  assert.deepEqual(versoes, ["?v=185"], "TODOS os ?v= em index.html devem ser exatamente ?v=185");
   assert.ok(!/\bstyle\s*=/i.test(html.split('id="cidade"')[1].split("</dialog>")[0]), "modal #cidade não deve ter style= inline");
 
   for (const arq of ["static/distrito_iso.js", "static/distrito_audio.js"]) {
@@ -436,4 +450,286 @@ function criarAudioCtxMock() {
   }
 }
 
-console.log("DistritoIso Onda 2 OK — 5 P2s, landmarks dos 3 distritos, Scramble, interações, Follow Camera, DistritoAudio, Move Icons, ?v=184 e CSP/whitelist.");
+// 14) Onda 3 — Pilar 1.1: estadoBondeDM(t, interacaoAtiva)
+{
+  const fasesVistas = new Set();
+  let viuPortaAberta = false, viuEmbarque = false, viuDesembarque = false;
+  for (let t = 0; t < 16000; t += 250) {
+    const st = DistritoIso.estadoBondeDM(t, null);
+    assert.ok(["circulando", "aproximando", "parado", "embarque", "partindo"].includes(st.fase));
+    assert.ok(Number.isFinite(st.a) && Number.isFinite(st.b) && Number.isFinite(st.progresso));
+    assert.ok(st.dir === 1 || st.dir === -1);
+    fasesVistas.add(st.fase);
+    if (st.portaAberta) viuPortaAberta = true;
+    if (st.embarcando) viuEmbarque = true;
+    if (st.desembarcando) viuDesembarque = true;
+  }
+  assert.deepEqual([...fasesVistas].sort(), ["aproximando", "circulando", "embarque", "parado", "partindo"], "bonde DM deve percorrer todas as 5 fases");
+  assert.equal(viuPortaAberta, true);
+  assert.equal(viuEmbarque, true);
+  assert.equal(viuDesembarque, true);
+
+  // Interação clicada em dm-estacao aciona aproximação -> parado -> embarque rapidamente
+  const evEst = DistritoIso.dispararInteracao({ id: "dm-estacao" }, 1000);
+  const stAprox = DistritoIso.estadoBondeDM(1200, evEst);
+  const stEmb = DistritoIso.estadoBondeDM(1000 + Math.round(evEst.duracao * 0.55), evEst);
+  assert.equal(stAprox.fase, "aproximando");
+  assert.equal(stEmb.fase, "embarque");
+  assert.equal(stEmb.portaAberta, true);
+  assert.equal(stEmb.a, 0, "durante embarque o bonde deve estar alinhado ao abrigo (a=0)");
+
+  // Render em DM na fase de embarque sem erro
+  const m = criarCtxMock();
+  DistritoIso.desenhar(m.ctx, 800, 420, { predios: [{ id: "a", nome: "Core", estilo: "oficina", cor: "#eb7957", entregas: 4 }] }, 1000 + Math.round(evEst.duracao * 0.55), { tema: "dm", interacaoAtiva: evEst });
+  assert.equal(m.getPilha(), 0);
+}
+
+// 15) Onda 3 — Pilar 1.2: estadoBarcoPampulha(t, reduzido) + wake + modo reduzido estável
+{
+  const s0 = DistritoIso.estadoBarcoPampulha(0, false);
+  const s1 = DistritoIso.estadoBarcoPampulha(2500, false);
+  assert.notEqual(s0.a, s1.a, "barquinho deve avançar com o tempo");
+  assert.ok(s1.speed > 0, "speed deve ser > 0 em movimento");
+  assert.ok(s1.wake.length >= 6, "wake deve conter histórico de posições");
+  for (let i = 1; i < s1.wake.length; i++) {
+    assert.ok(s1.wake[i].idade > s1.wake[i - 1].idade, "wake deve estar ordenado por idade crescente");
+    assert.ok(s1.wake[i].largura >= s1.wake[i - 1].largura, "wake deve alargar com a idade");
+  }
+  // Trajetória estritamente dentro da área visível livre da lagoa (sem encostar nas bordas nem na Igrejinha)
+  for (let t = 0; t < 20000; t += 400) {
+    const st = DistritoIso.estadoBarcoPampulha(t, false);
+    assert.ok(st.a > 0.25 && st.a < 0.90, `barco fora da margem horizontal: ${st.a}`);
+    assert.ok(st.b > 0.42 && st.b < 0.90, `barco fora da margem vertical/Igrejinha: ${st.b}`);
+  }
+  // Modo reduzido deve ser 100% estável
+  const rA = DistritoIso.estadoBarcoPampulha(0, true);
+  const rB = DistritoIso.estadoBarcoPampulha(9999, true);
+  assert.equal(rA.speed, 0);
+  assert.deepEqual(rA, rB, "estadoBarcoPampulha com reduzido=true deve congelar de forma determinística");
+
+  // Render em Savassi (barquinho + reflexo + wake + borboletas) sem erro
+  const m = criarCtxMock();
+  DistritoIso.desenhar(m.ctx, 800, 420, { predios: [{ id: "a", nome: "Sav", estilo: "jardim", cor: "#48b993", entregas: 3 }] }, 2500, { tema: "savassi" });
+  assert.equal(m.getPilha(), 0);
+}
+
+// 16) Onda 3 — Pilar 1.3: estadoTremShibuya(t) + resumirTelemetriaReal(dados)
+{
+  let viuAtivo = false, viuPausa = false;
+  for (let t = 0; t < 18000; t += 500) {
+    const tr = DistritoIso.estadoTremShibuya(t);
+    assert.ok(tr.vagoes >= 3 && tr.vagoes <= 4);
+    assert.ok(tr.direcao === 1 || tr.direcao === -1);
+    assert.ok(Number.isFinite(tr.a) && Number.isFinite(tr.b));
+    if (tr.ativo) viuAtivo = true;
+    else viuPausa = true;
+  }
+  assert.equal(viuAtivo, true, "trem elevado deve circular durante parte do ciclo");
+  assert.equal(viuPausa, true, "trem elevado deve ter intervalo calmo");
+
+  const dadosReais = {
+    predios: [
+      { id: "p1", nome: "API", membros: ["ana", "bia"], entregas: 4, bloqueios: 1, esperas: 0 },
+      { id: "p2", nome: "Web", membros: ["bia", "leo"], entregas: 3, bloqueios: 0, esperas: 2 },
+    ],
+  };
+  const tel = DistritoIso.resumirTelemetriaReal(dadosReais);
+  assert.equal(tel.projetos, 2);
+  assert.equal(tel.agentes, 3, "membros devem ser desduplicados (ana, bia, leo)");
+  assert.equal(tel.entregas, 7);
+  assert.equal(tel.pendencias, 3);
+  assert.equal(tel.linha1, "2 PROJ · 3 AG");
+  assert.equal(tel.linha2, "7 ENTR · !3");
+
+  const telOk = DistritoIso.resumirTelemetriaReal({ predios: [{ id: "p1", membros: ["ana"], entregas: 2, bloqueios: 0, esperas: 0 }] });
+  assert.equal(telOk.linha2, "2 ENTR · OK");
+
+  // Regressão: em M.cidade(), p.bloqueios já inclui p.esperas -> nunca duplicar contagem
+  const telSemDuplicar = DistritoIso.resumirTelemetriaReal({
+    predios: [
+      { id: "p1", membros: ["a"], entregas: 0, bloqueios: 2, esperas: 1 },
+      { id: "p2", membros: ["b"], entregas: 0, bloqueios: 1, esperas: 1 },
+    ],
+  });
+  assert.equal(telSemDuplicar.pendencias, 3, "não deve somar esperas duas vezes quando bloqueios já as inclui");
+  assert.equal(telSemDuplicar.linha2, "0 ENTR · !3");
+
+  const telVazio = DistritoIso.resumirTelemetriaReal({ predios: [] });
+  assert.deepEqual(telVazio, { projetos: 0, agentes: 0, entregas: 0, pendencias: 0, linha1: "0 PROJ · 0 AG", linha2: "0 ENTR · OK" });
+
+  // Render em Shibuya exibe telemetria real no telão sem erro
+  const m = criarCtxMock();
+  const res = DistritoIso.desenhar(m.ctx, 800, 420, { ...dadosReais, ceu: { h: 21, escuro: 0.85 } }, 3000, { tema: "shibuya" });
+  assert.equal(m.getPilha(), 0);
+  assert.ok(m.textos.some(tx => tx[0] === "2 PROJ · 3 AG"), "telão deve exibir linha1 real");
+  assert.ok(m.textos.some(tx => tx[0] === "7 ENTR · !3"), "telão deve exibir linha2 real");
+  assert.deepEqual(res.telemetria, tel);
+}
+
+// 17) Onda 3 — Pilar 2: Mensageiros nas calçadas, atividade/reunião e micro-celebração finita
+{
+  const cel = DistritoIso.dispararCelebracao("p1", 1000);
+  assert.equal(cel.alvoId, "p1");
+  assert.equal(cel.duracao, 2200);
+  assert.ok(DistritoIso.listarCelebracoes(1500).some(c => c.id === cel.id), "celebração deve estar ativa em +500ms");
+  assert.equal(DistritoIso.listarCelebracoes(3500).some(c => c.id === cel.id), false, "celebração deve encerrar após ~2.2s");
+
+  const dadosFluxo = {
+    predios: [
+      { id: "p1", nome: "Core", estilo: "oficina", cor: "#eb7957", membros: ["ana", "bia"], ativas: 2, entregas: 3 },
+      { id: "p2", nome: "App", estilo: "torre", cor: "#648be1", membros: ["leo"], ativas: 1, entregas: 5 },
+    ],
+    conexoes: [{ de: "p1", para: "p2", bloqueada: false }],
+  };
+  const m = criarCtxMock();
+  const areas = DistritoIso.desenhar(m.ctx, 800, 420, dadosFluxo, 1500, { tema: "dm", celebracao: cel });
+  assert.equal(m.getPilha(), 0);
+  assert.ok(areas.atores.some(a => a.tipo === "mensageiro"), "mensageiro temático deve aparecer com conexões ativas");
+  // Reduced motion mantém celebração estática/calma
+  const rA = criarCtxMock(), rB = criarCtxMock();
+  DistritoIso.desenhar(rA.ctx, 640, 360, dadosFluxo, 1200, { tema: "dm", reducedMotion: true, celebracao: cel });
+  DistritoIso.desenhar(rB.ctx, 640, 360, dadosFluxo, 1800, { tema: "dm", reducedMotion: true, celebracao: cel });
+  assert.deepEqual(rA.ops, rB.ops, "micro-celebração em reducedMotion deve permanecer calma/estática");
+}
+
+// 18) Onda 3 — Pilar 3: gerarCartaoPostal(opcoes) headless 1600x900
+{
+  for (const tema of ["dm", "savassi", "shibuya"]) {
+    let dimensoes = null;
+    const mockPostal = criarCtxMock();
+    const res = DistritoIso.gerarCartaoPostal({
+      dados: {
+        predios: [
+          { id: "p1", nome: "Core", estilo: "oficina", cor: "#eb7957", membros: ["a", "b"], entregas: 4, ativas: 1 },
+          { id: "p2", nome: "App", estilo: "torre", cor: "#648be1", membros: ["c"], entregas: 2, bloqueios: 1 },
+        ],
+        ceu: { h: 17.5, escuro: 0.25, hora: "17:30" },
+        clima: "limpo",
+      },
+      tema,
+      tempo: 2000,
+      empresa: "DM Lab",
+      horarioTexto: "17:30",
+      climaTexto: "Céu limpo",
+      criarCanvas: (w, h) => {
+        dimensoes = { w, h };
+        return { width: w, height: h, getContext: () => mockPostal.ctx };
+      },
+    });
+    assert.deepEqual(dimensoes, { w: 1600, h: 900 });
+    assert.equal(res.largura, 1600);
+    assert.equal(res.altura, 900);
+    assert.equal(res.arquivo, `firmopolis-postal-${tema}.png`);
+    assert.equal(res.telemetria.projetos, 2);
+    assert.equal(res.telemetria.entregas, 6);
+    assert.ok(mockPostal.textos.some(t => t[0] === "DM Lab"), "postal deve exibir nome real da empresa");
+    assert.ok(mockPostal.textos.some(t => t[0] === "Firmópolis · Mundo 2:1"), "postal deve exibir selo discreto");
+    assert.ok(mockPostal.textos.some(t => t[0].includes("2 projetos · 6 entregas")), "postal deve exibir telemetria real");
+    assert.equal(mockPostal.getPilha(), 0);
+  }
+}
+
+// 19) Onda 3 — Pilar 4: Atalhos ergonômicos 1/2/3/f/m/r/p/Escape em comando.js + bloqueio em campos editáveis
+{
+  const storage = new Map();
+  const elementos = new Map();
+  const el = id => ({
+    id, hidden: id === "cid-tooltip", open: id === "cidade", style: {}, dataset: {}, tagName: "DIV", filhos: [],
+    classList: { toggle() {}, add() {}, remove() {} },
+    append(...f) { this.filhos.push(...f); },
+    replaceChildren(...f) { this.filhos = f; },
+    setAttribute() {}, removeAttribute() {}, reset() {},
+    querySelector: () => null, querySelectorAll: () => [],
+    getContext: () => criarCtxMock().ctx,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 380 }),
+    addEventListener(nome, fn) { this[nome] = fn; },
+    click() { this._clicado = true; },
+    clientWidth: 640, clientHeight: 380, width: 640, height: 380,
+  });
+  let postalCriado = 0;
+  let audioToggle = 0;
+  const doc = {
+    hidden: false,
+    activeElement: null,
+    createElement: tag => {
+      const e = el("tmp-" + tag);
+      e.tagName = String(tag).toUpperCase();
+      e.getContext = () => criarCtxMock().ctx;
+      e.toDataURL = () => { postalCriado++; return "data:image/png;base64,AA=="; };
+      return e;
+    },
+    getElementById(id) {
+      if (!elementos.has(id)) elementos.set(id, el(id));
+      return elementos.get(id);
+    },
+    addEventListener(nome, fn) { this[nome] = fn; },
+  };
+  const audioMock = {
+    alternar() { audioToggle++; return audioToggle % 2 === 1; },
+    desativar() {}, definirTema() {}, atualizarAmbiente() {}, tocarEfeito() {},
+    TRILHAS: { dm: { nome: "Lo-fi" }, savassi: { nome: "Bossa" }, shibuya: { nome: "City-Pop" } },
+  };
+  const ctxVm = {
+    window: { DistritoIso, DistritoAudio: audioMock, Gargalos: require("./static/gargalos.js"), matchMedia: () => ({ matches: false }) },
+    document: doc, $: doc.getElementById,
+    elem: (tag, cls, txt) => ({ tag, cls, textContent: txt, ...el("el") }),
+    localStorage: {
+      getItem: k => storage.has(k) ? storage.get(k) : null,
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: k => storage.delete(k),
+    },
+    mundo: {}, config: { previa: false, base: "/inst", empresa: "DM Lab" }, estado: { usuario: "ana" },
+    Ceu: { agora: () => ({ hora: "12:00", periodo: "Dia", h: 12, escuro: 0 }) },
+    Clima: { tipo: () => "limpo", texto: () => "Limpo" },
+    trocando: false, estadoAndar: "principal",
+    Missoes: require("./static/missoes.js"), Farol: require("./static/farol.js"),
+    addEventListener() {}, ResizeObserver: class { observe() {} }, cancelAnimationFrame() {},
+    setTimeout: () => 1, clearTimeout() {},
+    Andar: { atual: "principal", geracao: 0, perfil: () => ({ noSaguao: false }) },
+    chaveContaFavoritos: () => "/inst/ana", podeExibirRecepcao: () => true,
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "static/comando.js"), "utf8"), ctxVm);
+  const dlgEl = doc.getElementById("cidade");
+  const dispararKey = (key, targetTag = "DIV", extra = {}) => {
+    let prevenido = false;
+    dlgEl.keydown({
+      key,
+      ctrlKey: false, metaKey: false, altKey: false,
+      target: { tagName: targetTag, isContentEditable: Boolean(extra.isContentEditable) },
+      stopPropagation() {},
+      preventDefault() { prevenido = true; },
+      ...extra,
+    });
+    return prevenido;
+  };
+
+  // Ignora totalmente dentro de INPUT, TEXTAREA, SELECT e contentEditable
+  for (const tag of ["INPUT", "TEXTAREA", "SELECT"]) {
+    assert.equal(dispararKey("2", tag), false, `atalho '2' deve ser ignorado em <${tag}>`);
+    assert.equal(dispararKey("p", tag), false, `atalho 'p' deve ser ignorado em <${tag}>`);
+  }
+  assert.equal(dispararKey("3", "DIV", { isContentEditable: true }), false, "atalho '3' deve ser ignorado em contentEditable");
+  assert.equal(storage.get("firmopolis:cidade:tema"), undefined);
+
+  // Atalhos ativos fora de campos editáveis
+  assert.equal(dispararKey("2"), true);
+  assert.equal(storage.get("firmopolis:cidade:tema"), "savassi");
+  assert.equal(dispararKey("3"), true);
+  assert.equal(storage.get("firmopolis:cidade:tema"), "shibuya");
+  assert.equal(dispararKey("1"), true);
+  assert.equal(storage.get("firmopolis:cidade:tema"), "dm");
+  assert.equal(dispararKey("m"), true);
+  assert.equal(audioToggle, 1);
+  assert.equal(dispararKey("f"), true);
+  assert.equal(dispararKey("r"), true);
+  assert.equal(dispararKey("p"), true);
+  assert.equal(postalCriado, 1, "tecla 'p' deve gerar o cartão postal PNG");
+
+  // Escape fecha tooltip antes de fechar o modal
+  doc.getElementById("cid-tooltip").hidden = false;
+  assert.equal(dispararKey("Escape"), true);
+  assert.equal(doc.getElementById("cid-tooltip").hidden, true, "Escape deve fechar tooltip antes do modal");
+  assert.equal(dlgEl.open, true, "modal deve continuar aberto ao fechar tooltip com Escape");
+}
+
+console.log("DistritoIso Onda 3 OK — Bonde DM, Pedalinho Pampulha + wake/reflexo, Trem Shibuya + telão real, fluxo vivo, celebração finita, Postal PNG 1600x900, atalhos ergonômicos, camera.svg, ?v=185 e CSP/whitelist.");
