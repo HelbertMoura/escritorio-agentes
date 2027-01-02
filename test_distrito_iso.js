@@ -408,9 +408,11 @@ function criarAudioCtxMock() {
   assert.match(comandoSrc, /if\s*\(\s*ponteirosAtivos\.size\s*===\s*1\s*\)\s*\{\s*suprimirClique\s*=\s*false;/);
 }
 
-// 13) Whitelist ARQUIVOS, ?v=185 uniforme, CREDITS.txt, CSP-safe e static/distrito.js intacto
+// 13) Whitelist ARQUIVOS, ?v=187 uniforme, CREDITS.txt, CSP-safe e static/distrito.js intacto
 {
   const esc = fs.readFileSync(path.join(__dirname, "escritorio.py"), "utf8");
+  assert.match(esc, /"atlas_hd_art\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
+  assert.match(esc, /"atlas_hd_engine\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
   assert.match(esc, /"distrito_iso\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
   assert.match(esc, /"distrito_audio\.js"\s*:\s*"text\/javascript;\s*charset=utf-8"/);
   const svgs = ["map", "stack", "moon", "mountain", "sparkles", "eye", "music", "zoom-in", "refresh", "camera"];
@@ -420,6 +422,10 @@ function criarAudioCtxMock() {
   }
   const credits = fs.readFileSync(path.join(__dirname, "static/icones/move/CREDITS.txt"), "utf8");
   assert.ok(credits.includes("camera"), "CREDITS.txt deve listar camera");
+  const atlasCredits = fs.readFileSync(path.join(__dirname, "static/atlas/CREDITS.txt"), "utf8");
+  assert.ok(atlasCredits.includes("DanisFabric") && atlasCredits.includes("MIT License"), "atlas/CREDITS.txt deve conter licença MIT pixel-city-atlas");
+  assert.ok(atlasCredits.includes("nb3-pixel-character-craft") && atlasCredits.includes("cayden970207"), "atlas/CREDITS.txt deve conter créditos NB3");
+  assert.ok(atlasCredits.includes("CC0 1.0 Universal"), "atlas/CREDITS.txt deve conter atribuição CC0 1.0");
   const cameraSvg = fs.readFileSync(path.join(__dirname, "static/icones/move/camera.svg"), "utf8");
   assert.ok(cameraSvg.includes("#bfe4fc") && cameraSvg.includes("#fffdfc"), "camera.svg deve ter corpo claro e flash de alto contraste");
   assert.ok(!/<script|https?:\/\/(?!www\.w3\.org\/2000\/svg|frommove\.com)/i.test(cameraSvg), "camera.svg deve ser limpo e offline");
@@ -428,25 +434,36 @@ function criarAudioCtxMock() {
 
   const instalar = fs.readFileSync(path.join(__dirname, "instalar.sh"), "utf8");
   assert.ok(instalar.includes("static/icones/move/*.svg") && instalar.includes("static/icones/move/CREDITS.txt"), "instalar.sh deve copiar todos os SVGs e CREDITS.txt");
+  assert.ok(instalar.includes("static/atlas/CREDITS.txt"), "instalar.sh deve copiar static/atlas/CREDITS.txt");
 
   const diffDistrito = execSync("git diff --stat static/distrito.js", { cwd: __dirname, encoding: "utf8" }).trim();
   assert.equal(diffDistrito, "", "static/distrito.js NÃO pode ser alterado");
 
   const html = fs.readFileSync(path.join(__dirname, "static/index.html"), "utf8");
-  assert.ok(html.includes('src="distrito_iso.js?v=185"'));
-  assert.ok(html.includes('src="distrito_audio.js?v=185"'));
-  assert.ok(html.includes('href="comando.css?v=185"'));
-  assert.ok(html.includes('src="comando.js?v=185"'));
+  assert.ok(html.includes('src="atlas_hd_art.js?v=187"'));
+  assert.ok(html.includes('src="atlas_hd_engine.js?v=187"'));
+  assert.ok(html.includes('src="distrito_iso.js?v=187"'));
+  assert.ok(html.includes('src="distrito_audio.js?v=187"'));
+  assert.ok(html.includes('href="comando.css?v=187"'));
+  assert.ok(html.includes('src="comando.js?v=187"'));
   assert.ok(html.includes('id="cid-iso-postal"'));
-  assert.ok(html.includes('src="icones/move/camera.svg?v=185"'));
+  assert.ok(html.includes('id="cid-iso-rua"'));
+  assert.ok(html.includes('src="icones/move/camera.svg?v=187"'));
+  assert.ok(html.indexOf('atlas_hd_art.js?v=187') < html.indexOf('atlas_hd_engine.js?v=187'));
+  assert.ok(html.indexOf('atlas_hd_engine.js?v=187') < html.indexOf('distrito_iso.js?v=187'));
   const versoes = [...new Set(html.match(/\?v=\d+/g) || [])];
-  assert.deepEqual(versoes, ["?v=185"], "TODOS os ?v= em index.html devem ser exatamente ?v=185");
+  assert.deepEqual(versoes, ["?v=187"], "TODOS os ?v= em index.html devem ser exatamente ?v=187");
   assert.ok(!/\bstyle\s*=/i.test(html.split('id="cidade"')[1].split("</dialog>")[0]), "modal #cidade não deve ter style= inline");
 
   for (const arq of ["static/distrito_iso.js", "static/distrito_audio.js"]) {
     const src = fs.readFileSync(path.join(__dirname, arq), "utf8");
     assert.ok(!/https?:\/\//i.test(src), `${arq} deve ser 100% offline`);
     assert.ok(!/<script|\bstyle=/i.test(src), `${arq} deve respeitar CSP estrita`);
+  }
+  for (const arq of ["static/atlas_hd_art.js", "static/atlas_hd_engine.js"]) {
+    const src = fs.readFileSync(path.join(__dirname, arq), "utf8");
+    assert.ok(!/https?:\/\//i.test(src), `${arq} deve ser 100% offline`);
+    assert.ok(!/<script|\bstyle\s*=\s*["']/i.test(src), `${arq} deve respeitar CSP estrita`);
   }
 }
 
@@ -721,6 +738,7 @@ function criarAudioCtxMock() {
   assert.equal(dispararKey("m"), true);
   assert.equal(audioToggle, 1);
   assert.equal(dispararKey("f"), true);
+  assert.equal(dispararKey("n"), true);
   assert.equal(dispararKey("r"), true);
   assert.equal(dispararKey("p"), true);
   assert.equal(postalCriado, 1, "tecla 'p' deve gerar o cartão postal PNG");
@@ -732,4 +750,333 @@ function criarAudioCtxMock() {
   assert.equal(dlgEl.open, true, "modal deve continuar aberto ao fechar tooltip com Escape");
 }
 
-console.log("DistritoIso Onda 3 OK — Bonde DM, Pedalinho Pampulha + wake/reflexo, Trem Shibuya + telão real, fluxo vivo, celebração finita, Postal PNG 1600x900, atalhos ergonômicos, camera.svg, ?v=185 e CSP/whitelist.");
+// 20) Onda 4 — AtlasHDArt + AtlasHDEngine carregam limpos em Node (27 Props + koi, 40 pessoas, carros ~134px, ônibus ~230px, 5 espécies de árvores)
+{
+  const AtlasHDArt = require("./static/atlas_hd_art.js");
+  const AtlasHDEngine = require("./static/atlas_hd_engine.js");
+  assert.equal(AtlasHDArt.PROPS_COUNT, 27, "AtlasHDArt deve conter exatamente 27 Props CC0");
+  assert.ok(AtlasHDArt.FLEET && AtlasHDArt.FLEET.koi, "AtlasHDArt deve conter FLEET.koi");
+  for (const name of AtlasHDArt.PROP_NAMES) {
+    const pr = AtlasHDArt.getProp(name);
+    assert.ok(pr && pr.width > 0 && pr.height > 0 && pr.data.length === pr.width * pr.height * 4, `Prop ${name} inválido`);
+  }
+  const eng = AtlasHDEngine.createEngine({ art: AtlasHDArt });
+  assert.equal(eng.PEOPLE_COUNT, 40, "People.count deve ser 40");
+  assert.equal(eng.PROPS_COUNT, 27, "PROPS_COUNT deve ser 27");
+  assert.equal(eng.TREE_SPECIES, 5, "Trees deve ter 5 espécies orgânicas");
+  const metrics = eng.getMetrics();
+  assert.ok(metrics.carWidth >= 120 && metrics.carWidth <= 150, `carro nativo esperado ~134px, obtido ${metrics.carWidth}`);
+  assert.ok(metrics.busWidth >= 210 && metrics.busWidth <= 260, `ônibus nativo esperado ~230px, obtido ${metrics.busWidth}`);
+}
+
+// 21) Onda 4 — Bake HD dos 3 distritos (pic/Z/shadow/wave não-vazios + cache hit)
+{
+  const AtlasHDArt = require("./static/atlas_hd_art.js");
+  const AtlasHDEngine = require("./static/atlas_hd_engine.js");
+  const eng = AtlasHDEngine.createEngine({ art: AtlasHDArt });
+  const predios = [
+    { id: "p1", nome: "Core API", estilo: "oficina", cor: "#eb7957", entregas: 10 },
+    { id: "p2", nome: "Portal Web", estilo: "torre", cor: "#648be1", entregas: 14 },
+    { id: "p3", nome: "Horta IA", estilo: "jardim", cor: "#48b993", entregas: 6 },
+  ];
+  for (const tema of ["dm", "savassi", "shibuya"]) {
+    const b1 = eng.bakeDistrict(tema, predios);
+    assert.equal(b1.cacheHit, false);
+    assert.ok(b1.data instanceof Uint32Array && b1.data.length === b1.W * b1.H);
+    assert.ok(b1.z instanceof Uint16Array && b1.z.length === b1.W * b1.H);
+    assert.ok(b1.light instanceof Uint8Array && b1.light.length === b1.W * b1.H);
+    assert.ok(b1.stats.shadowPixels > 100000, `${tema} deve ter sombras diagonais reais (>100k px)`);
+    if (tema === "dm" || tema === "savassi") {
+      assert.ok(b1.stats.wavePixels > 5000, `${tema} deve ter água real com wave pixels`);
+    }
+    const b2 = eng.bakeDistrict(tema, predios);
+    assert.equal(b2.cacheHit, true, `segunda chamada de bakeDistrict(${tema}) deve retornar cache hit`);
+    const fr = eng.renderFrame(null, 640, 380, { tema, predios, tempo: 2400, ceu: { h: 10.17, escuro: tema === "shibuya" ? 0.9 : 0 } });
+    assert.ok(fr.framebuffer instanceof Uint32Array && fr.framebuffer.length > 0);
+    assert.ok(Number.isFinite(fr.frameMs) && fr.frameMs >= 0);
+  }
+}
+
+// 22) Onda 4 — enquadrarNivelRua vs enquadrarCamera (escalas distintas e válidas) + gerarCartaoPostal em modo HD
+{
+  const camRua = DistritoIso.criarCamera();
+  const camTudo = DistritoIso.criarCamera();
+  DistritoIso.enquadrarNivelRua(camRua, "dm", 960, 380);
+  DistritoIso.enquadrarCamera(camTudo, DistritoIso.obterBoundsHD(), 960, 380);
+  assert.ok(Number.isFinite(camRua.zoom) && Number.isFinite(camRua.x) && Number.isFinite(camRua.y));
+  assert.ok(Number.isFinite(camTudo.zoom) && Number.isFinite(camTudo.x) && Number.isFinite(camTudo.y));
+  assert.ok(camRua.zoom > camTudo.zoom, `Nível Rua (${camRua.zoom}) deve ser mais próximo que Ver tudo (${camTudo.zoom})`);
+
+  const prevHD = globalThis.AtlasHDEngine;
+  try {
+    globalThis.AtlasHDEngine = require("./static/atlas_hd_engine.js");
+    assert.equal(DistritoIso.modoHDAtivo(), true);
+    const mockPostal = criarCtxMock();
+    const res = DistritoIso.gerarCartaoPostal({
+      dados: { predios: [{ id: "p1", nome: "Core", estilo: "oficina", cor: "#eb7957", entregas: 5 }], ceu: { h: 10.5, escuro: 0 } },
+      tema: "savassi",
+      empresa: "DM HD",
+      criarCanvas: (w, h) => ({ width: w, height: h, getContext: () => mockPostal.ctx }),
+    });
+    assert.equal(res.largura, 1600);
+    assert.equal(res.altura, 900);
+    assert.ok(mockPostal.textos.some(t => t[0] === "Firmópolis · Mundo 2:1"));
+  } finally {
+    if (prevHD === undefined) delete globalThis.AtlasHDEngine;
+    else globalThis.AtlasHDEngine = prevHD;
+  }
+}
+
+// 23) Onda 5 — Teste Anti-Ré Matemático (orientacaoPorVetor + frota completa + trem Yamanote + riders + barco)
+{
+  const AtlasHDArt = require("./static/atlas_hd_art.js");
+  const AtlasHDEngine = require("./static/atlas_hd_engine.js");
+  const eng = AtlasHDEngine.createEngine({ art: AtlasHDArt });
+  const sprites = eng.getSprites();
+
+  // Convenção canônica: x = a - b, y = (a + b)/2
+  assert.deepEqual(AtlasHDEngine.orientacaoPorVetor(1, 0), { dir: "SE", axis: 0, rev: 0 });
+  assert.deepEqual(AtlasHDEngine.orientacaoPorVetor(-1, 0), { dir: "NW", axis: 0, rev: 1 });
+  assert.deepEqual(AtlasHDEngine.orientacaoPorVetor(0, 1), { dir: "SW", axis: 1, rev: 0 });
+  assert.deepEqual(AtlasHDEngine.orientacaoPorVetor(0, -1), { dir: "NE", axis: 1, rev: 1 });
+
+  const dotNorm = (v1, v2) => {
+    const l1 = Math.hypot(v1.vx, v1.vy) || 1;
+    const l2 = Math.hypot(v2.vx, v2.vy) || 1;
+    return (v1.vx * v2.vx + v1.vy * v2.vy) / (l1 * l2);
+  };
+
+  // Testa TODOS os 4 sentidos para cada tipo de sprite
+  const tipos = ["car", "suv", "van", "pickup", "sport", "hatch", "taxi", "bus", "moveBus", "train", "bike"];
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const tipo of tipos) {
+    for (const [da, db] of dirs) {
+      const ori = AtlasHDEngine.orientacaoPorVetor(da, db);
+      const front = AtlasHDEngine.spriteFrontVec(tipo, ori.axis, ori.rev);
+      const vel = AtlasHDEngine.screenVelocity(da, db);
+      const d = dotNorm(front, vel);
+      assert.ok(d > 0.99, `${tipo} em (${da},${db}) deve apontar 100% para frente, dot=${d}`);
+    }
+  }
+
+  // Verifica sprites reais: trem JR Yamanote (prata + verde-lima, farol branco na frente, lanterna vermelha atrás!)
+  function contarPixels(sp, pred) {
+    let n = 0;
+    for (let i = 0; i < sp.data.length; i++) {
+      const c = sp.data[i];
+      if (!c) continue;
+      const r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+      if (pred(r, g, b, i % sp.w, Math.floor(i / sp.w))) n++;
+    }
+    return n;
+  }
+  assert.ok(sprites.train0 && sprites.train1, "sprites train0/train1 da Yamanote Line devem existir");
+  const greenYamanote = contarPixels(sprites.train0, (r, g, b) => g >= 165 && g > r + 40 && g > b + 60);
+  const headLightsT0 = contarPixels(sprites.train0, (r, g, b, x) => x > sprites.train0.w * 0.72 && r >= 230 && g >= 230 && b >= 180);
+  const tailLightsT1 = contarPixels(sprites.train1, (r, g, b, x) => x > sprites.train1.w * 0.72 && r >= 220 && g <= 110 && b <= 110);
+  assert.ok(greenYamanote > 500, `trem Yamanote deve ter faixa verde-lima #80c241 (obtido ${greenYamanote}px)`);
+  assert.ok(headLightsT0 >= 15, `train0 (SE) deve ter faróis brancos visíveis na frente (obtido ${headLightsT0}px)`);
+  assert.ok(tailLightsT1 >= 15, `train1 (NW) deve ter lanternas vermelhas visíveis atrás (obtido ${tailLightsT1}px)`);
+
+  // Verifica frota exclusiva por cidade: ônibus MOVE (turquesa) + táxi BH (branco/xadrez) + táxi Tóquio (preto/ouro)
+  assert.ok(sprites.moveBus0 && sprites.moveBus1, "ônibus MOVE de Savassi deve existir");
+  const turquoiseMove = contarPixels(sprites.moveBus0, (r, g, b) => b >= 170 && g >= 135 && r <= 70);
+  assert.ok(turquoiseMove > 800, `ônibus MOVE deve ser azul-turquesa #00a3c4 (obtido ${turquoiseMove}px)`);
+  assert.ok(sprites.taxi_bh0 && sprites.taxi_bh1, "táxis BH devem existir");
+  assert.ok(sprites.taxi_jp0 && sprites.taxi_jp1, "táxis Tóquio devem existir");
+  const goldJp = contarPixels(sprites.taxi_jp0, (r, g, b) => r >= 220 && g >= 165 && b <= 100);
+  assert.ok(goldJp >= 25, `táxi Tóquio deve ter faixa/coroa dourada (obtido ${goldJp}px)`);
+
+  // Testa coletarVeiculosFrame em TODOS os instantes t = 0..40s nos 3 distritos (verde, vermelho, rotas, trem +-1)
+  for (const tema of ["dm", "savassi", "shibuya"]) {
+    const dirsVistas = new Set();
+    for (let tMs = 0; tMs <= 40000; tMs += 1000) {
+      const semVerde = { verdeVeiculo: (Math.floor(tMs / 6000) % 2) === 0, verdePedestre: (Math.floor(tMs / 6000) % 2) === 1 };
+      const trem = { ativo: true, progresso: ((tMs % 10000) / 10000), direcao: (Math.floor(tMs / 10000) % 2 === 0) ? 1 : -1 };
+      const lista = AtlasHDEngine.coletarVeiculosFrame(tema, tMs, {
+        semaforo: semVerde,
+        tremShibuya: trem,
+        rotas: [{ de: "p0", para: "p1" }],
+      });
+      assert.ok(lista.length >= 6, `${tema} em t=${tMs} deve ter tráfego ativo`);
+      for (const v of lista) {
+        if (v.tipo !== "barco" && v.tipo !== "train") dirsVistas.add(v.dir);
+        if (v.tipo === "barco") {
+          const bow = { vx: Math.cos(v.heading), vy: Math.sin(v.heading) };
+          const vel = { vx: v.da, vy: v.db };
+          assert.ok(dotNorm(bow, vel) > 0.999, `lancha Pampulha deve navegar 100% de proa em t=${tMs}`);
+          assert.ok(v.minHullB > v.pierEndB + 20, `lancha deve ficar livre do píer (hull=${v.minHullB.toFixed(1)}, pier=${v.pierEndB})`);
+        } else {
+          const front = AtlasHDEngine.spriteFrontVec(v.tipo, v.axis, v.rev);
+          const vel = AtlasHDEngine.screenVelocity(v.da, v.db);
+          const d = dotNorm(front, vel);
+          assert.ok(d > 0.85, `${tema}/${v.id} em t=${tMs} dot(front,vel)=${d.toFixed(3)} deve ser > 0.85`);
+        }
+      }
+    }
+    assert.deepEqual([...dirsVistas].sort(), ["NE", "NW", "SE", "SW"], `${tema} deve ter trânsito vivo nos 4 sentidos`);
+  }
+}
+
+// 24) Onda 5 — Teste de Mão de Trânsito (DM/Savassi direita, Shibuya esquerda), Anti-Colisão (>=180) e Scramble sem ré
+{
+  const AtlasHDEngine = require("./static/atlas_hd_engine.js");
+  // Validação canônica de faixas
+  assert.equal(AtlasHDEngine.faixaPorDirecao("SE", false, "car").laneCoord, 764);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("NW", false, "car").laneCoord, 708);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("SW", false, "car").laneCoord, 708);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("NE", false, "car").laneCoord, 764);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("SE", false, "bike").laneCoord, 804);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("NW", false, "bike").laneCoord, 668);
+
+  assert.equal(AtlasHDEngine.faixaPorDirecao("SE", true, "car").laneCoord, 708);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("NW", true, "car").laneCoord, 764);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("SW", true, "car").laneCoord, 764);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("NE", true, "car").laneCoord, 708);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("SE", true, "bike").laneCoord, 668);
+  assert.equal(AtlasHDEngine.faixaPorDirecao("NW", true, "bike").laneCoord, 804);
+
+  for (const tema of ["dm", "savassi", "shibuya"]) {
+    const esperaLeft = tema === "shibuya";
+    for (let tMs = 0; tMs <= 40000; tMs += 750) {
+      const sem = { verdeVeiculo: (Math.floor(tMs / 5000) % 2) === 0, verdePedestre: (Math.floor(tMs / 5000) % 2) === 1 };
+      const veics = AtlasHDEngine.coletarVeiculosFrame(tema, tMs, { semaforo: sem, rotas: [{ de: "p0", para: "p1" }] });
+      const porFaixa = new Map();
+      for (const v of veics) {
+        assert.equal(v.leftTraffic, esperaLeft || v.tipo === "barco" ? (v.tipo === "barco" ? false : esperaLeft) : false);
+        if (v.tipo === "barco" || v.tipo === "train") continue;
+        const laneEsp = AtlasHDEngine.faixaPorDirecao(v.dir, esperaLeft, v.tipo === "bike" ? "bike" : "car");
+        const coordAtual = laneEsp.fixedCoord === "a" ? v.a : v.b;
+        assert.equal(coordAtual, laneEsp.laneCoord, `${tema}/${v.id} fora da faixa esperada (${coordAtual} != ${laneEsp.laneCoord})`);
+        if (tema === "savassi" && (v.dir === "SW" || v.dir === "NE")) {
+          assert.ok(v.b < 960, `veículo ${v.id} em Savassi entrou no calçadão/lagoa: b=${v.b}`);
+        }
+        if (!porFaixa.has(v.laneKey)) porFaixa.set(v.laneKey, []);
+        porFaixa.get(v.laneKey).push(v);
+      }
+      // Anti-colisão rigorosa na mesma faixa
+      for (const [lk, arr] of porFaixa.entries()) {
+        for (let i = 0; i < arr.length; i++) {
+          for (let j = i + 1; j < arr.length; j++) {
+            const dist = Math.hypot(arr[i].a - arr[j].a, arr[i].b - arr[j].b);
+            const hasBus = arr[i].tipo === "bus" || arr[i].tipo === "moveBus" || arr[j].tipo === "bus" || arr[j].tipo === "moveBus";
+            const minReq = hasBus ? 280 : 180;
+            assert.ok(dist >= minReq, `colisão/empilhamento em ${tema} ${lk} t=${tMs}: ${arr[i].id} vs ${arr[j].id} dist=${dist.toFixed(1)} < ${minReq}`);
+          }
+        }
+      }
+    }
+  }
+
+  // Valida pedestres do Scramble de Shibuya (row=0 para S, row=6 para W — ZERO row=2!)
+  assert.equal(AtlasHDEngine.rowPorVetor(160, 160), 0);
+  assert.equal(AtlasHDEngine.rowPorVetor(-160, 160), 6);
+  assert.equal(AtlasHDEngine.rowPorVetor(160, -160), 2);
+  const simScramble = AtlasHDEngine.simularTrafego("shibuya", 14.5, {});
+  assert.equal(simScramble.semaforoEixos.pedestreVerde, true, "t=14.5s deve estar na fase Scramble pedestres em Shibuya");
+  assert.equal(simScramble.pedestresScramble.length, 8);
+  for (const pd of simScramble.pedestresScramble) {
+    assert.equal(pd.row, pd.da > 0 ? 0 : 6, `pedestre scramble ${pd.id} com row errado: ${pd.row}`);
+    assert.notEqual(pd.row, 2, "pedestre scramble Oeste NUNCA pode usar row=2 (Leste!)");
+  }
+}
+
+// 26) Onda 5 Gate — Zero Colisão AABB 2D Cross-Lane (carro×carro, ônibus×carro, van×carro, bike×carro) em 0..40s @ 100ms
+{
+  const AtlasHDEngine = require("./static/atlas_hd_engine.js");
+  function aabbOf(v) {
+    const isEW = v.dir === "SE" || v.dir === "NW";
+    const hLen = (v.tipo === "bus" || v.tipo === "moveBus") ? 92 : v.tipo === "bike" ? 21 : 52;
+    const hWid = (v.tipo === "bus" || v.tipo === "moveBus") ? 26 : v.tipo === "bike" ? 11 : 22;
+    const ha = isEW ? hLen : hWid;
+    const hb = isEW ? hWid : hLen;
+    return { a0: v.a - ha, a1: v.a + ha, b0: v.b - hb, b1: v.b + hb };
+  }
+  function aabbOverlap(x, y) {
+    return x.a0 < y.a1 && x.a1 > y.a0 && x.b0 < y.b1 && x.b1 > y.b0;
+  }
+
+  for (const tema of ["dm", "savassi", "shibuya"]) {
+    let totalPares = 0;
+    for (let tMs = 0; tMs <= 40000; tMs += 100) {
+      const lista = AtlasHDEngine.coletarVeiculosFrame(tema, tMs, { rotas: [{ de: "p0", para: "p1" }] })
+        .filter(v => v.tipo !== "barco" && v.tipo !== "train");
+      const caixas = lista.map(v => ({ v, box: aabbOf(v) }));
+      for (let i = 0; i < caixas.length; i++) {
+        for (let j = i + 1; j < caixas.length; j++) {
+          totalPares++;
+          const hit = aabbOverlap(caixas[i].box, caixas[j].box);
+          assert.equal(
+            hit, false,
+            `Colisão AABB 2D em ${tema} t=${tMs}ms: ${caixas[i].v.id}(${caixas[i].v.dir} a=${caixas[i].v.a.toFixed(1)},b=${caixas[i].v.b.toFixed(1)}) x ${caixas[j].v.id}(${caixas[j].v.dir} a=${caixas[j].v.a.toFixed(1)},b=${caixas[j].v.b.toFixed(1)})`
+          );
+        }
+      }
+    }
+    assert.ok(totalPares > 5000, `${tema}: esperado checar milhares de pares AABB, checou ${totalPares}`);
+  }
+}
+
+// 27) Onda 5 Gate — Monotonicidade Temporal Real (t -> t+100ms, ZERO teleporte/ré) + Invariante Savassi b < 950
+{
+  const AtlasHDEngine = require("./static/atlas_hd_engine.js");
+  const maxSpeed = 115;
+  const maxStep = maxSpeed * 0.15 + 5; // 22.25 px por 100ms
+  for (const tema of ["dm", "savassi", "shibuya"]) {
+    let prevMap = null;
+    for (let tMs = 0; tMs <= 40000; tMs += 100) {
+      const lista = AtlasHDEngine.coletarVeiculosFrame(tema, tMs, { rotas: [{ de: "p0", para: "p1" }] })
+        .filter(v => v.tipo !== "barco" && v.tipo !== "train");
+      const curMap = new Map();
+      for (const v of lista) {
+        if (tema === "savassi") {
+          assert.ok(v.b < 950, `Veículo ${v.id} invadiu orla/calçadão da Savassi em t=${tMs}ms: b=${v.b.toFixed(1)}`);
+        }
+        curMap.set(v.id, v);
+        if (prevMap && prevMap.has(v.id)) {
+          const prev = prevMap.get(v.id);
+          const da = v.a - prev.a;
+          const db = v.b - prev.b;
+          const dist = Math.hypot(da, db);
+          // Ignora somente wrap-around explícito entre extremos da via (dist > 400px)
+          if (dist < 400 && dist > 1e-6) {
+            const front = AtlasHDEngine.spriteFrontVec(v.tipo, v.axis, v.rev);
+            const velScreen = AtlasHDEngine.screenVelocity(da, db);
+            const dot = velScreen.vx * front.vx + velScreen.vy * front.vy;
+            assert.ok(
+              dot >= -0.01,
+              `Ré instantânea/recuo em ${tema} ${v.id} t=${tMs - 100}->${tMs}ms: da=${da.toFixed(2)}, db=${db.toFixed(2)}, dot=${dot.toFixed(3)}`
+            );
+            assert.ok(
+              dist <= maxStep,
+              `Salto/teleporte em ${tema} ${v.id} t=${tMs - 100}->${tMs}ms: dist=${dist.toFixed(2)} > ${maxStep}`
+            );
+          }
+        }
+      }
+      prevMap = curMap;
+    }
+  }
+}
+
+// 25) Onda 5 — Teste Anti-Template em Inglês + Marcadores Reais das 3 Cidades + Breakpoint CSS 1020px
+{
+  const srcEngine = fs.readFileSync(path.join(__dirname, "static/atlas_hd_engine.js"), "utf8");
+  const proibidos = ["MARKET", "DELI", "EXIT", "BOARD", "BAKERY", "FLOWERS", "VINYL", "BREAD", "EXPRESS"];
+  for (const word of proibidos) {
+    const re = new RegExp(`["']${word}["']`);
+    assert.equal(re.test(srcEngine), false, `string residual em inglês proibida encontrada em atlas_hd_engine.js: "${word}"`);
+  }
+  const obrigatorios = [
+    "EMBARQUE", "SAIDA", "MOVE", "AV GETULIO", "R PERNAMBUCO",
+    "109", "QFRONT", "YAMANOTE", "24H コンビニ", "渋谷", "ラーメン", "カフェ",
+    "CAFE DM", "CAFE SAVASSI", "PAO DE QUEIJO", "LIVRARIA", "PADARIA", "AV DM", "R CENTRAL", "LAB DM", "ESTACAO DM",
+  ];
+  for (const token of obrigatorios) {
+    assert.ok(srcEngine.includes(token), `marcador autêntico obrigatório ausente em atlas_hd_engine.js: ${token}`);
+  }
+  const css = fs.readFileSync(path.join(__dirname, "static/comando.css"), "utf8");
+  assert.ok(css.includes("@media (min-width:1020px)"), "comando.css deve usar breakpoint desktop >= 1020px");
+}
+
+console.log("DistritoIso Onda 5 HD OK — Anti-Ré Matemático (100% frente + Yamanote prata/verde-lima), Mão BR/JP, Anti-Colisão (>=180px), Lancha livre do píer, 3 Cidades 100% autênticas (zero inglês residual), ?v=187 e distrito.js intacto.");

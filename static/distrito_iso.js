@@ -206,15 +206,57 @@ const DistritoIso = (() => {
   }
 
   // --- Câmera explorável & Follow Camera ---
+  const HERO_RUA = {
+    dm: { x: -165, y: 470, zoom: 1.0 },
+    savassi: { x: -420, y: 1165, zoom: 1.0 },
+    shibuya: { x: 10, y: 635, zoom: 0.74 },
+  };
+  const HD_BOUNDS = { x: -1024, y: -80, w: 2048, h: 1440, cx: 0, cy: 640 };
+
+  function obterAtlasHD() {
+    if (typeof window !== "undefined" && window.AtlasHDEngine) return window.AtlasHDEngine;
+    if (typeof globalThis !== "undefined" && globalThis.AtlasHDEngine) return globalThis.AtlasHDEngine;
+    return null;
+  }
+
+  function modoHDAtivo() {
+    return Boolean(obterAtlasHD());
+  }
+
+  function obterBoundsHD() {
+    const hd = obterAtlasHD();
+    if (hd && hd.WORLD_W && hd.WORLD_H) {
+      const x = Number.isFinite(hd.WORLD_L) ? hd.WORLD_L : -1024;
+      const y = Number.isFinite(hd.WORLD_T) ? hd.WORLD_T : -80;
+      return { x, y, w: hd.WORLD_W, h: hd.WORLD_H, cx: x + hd.WORLD_W * 0.5, cy: y + hd.WORLD_H * 0.5 };
+    }
+    return { ...HD_BOUNDS };
+  }
+
   function criarCamera(opts = {}) {
     return {
       x: opts.x ?? 0,
       y: opts.y ?? 0,
       zoom: opts.zoom ?? 1,
-      minZoom: opts.minZoom ?? 0.5,
+      minZoom: opts.minZoom ?? 0.45,
       maxZoom: opts.maxZoom ?? 2.8,
       fitted: Boolean(opts.fitted),
     };
+  }
+
+  function enquadrarNivelRua(cam, temaOuBounds, largura, altura) {
+    if (!cam) return cam;
+    const temaId = typeof temaOuBounds === "string" ? temaOuBounds : "dm";
+    const foco = Object.hasOwn(HERO_RUA, temaId) ? HERO_RUA[temaId] : HERO_RUA.dm;
+    const lw = Math.max(1, Number(largura) || 960);
+    const lh = Math.max(1, Number(altura) || 380);
+    const ajuste = lw < 480 ? 0.92 : 1.0;
+    const zAlvo = limitar((foco.zoom || 1.0) * ajuste, cam.minZoom ?? 0.45, cam.maxZoom ?? 2.8);
+    cam.x = foco.x;
+    cam.y = foco.y + (lh < 320 ? 10 : 0);
+    cam.zoom = zAlvo;
+    cam.fitted = true;
+    return cam;
   }
 
   function enquadrarCamera(cam, bounds, largura, altura) {
@@ -963,6 +1005,261 @@ const DistritoIso = (() => {
   function desenhar(ctx, larguraIn, alturaIn, dados = {}, t = 0, opcoes = {}) {
     const largura = Math.max(1, Number.isFinite(Number(larguraIn)) ? (Number(larguraIn) | 0) : 1);
     const altura = Math.max(1, Number.isFinite(Number(alturaIn)) ? (Number(alturaIn) | 0) : 1);
+
+    const atlasHD = !opcoes.forcarVetor ? obterAtlasHD() : null;
+    const podeRenderHD = Boolean(atlasHD && typeof ctx.drawImage === "function" && typeof document !== "undefined");
+    if (podeRenderHD) {
+      const temaHD = obterTema(opcoes.tema || dados.tema);
+      const reducedHD = Boolean(opcoes.reducedMotion);
+      const tempoHD = reducedHD ? 0 : Math.max(0, Number(t) || 0);
+      const quadroHD = piso(tempoHD / 80);
+      const ceuHD = dados.ceu || { h: 12, escuro: 0 };
+      const escuroHD = limitar(ceuHD.escuro ?? 0);
+      const climaHD = dados.clima || "limpo";
+      const chuvaHD = climaHD === "garoa" || climaHD === "chuva" || climaHD === "tempestade";
+      const neveHD = climaHD === "neve";
+      const semafHD = estadoSemaforo(reducedHD ? 1000 : tempoHD, opcoes.semaforoOverride);
+      const tremHD = estadoTremShibuya(reducedHD ? 2000 : tempoHD);
+      const telemetriaHD = resumirTelemetriaReal(dados);
+      const prediosHD = Array.isArray(dados.predios) ? dados.predios : [];
+      const prediosMap = new Map(prediosHD.map(p => [p.id, p]));
+      const camHD = opcoes.camera || criarCamera();
+      if (!camHD.fitted) {
+        enquadrarNivelRua(camHD, temaHD.id, largura, altura);
+      }
+
+      const hdRes = atlasHD.renderFrame(ctx, largura, altura, {
+        tema: temaHD.id,
+        predios: prediosHD,
+        tempo: tempoHD,
+        ceu: ceuHD,
+        clima: climaHD,
+        reducedMotion: reducedHD,
+        camera: camHD,
+        semaforo: semafHD,
+        tremShibuya: tremHD,
+        rotas: Array.isArray(dados.rotas) ? dados.rotas : [],
+      });
+
+      const areasHD = [];
+      const lmsHD = [];
+      const atoresHD = [];
+      const vp = hdRes.viewport;
+      const sx = largura / vp.vw;
+      const sy = altura / vp.vh;
+      const worldToScreen = (wa, wb, wz = 0) => ({
+        x: ((wa - wb) - vp.L) * sx,
+        y: (((wa + wb) * 0.5 - wz) - vp.T) * sy,
+      });
+
+      ctx.save();
+      try {
+        for (const b of hdRes.buildings || []) {
+          const p = prediosMap.get(b.id);
+          if (!p) continue;
+          const pTop0 = worldToScreen(b.a, b.b, b.topZ);
+          const pTop1 = worldToScreen(b.a + b.w, b.b, b.topZ);
+          const pTop2 = worldToScreen(b.a + b.w, b.b + b.d, b.topZ);
+          const pTop3 = worldToScreen(b.a, b.b + b.d, b.topZ);
+          const pBase = worldToScreen(b.a + b.w * 0.5, b.b + b.d, 0);
+          const minX = Math.min(pTop0.x, pTop1.x, pTop2.x, pTop3.x);
+          const maxX = Math.max(pTop0.x, pTop1.x, pTop2.x, pTop3.x);
+          const minY = Math.min(pTop0.y, pTop1.y, pTop2.y, pTop3.y);
+          const maxY = Math.max(pBase.y, pTop2.y);
+          areasHD.push({
+            id: p.id,
+            x: minX,
+            y: minY,
+            w: maxX - minX,
+            h: maxY - minY,
+            poly: [pTop0, pTop1, pTop2, pTop3],
+            depth: b.a + b.b + b.w + b.d,
+          });
+          const placaPos = worldToScreen(b.cx, b.cy, b.topZ + 22);
+          if (placaPos.x > -40 && placaPos.x < largura + 40 && placaPos.y > -20 && placaPos.y < altura + 20) {
+            const atual = p.id === dados.atual;
+            const corP = hex(p.cor);
+            const txtRaw = Array.from(String(p.nome || "").trim().toUpperCase()).slice(0, 18).join("");
+            ctx.font = "bold 9px Figtree, monospace";
+            const tw = Math.max(30, Math.ceil(ctx.measureText(txtRaw).width) + 12);
+            const th = 14;
+            const rx = Math.round(placaPos.x - tw * 0.5);
+            const ry = Math.round(placaPos.y - th * 0.5);
+            ctx.fillStyle = rgba("#14141a", 0.88);
+            ctx.fillRect(rx, ry, tw, th);
+            ctx.strokeStyle = atual ? "#ffc54d" : corP;
+            ctx.lineWidth = atual ? 1.5 : 1;
+            ctx.strokeRect(rx, ry, tw, th);
+            ctx.fillStyle = atual ? "#ffdf78" : "#fff4dc";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(txtRaw, Math.round(placaPos.x), Math.round(placaPos.y + 0.5));
+            const bloq = Number(p.bloqueios) || 0;
+            const esp = Number(p.esperas) || 0;
+            const simb = bloq > 0 ? "!" : esp > 0 ? "?" : (Number(p.ativas) > 0 ? "✓" : "");
+            if (simb) {
+              const sc = simb === "!" ? "#ff6b57" : simb === "?" ? "#ffc54d" : "#5be3a5";
+              const sx0 = rx + tw - 2, sy0 = ry - 6;
+              ctx.fillStyle = "#14141a";
+              ctx.fillRect(sx0 - 1, sy0 - 1, 13, 13);
+              ctx.fillStyle = sc;
+              ctx.fillRect(sx0, sy0, 11, 11);
+              ctx.fillStyle = "#14141a";
+              ctx.font = "bold 9px monospace";
+              ctx.fillText(simb, sx0 + 5.5, sy0 + 6);
+            }
+          }
+        }
+
+        for (const lm of hdRes.landmarks || []) {
+          const sp = worldToScreen(lm.a, lm.b, lm.z * 0.5);
+          const raio = Math.max(28, (lm.r || 80) * sx * 0.72);
+          lmsHD.push({
+            id: lm.id,
+            tipo: "landmark",
+            nome: lm.id,
+            wx: lm.a - lm.b,
+            wy: (lm.a + lm.b) * 0.5 - lm.z * 0.5,
+            cx: sp.x,
+            cy: sp.y,
+            x: sp.x - raio,
+            y: sp.y - raio,
+            w: raio * 2,
+            h: raio * 2,
+            raio,
+            depth: lm.a + lm.b,
+          });
+        }
+
+        for (const at of hdRes.actors || []) {
+          const sp = { x: (at.wx - vp.L) * sx, y: (at.wy - vp.T) * sy };
+          atoresHD.push({
+            id: at.id,
+            tipo: at.tipo,
+            nome: at.nome,
+            wx: at.wx,
+            wy: at.wy,
+            cx: sp.x,
+            cy: sp.y,
+            x: sp.x - 24,
+            y: sp.y - 18,
+            w: 48,
+            h: 36,
+            depth: 1000,
+          });
+        }
+
+        if (temaHD.id === "shibuya") {
+          // Overlay crisp de letreiros japoneses (kanji/katakana) alinhados ao mundo isométrico
+          for (const sg of hdRes.jpSigns || []) {
+            const sp = worldToScreen(sg.a, sg.b, sg.z);
+            if (sp.x > -60 && sp.x < largura + 60 && sp.y > -20 && sp.y < altura + 20) {
+              ctx.font = "bold 10px Figtree, sans-serif";
+              const tw = Math.max(20, Math.ceil(ctx.measureText(sg.text).width) + 8);
+              ctx.fillStyle = rgba("#101628", 0.84);
+              ctx.fillRect(Math.round(sp.x - tw * 0.5), Math.round(sp.y - 7), tw, 14);
+              ctx.strokeStyle = rgba(sg.col || "#4fe3e3", 0.72);
+              ctx.lineWidth = 1;
+              ctx.strokeRect(Math.round(sp.x - tw * 0.5), Math.round(sp.y - 7), tw, 14);
+              ctx.fillStyle = sg.col || "#eafaff";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(sg.text, Math.round(sp.x), Math.round(sp.y + 0.5));
+            }
+          }
+          // Grande telão luminoso do edifício QFRONT exibindo telemetria 100% REAL (sem flash WCAG!)
+          let qfrontVisivel = false;
+          if (hdRes.qfrontScreen) {
+            const qf = hdRes.qfrontScreen;
+            const p0 = worldToScreen(qf.a, qf.b, qf.z1);
+            const p1 = worldToScreen(qf.a + qf.w, qf.b, qf.z1);
+            const p2 = worldToScreen(qf.a + qf.w, qf.b, qf.z0);
+            const p3 = worldToScreen(qf.a, qf.b, qf.z0);
+            const qcx = (p0.x + p1.x + p2.x + p3.x) * 0.25;
+            const qcy = (p0.y + p1.y + p2.y + p3.y) * 0.25;
+            if (qcx > -40 && qcx < largura + 40 && qcy > -40 && qcy < altura + 40) {
+              qfrontVisivel = true;
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.lineTo(p3.x, p3.y);
+              ctx.closePath();
+              ctx.fillStyle = rgba("#0d1629", 0.92);
+              ctx.fill();
+              ctx.strokeStyle = "#4fe3e3";
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+              const sw = Math.max(76, Math.min(138, Math.hypot(p1.x - p0.x, p1.y - p0.y) * 0.92));
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.font = "bold 9px monospace";
+              ctx.fillStyle = "#8ff6ff";
+              ctx.fillText(telemetriaHD.linha1, Math.round(qcx), Math.round(qcy - 6), sw);
+              ctx.fillStyle = telemetriaHD.pendencias > 0 ? "#ffd166" : "#66e6bf";
+              ctx.fillText(telemetriaHD.linha2, Math.round(qcx), Math.round(qcy + 6), sw);
+            }
+          }
+          if (!qfrontVisivel) {
+            const bx = 12, by = 12;
+            ctx.fillStyle = rgba("#0d1324", 0.86);
+            ctx.fillRect(bx, by, 142, 34);
+            ctx.strokeStyle = "#4fe3e3";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(bx, by, 142, 34);
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.font = "bold 10px monospace";
+            ctx.fillStyle = "#4fe3e3";
+            ctx.fillText(telemetriaHD.linha1, bx + 8, by + 11);
+            ctx.fillStyle = telemetriaHD.pendencias > 0 ? "#ffc54d" : "#66e6bf";
+            ctx.fillText(telemetriaHD.linha2, bx + 8, by + 24);
+          }
+        }
+
+        if (climaHD === "neblina") {
+          ctx.fillStyle = rgba("#d2dae8", 0.22);
+          ctx.fillRect(0, 0, largura, altura);
+        } else if (chuvaHD || neveHD) {
+          const flash = climaHD === "tempestade" && !reducedHD && (quadroHD % 95 === 0 || quadroHD % 95 === 1);
+          if (flash) {
+            ctx.fillStyle = rgba("#eef6ff", 0.16);
+            ctx.fillRect(0, 0, largura, altura);
+          }
+          const qtd = Math.max(16, piso(largura * (climaHD === "tempestade" ? 0.26 : climaHD === "garoa" ? 0.08 : 0.16)));
+          for (let i = 0; i < qtd; i++) {
+            const y = reducedHD ? ((i * 53) % altura) : ((i * 53 + quadroHD * (neveHD ? 2 + (i % 2) : 9 + (i % 5))) % altura);
+            const x = ciclo(i * 127 - (neveHD ? 0 : piso(y / 3)), largura);
+            if (neveHD) {
+              ctx.fillStyle = rgba("#f5f9ff", 0.8);
+              ctx.fillRect(x, y, 2, 2);
+            } else {
+              ctx.strokeStyle = rgba("#c9e9ff", climaHD === "tempestade" ? 0.55 : 0.36);
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(x, y);
+              ctx.lineTo(x - 2, y + (climaHD === "tempestade" ? 11 : 7));
+              ctx.stroke();
+            }
+          }
+        }
+        if (escuroHD > 0.1 && escuroHD < 0.26) {
+          ctx.fillStyle = rgba("#30224a", (escuroHD - 0.1) * 0.65);
+          ctx.fillRect(0, 0, largura, altura);
+        }
+      } finally {
+        ctx.restore();
+      }
+
+      areasHD.landmarks = lmsHD;
+      areasHD.atores = atoresHD;
+      areasHD.hd = true;
+      areasHD.hdStats = hdRes.stats;
+      areasHD.semaforo = semafHD;
+      areasHD.telemetria = telemetriaHD;
+      return areasHD;
+    }
+
     const predios = Array.isArray(dados.predios) ? dados.predios : [];
     const rotas = Array.isArray(dados.rotas) ? dados.rotas : [];
     const conexoes = Array.isArray(dados.conexoes) ? dados.conexoes : [];
@@ -2638,9 +2935,15 @@ const DistritoIso = (() => {
     const padX = 24, padTop = 24, rodapeH = 84;
     const cenaW = L - padX * 2;
     const cenaH = A - padTop - rodapeH - 12;
+    const atlasHD = obterAtlasHD();
     const layout = calcularLayout(dados.predios || [], { atual: dados.atual, tema: temaObj.id });
     const camPostal = criarCamera();
-    enquadrarCamera(camPostal, layout.bounds, cenaW, cenaH);
+    if (atlasHD) {
+      enquadrarNivelRua(camPostal, temaObj.id, cenaW, cenaH);
+      camPostal.zoom = limitar(camPostal.zoom * 0.92, 0.55, 1.4);
+    } else {
+      enquadrarCamera(camPostal, layout.bounds, cenaW, cenaH);
+    }
 
     ctx.save();
     if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function" && typeof ctx.clip === "function") {
@@ -2739,6 +3042,9 @@ const DistritoIso = (() => {
     alturaPredio,
     criarCamera,
     enquadrarCamera,
+    enquadrarNivelRua,
+    obterBoundsHD,
+    modoHDAtivo,
     moverCamera,
     aplicarZoom,
     resetarCamera,

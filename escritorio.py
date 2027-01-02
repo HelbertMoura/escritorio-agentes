@@ -262,6 +262,8 @@ ARQUIVOS = {  # estáticos servidos (lista fechada)
     "estudio.css": "text/css; charset=utf-8",
     "comando.css": "text/css; charset=utf-8",
     "distrito.js": "text/javascript; charset=utf-8",
+    "atlas_hd_art.js": "text/javascript; charset=utf-8",
+    "atlas_hd_engine.js": "text/javascript; charset=utf-8",
     "distrito_iso.js": "text/javascript; charset=utf-8",
     "distrito_audio.js": "text/javascript; charset=utf-8",
     "icones/move/map.svg": "image/svg+xml",

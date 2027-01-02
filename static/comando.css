@@ -22,18 +22,18 @@ body:has(#cidade[open]) { overflow:hidden; }
 .cid-corpo { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 .cid-palco { position:relative; width:100%; overflow:hidden; background:var(--lateral); }
 #cid-vista { display:block; width:100%; image-rendering:pixelated; background:var(--lateral); cursor:pointer; }
-#cid-vista.cid-vista-iso { height:380px; image-rendering:auto; cursor:grab; touch-action:none; }
+#cid-vista.cid-vista-iso { height:380px; image-rendering:pixelated; cursor:grab; touch-action:none; }
 #cid-vista.cid-vista-iso.cid-arrastando { cursor:grabbing; }
 #cid-mapa-barra { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; padding:5px 10px; background:var(--campo); border-bottom:2px solid var(--borda); max-width:100%; min-width:0; }
 .cid-mapa-grupo { display:flex; flex-wrap:wrap; align-items:center; gap:3px; min-width:0; max-width:100%; }
-.cid-mapa-bt { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:34px; min-width:32px; padding:4px 7px; background:var(--cartao2); color:var(--texto); border:2px solid var(--borda-forte); border-radius:4px; font:600 11.5px/1.2 Figtree,sans-serif; cursor:pointer; white-space:nowrap; }
+.cid-mapa-bt { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:34px; min-width:30px; padding:4px 6px; background:var(--cartao2); color:var(--texto); border:2px solid var(--borda-forte); border-radius:4px; font:600 11px/1.2 Figtree,sans-serif; cursor:pointer; white-space:nowrap; }
 .cid-mapa-bt:hover { background:var(--cartao3); color:var(--creme); border-color:var(--creme); }
 .cid-mapa-bt[aria-pressed="true"] { background:var(--cartao3); color:var(--creme); border-color:var(--destaque); box-shadow:inset 0 -2px var(--destaque); }
 .cid-mapa-bt:focus-visible, #cid-vista:focus-visible { outline:2px solid var(--creme); outline-offset:-2px; }
 .cid-ico { width:14px; height:14px; flex:0 0 14px; filter:drop-shadow(0 0 1px rgb(255 244 220 / 68%)) brightness(1.18); transition:transform 180ms ease, filter 180ms ease; }
 .cid-mapa-bt:hover .cid-ico, .cid-mapa-bt[aria-pressed="true"] .cid-ico { transform:scale(1.12); filter:drop-shadow(0 0 3px rgb(255 197 77 / 78%)) brightness(1.25); }
 .cid-cam-bt { font:700 17px/1 var(--fonte-pixel); padding-inline:6px; }
-@media (min-width:960px) {
+@media (min-width:1020px) {
   #cid-mapa-barra { flex-wrap:nowrap; gap:6px; padding:5px 10px; }
   .cid-mapa-grupo { flex-wrap:nowrap; gap:3px; flex-shrink:0; }
 }
