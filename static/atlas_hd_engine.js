@@ -86,6 +86,11 @@ const AtlasHDEngine = (() => {
       : { dir: "NE", axis: 1, rev: 1 };
   }
 
+  const TEMAS_OK = ["dm", "savassi", "rio", "shibuya", "ny", "paris"];
+  function normalizarTema(t) {
+    return TEMAS_OK.includes(t) ? t : "dm";
+  }
+
   function leftTrafficPorTema(tema) {
     return tema === "shibuya";
   }
@@ -151,7 +156,7 @@ const AtlasHDEngine = (() => {
       if (u < 12.4) return { fase: "allredB", eixoAVerde: false, eixoBVerde: false, pedestreVerde: false, allRed: true };
       return { fase: "pedestres", eixoAVerde: false, eixoBVerde: false, pedestreVerde: true, allRed: false };
     }
-    // DM e Savassi: ciclo periódico de 14s
+    // DM, Savassi, Rio, Nova York e Paris: ciclo periódico de 14s
     const u = mod(t, 14.0);
     if (u < 5.2) return { fase: "eixoA", eixoAVerde: true, eixoBVerde: false, pedestreVerde: false, allRed: false };
     if (u < 7.0) return { fase: "allredA", eixoAVerde: false, eixoBVerde: false, pedestreVerde: false, allRed: true };
@@ -1403,6 +1408,29 @@ function pavement(a,b,w=S,d=S){
    const edgeTrim=(i<16||j<16||i>=l-20||j>=u-20)&&((floor(i/8)+floor(j/8))%2===0)
    const c=edgeTrim?0x393e4a:(band===0?0xede8dc:0x393e4a)
    flat(a+m+i,b+m+j,min(4,l-i),min(4,u-j),1,c)
+  }
+ }else if(PLAN.pavementStyle==='copacabana'){
+  box(a+m,b+m,0,l,u,1,0xf0ebe0,0x5f6472,0x2c323e)
+  // Calçadão de Copacabana: ondas largas P&B (#f0ebe0 / #2c323e)
+  for(let i=0;i<l;i+=4)for(let j=0;j<u;j+=4){
+   const waveOff=sin(i*PI/32)*10.5
+   const band=floor((j+waveOff+128)/14)%2
+   const c=band===0?0xf0ebe0:0x2c323e
+   flat(a+m+i,b+m+j,min(4,l-i),min(4,u-j),1,c)
+  }
+ }else if(PLAN.pavementStyle==='ny'){
+  box(a+m,b+m,0,l,u,1,0xb7bac2,0x6e7380,0x4d525e)
+  const step=28
+  for(let i=0;i<l;i+=step)for(let j=0;j<u;j+=step){
+   const c=pick([0xc0c3ca,0xb3b7bf,0xbac0c8,0xa9aeb7])
+   flat(a+m+i+1,b+m+j+1,min(step-1,l-i-1),min(step-1,u-j-1),1,c)
+  }
+ }else if(PLAN.pavementStyle==='paris'){
+  box(a+m,b+m,0,l,u,1,0xd5ccb8,0x8f887d,0x6e685f)
+  const step=22
+  for(let i=0;i<l;i+=step)for(let j=0;j<u;j+=step){
+   const c=pick([0xdbd3c1,0xd2c9b6,0xc9c0ad,0xd5ccb8])
+   flat(a+m+i+1,b+m+j+1,min(step-1,l-i-1),min(step-1,u-j-1),1,c)
   }
  }else{
   box(a+m,b+m,0,l,u,1,0xdbc8ac,0x9f8b84,0x897c7b)
@@ -2941,12 +2969,15 @@ function transit(train,reverse,coach=false,livery='dm'){
  let len=train?244:179,a=-len/2,d=train?52:49,b=-d/2,h=train?115:79
  const f=facade(0,a,-b),g=facade(1,-a,-b)
  const isMove=!train&&livery==='move'
- // Yamanote Line (prata + verde-lima), MOVE/BHBUS (turquesa + branco + amarelo), DM (grafite + creme + âmbar)
- let red=train?0x80c241:isMove?0x00a3c4:0x2b3648
- let subStripe=train?0x4f8a22:isMove?0xffd23f:0xf5b841
- let base=train?0xcfd8e3:isMove?0xf7f9fc:0xf4ead4
- let busTxt=isMove?'MOVE':(PLAN.busLabel||'DM')
- let busLn=isMove?'BH':(PLAN.busLine||'01')
+ const isRio=!train&&livery==='rio'
+ const isNY=!train&&livery==='ny'
+ const isParis=!train&&livery==='paris'
+ // Yamanote Line (prata + verde-lima), MOVE/BHBUS (turquesa + branco + amarelo), RIO (branco + azul + amarelo), NYC (branco + azul), PARIS (turquesa-verde + branco), DM (grafite + creme + âmbar)
+ let red=train?0x80c241:isMove?0x00a3c4:isRio?0x1f62b5:isNY?0x1c5aa6:isParis?0x00a396:0x2b3648
+ let subStripe=train?0x4f8a22:isMove?0xffd23f:isRio?0xffcf2e:isNY?0x5092db:isParis?0x26bfa8:0xf5b841
+ let base=train?0xcfd8e3:isMove?0xf7f9fc:isRio?0xfaf9f2:isNY?0xf6f8fc:isParis?0xf4f9f7:0xf4ead4
+ let busTxt=isMove?'MOVE':isRio?'RIO':isNY?'NYC':isParis?'PARIS':(PLAN.busLabel||'DM')
+ let busLn=isMove?'BH':isRio?'06':isNY?'M5':isParis?'72':(PLAN.busLine||'01')
  box(a+4,b+1,5,len-8,d-2,13,ink)
  box(a,b,12,len,d,h-14,base,base,dark(base,.18))
  f.panel(0,13,len,11,red);f.panel(0,14,len,3,subStripe)
@@ -3083,10 +3114,29 @@ function generate(all){
   colors.forEach((c,i)=>save('c'+(i+12*rev),()=>car(c,rev,i)))
   save('b'+rev,()=>transit(false,rev,false,'dm'))
   save('moveBus'+rev,()=>transit(false,rev,false,'move'))
+  save('rioBus'+rev,()=>transit(false,rev,false,'rio'))
+  save('nyBus'+rev,()=>transit(false,rev,false,'ny'))
+  save('parisBus'+rev,()=>transit(false,rev,false,'paris'))
   save('taxi'+rev,()=>{
     car(PLAN.taxiColor??0xffb716,rev,2)
     box(-10,-5,39,20,10,8,0xffcc52,0x212336,ink)
     label(0,-10,5,39,20,'TAXI',1,bulb|white)
+  })
+  // Táxi do Rio de Janeiro (amarelo + faixa azul lateral)
+  save('taxi_rio'+rev,()=>{
+    car(0xffcc29,rev,2)
+    wall(0,-34,21.8,14,68,4,0x1b5eb8)
+    box(-10,-5,39,20,10,8,0xffd84d,0x1b5eb8,ink)
+    label(0,-10,5,39,20,'TAXI',1,bulb|white)
+  })
+  // Táxi de Nova York (amarelo + faixa xadrez preta/amarela + luminoso NYC)
+  save('taxi_ny'+rev,()=>{
+    car(0xffc928,rev,2)
+    for(let sx=-30;sx<=24;sx+=6){
+      wall(0,sx,21.8,14,6,3,(Math.floor(sx/6)%2===0)?0x151820:0xffc928)
+    }
+    box(-10,-5,39,20,10,8,0x181c26,0x181c26,ink)
+    label(0,-10,5,39,20,'NYC',1,bulb|0xffea96)
   })
   // Táxi de Belo Horizonte (branco + faixa xadrez preta/amarela)
   save('taxi_bh'+rev,()=>{
@@ -3812,304 +3862,900 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       }
     }
 
-    // --- Construtor dos 3 Distritos HD ---
-    function paintDistrict(tema, predios) {
-      const { S, edge, pavement, tree, grass, bed, bench, lamp, hydrant, mailbox, signal, walk, pair, glow } = Street;
-      const { flat, box, wave, sprite, seed, pick, r } = Pixel;
-      const { building, office } = Buildings;
+    // --- Marcos autênticos: Rio · Copacabana ---
+    function paintPaoDeAcucar(cx, cy) {
+      const { cyl, disk, line, dot, box } = Pixel;
+      // Pequena restinga/pedestal de granito na água para o costão carioca
+      cyl(cx - 105, cy - 20, 1, 78, 8, 0x5c686e, 0x465157, 0x353e42, 20);
+      cyl(cx + 52, cy + 8, 1, 96, 8, 0x5c686e, 0x465157, 0x353e42, 22);
+      // Morro da Urca (mata atlântica contínua orgânica, sem listras!)
+      const rockTop = 0x8b8e91, rockMid = 0x6f7478, rockDark = 0x4c5259;
+      const gDark = 0x265938, gMid = 0x347344, gLit = 0x488f52;
+      for (let k = 0; k < 12; k++) {
+        const t = k / 11;
+        const z = 8 + k * 9;
+        const rad = Math.max(18, 72 * Math.pow(1 - t * 0.72, 0.78));
+        const col = k >= 9 ? gLit : (k >= 5 ? gMid : gDark);
+        cyl(cx - 105, cy - 20, z, rad, 11, col, k >= 6 ? gMid : gDark, 0x1d422c, 22);
+      }
+      disk(cx - 105, cy - 20, 118, 28, gLit);
+      // Pão de Açúcar (cúpula parabólica de granito lisa + mata atlântica na encosta inferior!)
+      for (let k = 0; k < 21; k++) {
+        const t = k / 20;
+        const z = 8 + k * 10;
+        const rad = Math.max(14, 88 * Math.sqrt(Math.max(0.03, 1 - t * t * 0.90)));
+        let topC, leftC, rightC;
+        if (k < 6) {
+          topC = gMid; leftC = gDark; rightC = 0x1d422c;
+        } else if (k < 9) {
+          topC = 0x557557; leftC = 0x3e5c45; rightC = rockDark;
+        } else {
+          topC = k > 16 ? rockTop : rockMid;
+          leftC = rockMid;
+          rightC = rockDark;
+        }
+        cyl(cx + 52, cy + 8, z, rad, 12, topC, leftC, rightC, 24);
+      }
+      disk(cx + 52, cy + 8, 220, 18, rockTop);
+      // Torres das estações + cabo aéreo do bondinho
+      box(cx - 113, cy - 28, 116, 16, 16, 12, 0xe8e2d5, 0xc2b8a3, 0x8f8678);
+      box(cx + 44, cy, 218, 16, 16, 12, 0xe8e2d5, 0xc2b8a3, 0x8f8678);
+      const p0 = [cx - 105, cy - 20, 128];
+      const p1 = [cx + 52, cy + 8, 230];
+      line(p0, p1, 0x1d2330, 2);
+      line([p0[0], p0[1] + 5, p0[2] - 4], [p1[0], p1[1] + 5, p1[2] - 4], 0x323b4a, 1);
+      dot(cx + 52, cy + 8, 236, Pixel.bulb | 0xffd166, 3);
+      return { p0, p1 };
+    }
+
+    function paintGuardaSol(a, b, cor1, cor2) {
+      const { line, disk, shade } = Pixel;
+      shade(a - b + 5, (a + b) * 0.5 + 3, 22, 11, 88);
+      line([a, b, 2], [a, b, 34], 0x5c4632, 2);
+      disk(a, b, 30, 26, cor1);
+      disk(a, b, 33, 18, cor2);
+      disk(a, b, 36, 9, cor1);
+      disk(a, b, 39, 3, 0xfff5e0);
+    }
+
+    function paintQuiosquePraia(a, b, titulo) {
+      const { box, flat, label, cyl, bulb } = Pixel;
+      const { glow } = Street;
+      // Deck de madeira sobre a areia
+      box(a, b, 2, 116, 64, 5, 0xc99c68, 0x997046, 0x735032);
+      // Balcão branco/azul-turquesa carioca
+      box(a + 10, b + 12, 7, 96, 40, 28, 0xf7f4eb, 0xe8e2d5, 0x1b8a99);
+      flat(a + 8, b + 50, 100, 8, 35, 0x1b8a99);
+      // Pilares de madeira + cobertura de palha/verde-turquesa
+      for (const dx of [10, 56, 102]) box(a + dx, b + 14, 35, 4, 4, 34, 0x785336);
+      for (const dx of [10, 102]) box(a + dx, b + 46, 35, 4, 4, 34, 0x785336);
+      box(a - 2, b + 2, 69, 120, 58, 8, 0xd8a852, 0xb88635, 0x8f6626);
+      box(a + 6, b + 8, 77, 104, 46, 6, 0x1b8a99, 0x146c78, 0x0f505c);
+      Pixel.wall(0, a + 6, b + 60, 69, 104, 14, 0x12424f);
+      const qTxt = titulo || "QUIOSQUE";
+      const qScale = Math.max(1, Math.min(2, Math.floor(96 / (qTxt.length * 6))));
+      label(0, a + 10, b + 61, qScale === 2 ? 70 : 73, 96, qTxt, qScale, 0xfff8e6);
+      // Banquetas e garrafa/coco decorativo
+      for (const sx of [24, 48, 72, 92]) cyl(a + sx, b + 60, 7, 5, 14, 0xf2e4c9, 0xc9b48e, 0x947e63, 10);
+      glow(a + 58, b + 44, 52, 76, 0);
+      if (bulb) glow(a + 58, b + 58, 66, 54, 0);
+    }
+
+    // --- Marcos autênticos: Nova York · SoHo ---
+    function paintCastIronBuilding(a, b, w, d, floors, wallCol, trimCol, title, hasWaterTower) {
+      const { box, wall, line, cyl, flat, label } = Pixel;
+      const { facade, glass } = Buildings;
+      const h = 76 + floors * 62;
+      box(a, b, 2, w, d, h, wallCol, wallCol, Pixel.dark(wallCol, 0.25));
+      // Cornija de ferro fundido
+      box(a - 4, b - 4, h, w + 8, d + 8, 12, trimCol, Pixel.dark(trimCol, 0.14), Pixel.dark(trimCol, 0.34));
+      for (const s of [0, 1]) {
+        const f = facade(s, s ? a + w : a, b + d);
+        const len = s ? d : w;
+        // Térreo comercial com colunas cast-iron
+        f.panel(0, 2, len, 58, trimCol, 1);
+        for (let x = 10; x < len - 24; x += 42) {
+          glass(f, x, 10, 32, 42, s, 0, true);
+        }
+        // Janelas altas típicas de SoHo
+        for (let fl = 0; fl < floors; fl++) {
+          const z0 = 76 + fl * 62;
+          f.slab(0, z0 - 8, len, 6, 3, Pixel.dark(trimCol, 0.2));
+          for (let x = 14; x < len - 26; x += 38) {
+            glass(f, x, z0 + 2, 24, 44, s, 0, true);
+          }
+        }
+        if (s === 0 && title) {
+          f.panel(8, 52, len - 16, 18, 0x1e222e, 2);
+          label(0, a + 10, b + d + 3, 55, w - 20, title, Math.max(1, Math.min(2, Math.floor((w - 24) / (title.length * 6)))), 0xffe8a6);
+        }
+        // Escada de incêndio externa em ferro grafite/preto desenhada em zigue-zague!
+        if (s === 0 && len >= 140) {
+          const fx = a + Math.floor(len * 0.22);
+          const fw = Math.min(82, len - 68);
+          for (let fl = 0; fl < floors; fl++) {
+            const z0 = 76 + fl * 62;
+            box(fx, b + d, z0, fw, 14, 3, 0x3a4152, 0x2a303d, 0x1c212b);
+            line([fx, b + d + 14, z0 + 16], [fx + fw, b + d + 14, z0 + 16], 0x4b5468, 2);
+            line([fx, b + d + 14, z0 + 3], [fx, b + d + 14, z0 + 16], 0x3a4152, 2);
+            line([fx + fw, b + d + 14, z0 + 3], [fx + fw, b + d + 14, z0 + 16], 0x3a4152, 2);
+            if (fl < floors - 1) {
+              const pA = fl % 2 === 0 ? [fx + 10, b + d + 12, z0 + 3] : [fx + fw - 10, b + d + 12, z0 + 3];
+              const pB = fl % 2 === 0 ? [fx + fw - 10, b + d + 12, z0 + 62] : [fx + 10, b + d + 12, z0 + 62];
+              line(pA, pB, 0x3e4659, 2);
+              line([pA[0], pA[1] + 2, pA[2] + 5], [pB[0], pB[1] + 2, pB[2] + 5], 0x5d677d, 1);
+            } else {
+              line([fx + 12, b + d + 12, z0 + 3], [fx + 12, b + d + 12, z0 - 38], 0x3e4659, 2);
+            }
+          }
+        }
+      }
+      // Telhado com caixa d'água de madeira cilíndrica sobre cavaletes!
+      flat(a + 6, b + 6, w - 12, d - 12, h + 12, 0x565c6b);
+      if (hasWaterTower && w >= 120 && d >= 120) {
+        const tx = a + Math.floor(w * 0.68), ty = b + Math.floor(d * 0.36);
+        for (const [dx, dy] of [[-12, -12], [12, -12], [-12, 12], [12, 12]]) {
+          line([tx + dx, ty + dy, h + 12], [tx + dx * 0.7, ty + dy * 0.7, h + 46], 0x3b3532, 2);
+        }
+        cyl(tx, ty, h + 44, 18, 30, 0x8a613c, 0x734f30, 0x4f3520, 14);
+        cyl(tx, ty, h + 56, 19, 2, 0x262930, 0x1d2026, 0x15171c, 14);
+        cyl(tx, ty, h + 66, 19, 2, 0x262930, 0x1d2026, 0x15171c, 14);
+        for (let k = 0; k < 5; k++) {
+          cyl(tx, ty, h + 74 + k * 3, Math.max(3, 20 - k * 3.8), 4, 0x5b5d66, 0x44474f, 0x31343c, 14);
+        }
+      }
+    }
+
+    function paintSubwayEntrance(a, b) {
+      const { box, line, cyl, wall, label, neon } = Pixel;
+      const { glow } = Street;
+      const grn = 0x1d5e3a, grnD = 0x123e27, conc = 0xbec2c9;
+      // Escada afundada emoldurada por guarda-corpo verde-escuro NYC
+      box(a, b, 2, 86, 52, 4, conc, 0x898f9c, 0x626875);
+      box(a + 8, b + 8, 2, 70, 36, 4, 0x191d26, 0x191d26, 0x191d26);
+      for (let st = 0; st < 4; st++) box(a + 12 + st * 10, b + 10, 4, 8, 32, 3 - st * 0.5, 0x6e7482);
+      // Guarda-corpo perimetral verde-escuro
+      for (const s of [0, 1]) {
+        const y0 = s ? b + 50 : b + 2;
+        line([a + 2, y0, 22], [a + 84, y0, 22], grn, 3);
+        for (let x = 2; x <= 84; x += 14) line([a + x, y0, 4], [a + x, y0, 22], grnD, 2);
+      }
+      // Dois postes verdes com globos luminosos verdes icônicos + placa SUBWAY
+      for (const px of [a + 4, a + 82]) {
+        box(px - 2, b + 48, 4, 5, 5, 60, grn, grnD, 0x0d2b1b);
+        cyl(px, b + 50, 62, 7, 10, neon | 0x35e67d, 0x24c766, 0x168f48, 12);
+        glow(px, b + 50, 66, 60, 1);
+      }
+      box(a + 10, b + 46, 54, 66, 6, 16, grnD, 0x0d2b1b, 0x0a1e13);
+      wall(0, a + 12, b + 52, 56, 62, 12, grn);
+      label(0, a + 14, b + 53, 58, 58, "SUBWAY", 1, neon | 0xffffff);
+    }
+
+    // --- Marcos autênticos: Paris · Sena ---
+    function paintHaussmannBuilding(a, b, w, d, floors, title, sideTitle) {
+      const { box, wall, face, line, label, bulb } = Pixel;
+      const { facade, glass } = Buildings;
+      const cream = 0xe8dec8, stone = 0xd6cab1, slate = 0x465368, slateD = 0x313c4f, iron = 0x232a36;
+      const h = 68 + floors * 54;
+      box(a, b, 2, w, d, h, cream, cream, Pixel.dark(cream, 0.16));
+      box(a - 3, b - 3, h, w + 6, d + 6, 8, stone, Pixel.dark(stone, 0.1), Pixel.dark(stone, 0.25));
+      for (const s of [0, 1]) {
+        const f = facade(s, s ? a + w : a, b + d);
+        const len = s ? d : w;
+        // Térreo comercial elegante (bistrô / café / boulangerie)
+        f.panel(0, 2, len, 54, 0x214b3a, 1);
+        for (let x = 12; x < len - 22; x += 38) {
+          glass(f, x, 8, 28, 38, s, 0, true);
+          f.panel(x - 2, 42, 32, 6, s === 0 ? 0x9e3434 : 0x285c47, 1);
+        }
+        // Sacadas contínuas em ferro forjado preto + janelas francesas
+        for (let fl = 0; fl < floors; fl++) {
+          const z0 = 68 + fl * 54;
+          f.slab(0, z0 - 6, len, 4, 2, stone);
+          f.slab(0, z0 + 6, len, 2, 3, iron);
+          for (let x = 16; x < len - 24; x += 34) {
+            glass(f, x, z0, 20, 38, s, 0, true);
+          }
+        }
+        const t = s === 0 ? title : sideTitle;
+        if (t) {
+          f.panel(8, 48, len - 16, 16, 0x19382c, 2);
+          if (s === 0) label(0, a + 10, b + d + 3, 51, w - 20, t, Math.max(1, Math.min(2, Math.floor((w - 24) / (t.length * 6)))), 0xffebba);
+        }
+      }
+      // Telhado inclinado de ardósia azul-cinza (#465368) com mansardas!
+      const zRoof = h + 8;
+      box(a + 4, b + 4, zRoof, w - 8, d - 8, 22, slate, slate, slateD);
+      box(a + 14, b + 14, zRoof + 22, w - 28, d - 28, 18, slate, slate, slateD);
+      for (let x = a + 22; x < a + w - 28; x += 48) {
+        box(x, b + d - 12, zRoof + 4, 22, 16, 20, cream, stone, slateD);
+        wall(0, x + 4, b + d + 4, zRoof + 8, 14, 12, bulb | 0x3a526e);
+      }
+      for (const ch of [a + 24, a + w - 36]) {
+        box(ch, b + 20, zRoof + 40, 14, 14, 18, stone, cream, Pixel.dark(stone, 0.25));
+      }
+      void face; void line;
+    }
+
+    function paintBouquiniste(a, b, corTampa) {
+      const { box, flat, wall } = Pixel;
+      // Banca verde-escuro (#214b3a) de livros usados no cais do Rio Sena
+      box(a, b, 11, 56, 26, 22, 0x214b3a, 0x18382b, 0x10281e);
+      // Tampa aberta inclinada apoiada por hastes
+      box(a, b - 2, 33, 56, 6, 22, corTampa || 0x2a5c47, 0x214b3a, 0x143025);
+      // Livros coloridos expostos
+      const cols = [0xc94f3d, 0xf2e4c9, 0x3b6fa0, 0xe8b948, 0x8a4f6e];
+      for (let x = 4; x < 50; x += 7) {
+        flat(a + x, b + 4, 5, 16, 33, cols[Math.floor(x / 7) % cols.length]);
+      }
+      wall(0, a + 4, b + 26, 15, 48, 12, 0x2a5e49);
+    }
+
+    function paintMetroParis(a, b) {
+      const { box, line, cyl, wall, label, neon } = Pixel;
+      const { glow } = Street;
+      const grn = 0x2e6e58, grnL = 0x4b947a, amber = 0xffca6b;
+      // Entrada Art Nouveau do metrô parisiense (arcos verdes orgânicos + globo âmbar!)
+      box(a, b, 2, 88, 48, 4, 0xd5ccb8, 0xa89f8d, 0x7c7568);
+      box(a + 8, b + 8, 2, 72, 32, 4, 0x202630, 0x202630, 0x202630);
+      for (const px of [a + 4, a + 84]) {
+        box(px - 2, b + 44, 4, 5, 5, 62, grn, grnL, 0x1c4537);
+        cyl(px, b + 46, 66, 6, 9, neon | amber, 0xf5a638, 0xbd731e, 10);
+        glow(px, b + 46, 68, 62, 0);
+      }
+      // Arco Art Nouveau conectando os postes + placa METRO
+      line([a + 4, b + 46, 62], [a + 44, b + 46, 78], grnL, 3);
+      line([a + 84, b + 46, 62], [a + 44, b + 46, 78], grnL, 3);
+      box(a + 14, b + 42, 50, 60, 6, 16, grn, 0x1f4f3e, 0x16382c);
+      wall(0, a + 16, b + 48, 52, 56, 12, 0xf2ebd9);
+      label(0, a + 18, b + 49, 54, 52, "METRO", 1, 0x214b3a);
+    }
+
+    function paintEiffelTower(cx, cy) {
+      const { box, line, cyl, dot, flat, neon } = Pixel;
+      const { glow } = Street;
+      const br = 0x876342, brL = 0xba8f60, brD = 0x523b27, amb = 0xffc864;
+      // Esplanada de jardim Champ de Mars sobre o cais (100% livre da pista!)
+      box(cx - 58, cy - 58, 10, 116, 116, 4, 0x588c5c, 0xb8af9c, 0x8c8576);
+      flat(cx - 46, cy - 46, 92, 92, 14, 0xd9d0bc);
+      // 4 pilares arqueados da base
+      const legs = [[-42, -42], [42, -42], [-42, 42], [42, 42]];
+      for (const [lx, ly] of legs) {
+        box(cx + lx - 9, cy + ly - 9, 14, 18, 18, 14, 0xd1c7b2, 0xa39883, 0x736b5d);
+        line([cx + lx, cy + ly, 28], [cx + lx * 0.54, cy + ly * 0.54, 108], br, 5);
+        line([cx + lx * 0.84, cy + ly * 0.84, 52], [cx + lx * 0.54, cy + ly * 0.54, 108], brL, 2);
+      }
+      // Arco clássico inferior da Torre Eiffel + treliças
+      for (let i = -32; i <= 32; i += 4) {
+        const arcZ = Math.round(62 + (1 - (i * i) / (34 * 34)) * 22);
+        dot(cx + i, cy + 36, arcZ, brL, 3);
+        dot(cx + 36, cy + i, arcZ, br, 3);
+      }
+      // 1º andar
+      box(cx - 32, cy - 32, 108, 64, 64, 12, brL, br, brD);
+      box(cx - 36, cy - 36, 120, 72, 72, 5, 0xe8b96a, brL, br);
+      // 2º trecho cônico + treliça em X
+      for (const [lx, ly] of legs) {
+        line([cx + lx * 0.54, cy + ly * 0.54, 125], [cx + lx * 0.28, cy + ly * 0.28, 214], br, 4);
+      }
+      for (let z = 132; z <= 202; z += 22) {
+        const k = 0.54 - ((z - 125) / 89) * 0.26;
+        const w = 42 * k;
+        line([cx - w, cy + w, z], [cx + w, cy + w, z + 20], brL, 2);
+        line([cx + w, cy + w, z], [cx - w, cy + w, z + 20], brL, 2);
+        line([cx + w, cy - w, z], [cx + w, cy + w, z + 20], br, 2);
+      }
+      // 2º andar
+      box(cx - 19, cy - 19, 214, 38, 38, 10, brL, br, brD);
+      box(cx - 22, cy - 22, 224, 44, 44, 5, 0xf2c574, brL, br);
+      // Agulha superior + topo + farol âmbar quente
+      for (const [lx, ly] of legs) {
+        line([cx + lx * 0.28, cy + ly * 0.28, 229], [cx + lx * 0.10, cy + ly * 0.10, 352], br, 3);
+      }
+      for (let z = 238; z <= 338; z += 26) {
+        const k = 0.28 - ((z - 229) / 123) * 0.18;
+        const w = 42 * k;
+        line([cx - w, cy + w, z], [cx + w, cy + w, z + 20], brL, 2);
+      }
+      box(cx - 9, cy - 9, 352, 18, 18, 14, brL, 0xffd175, br);
+      cyl(cx, cy, 366, 6, 16, brL, br, brD, 12);
+      line([cx, cy, 382], [cx, cy, 424], 0xe6cfa8, 2);
+      dot(cx, cy, 426, neon | amb, 5);
+      // Iluminação âmbar acolhedora (especialmente visível ao entardecer/noite!)
+      glow(cx, cy, 120, 110, 0);
+      glow(cx, cy, 225, 98, 0);
+      glow(cx, cy, 360, 88, 0);
+      Street.data.glow.push([cx - cy, (cx + cy) * 0.5 - 210, 96, 195, 0xffc460]);
+    }
+
+    // --- Construtor dos 6 Distritos HD (funções isoladas por cidade para anti-vazamento linguístico!) ---
+    function paintDM(ctxD) {
+      const { list, buildingSlots, landmarkSlots, clockDials } = ctxD;
+      const { grass, tree, bed, bench, walk, pair } = Street;
+      const { flat, sprite, pick } = Pixel;
+      const { building } = Buildings;
+      const { block } = District;
+      PLAN.seed = 237; PLAN.street = "AV DM"; PLAN.avenue = "R CENTRAL";
+      PLAN.busLabel = "DM"; PLAN.busLine = "01"; PLAN.pavementStyle = "padrao";
+      Street.data.wardrobe = { 5: { role: "camera", coat: 0x265594 }, 23: { hair: "bun", coat: 0xe5723e } };
+      Street.data.sunX = -460;
+      flat(WORLD_L - 1200, -1800, 5600, 4800, 0, 0x85b76d);
+
+      let pIdx = 0;
+      const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
+      for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
+        block(i, j, (a, b) => {
+          if (i === 0 && j === 0) {
+            grass(a + 132, b + 148, 424, 144);
+            for (let k = 0; k < 5; k++) tree(a + 160 + k * 84, b + 178, k % 4);
+            bed(a + 216, b + 260, 336, 30);
+            building(a + 140, b + 318, 240, 256, 1, 0xf3bd76, 0xc54c35, "LAB DM", 1);
+            building(a + 388, b + 338, 188, 236, 1, 0xffe4a8, 0x188785, "CAFE DM", 2, "PADARIA");
+            const dials = paintClockTower(a + 206, b + 452);
+            for (const dl of dials) clockDials.push(dl);
+            bench(a + 158, b + 268);
+            tree(a + 124, b + 422, 1);
+            sprite("crate_apples", a + 166, b + 586, 4);
+            sprite("crates", a + 202, b + 588, 4);
+            sprite("pot_flowers", a + 410, b + 586, 4);
+            sprite("parasol_table", a + 462, b + 590, 4, 0);
+            sprite("parasol_table", a + 520, b + 588, 4, 1);
+            Street.data.smoke.push([a + 480, b + 430, 178]);
+            landmarkSlots.push({ id: "dm-torre", a: a + 259, b: b + 505, z: 465, r: 90 });
+            landmarkSlots.push({ id: "dm-cafe", a: a + 478, b: b + 540, z: 95, r: 85 });
+          } else if (i === 0 && j === 1) {
+            grass(a + 132, b + 132, 472, 468, 2, 0);
+            paintKoiPond(a + 368, b + 366, 128, 112);
+            ctxD.lakeInfo = { a: a + 368, b: b + 366, rx: 128, ry: 112 };
+            for (const [tx, ty, tp] of [
+              [172, 188, 0], [278, 168, 2], [492, 176, 1], [552, 260, 0],
+              [166, 396, 2], [186, 534, 1], [472, 548, 2], [548, 456, 0],
+            ]) tree(a + tx, b + ty, tp);
+            bed(a + 188, b + 244, 120, 26);
+            bed(a + 440, b + 236, 110, 26);
+            bench(a + 280, b + 500, 0, true, 3);
+            bench(a + 440, b + 500, 0, true, 3);
+            bench(a + 210, b + 340, 1, true, 3);
+            walk(a + 150, b + 530, a + 570, b + 530, 3, 2, 12);
+            pair(a + 372, b + 528, 2);
+            sprite("cart", a + 248, b + 190, 3);
+            sprite("pot_flowers", a + 516, b + 536, 3);
+            landmarkSlots.push({ id: "dm-lago", a: a + 368, b: b + 366, z: 12, r: 125 });
+          } else if (i === 1 && j === 0) {
+            grass(a + 150, b + 144, 420, 130, 2, 1);
+            for (let k = 0; k < 4; k++) tree(a + 178 + k * 96, b + 178, (k + 1) % 4);
+            const pr = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 150, b: b + 284, w: 230, d: 210, slotIdx: 0 }, pr));
+            const pr2 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 400, b: b + 300, w: 184, d: 194, slotIdx: 1 }, pr2));
+            paintBusShelter(a + 212, b + 536);
+            sprite("signpost", a + 184, b + 558, 3);
+            sprite("bollard", a + 360, b + 586, 3);
+            landmarkSlots.push({ id: "dm-estacao", a: a + 274, b: b + 558, z: 68, r: 85 });
+          } else if (i === 1 && j === 1) {
+            grass(a + 128, b + 128, 220, 210, 2, 2);
+            bed(a + 152, b + 156, 170, 28);
+            bench(a + 236, b + 204, 0, true, 3);
+            sprite("parasol_table", a + 190, b + 266, 3, 0);
+            sprite("parasol_table", a + 276, b + 264, 3, 1);
+            tree(a + 154, b + 306, 4);
+            const pr3 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 176, w: 214, d: 204, slotIdx: 2 }, pr3));
+            building(a + 152, b + 390, 200, 186, 1, 0xe18a6c, 0x304d74, "LIVROS", 1, "ARTES");
+            const pr4 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 372, b: b + 396, w: 204, d: 182, slotIdx: 3 }, pr4));
+            sprite("flowerbox_s", a + 172, b + 582, 3);
+            sprite("parasol_table", a + 448, b + 590, 3, 2);
+          } else {
+            const names = pick([["FLORES", "ARTES", "LIVROS"], ["PADARIA", "CAFE DM", "LAB DM"], ["OFICINA", "PRACA DM", "ARTES"]]);
+            District.row(a, b, names, (Math.abs(i * 3 + j) % 3));
+          }
+        });
+      }
+      const extraSlots = [
+        { a: -580, b: 280, w: 210, d: 196, slotIdx: 4 },
+        { a: 1620, b: 280, w: 210, d: 196, slotIdx: 5 },
+        { a: 148, b: -520, w: 210, d: 196, slotIdx: 6 },
+      ];
+      for (const es of extraSlots) {
+        const p = nextProj();
+        if (!p) break;
+        buildingSlots.push(paintProjectBuilding(es, p));
+      }
+      ctxD.heroFocus = { x: -165, y: 470, zoom: 1.0 };
+    }
+
+    function paintSavassi(ctxD) {
+      const { list, buildingSlots, landmarkSlots } = ctxD;
+      const { grass, tree, bed, bench, walk, pair, glow } = Street;
+      const { flat, box, wave, sprite, pick } = Pixel;
       const { block, pier } = District;
+      PLAN.seed = 419; PLAN.street = "AV GETULIO"; PLAN.avenue = "R PERNAMBUCO";
+      PLAN.busLabel = "MOVE"; PLAN.busLine = "BH"; PLAN.pavementStyle = "portuguesa";
+      Street.data.sunX = -320;
+      flat(WORLD_L - 1200, -1800, 5600, 2880, 0, 0x85b76d);
+      flat(WORLD_L - 1200, 1080, 5600, 3600, 0, wave | 0x37adbb);
 
-      resetStreetData(tema);
-      const list = Array.isArray(predios) ? predios : [];
-      const buildingSlots = [];
-      const landmarkSlots = [];
-      const clockDials = [];
-      const jpSigns = [];
-      let qfrontScreen = null;
-      let heroFocus = { x: 0, y: 690, zoom: 1.0 };
-      let pierInfo = null;
-      let lakeInfo = null;
-
-      if (tema === "dm") {
-        PLAN.seed = 237; PLAN.street = "AV DM"; PLAN.avenue = "R CENTRAL";
-        PLAN.busLabel = "DM"; PLAN.busLine = "01"; PLAN.pavementStyle = "padrao";
-        Street.data.wardrobe = { 5: { role: "camera", coat: 0x265594 }, 23: { hair: "bun", coat: 0xe5723e } };
-        Street.data.sunX = -460;
-        flat(WORLD_L - 1200, -1800, 5600, 4800, 0, 0x85b76d);
-
-        // Quadra (0,0) HERO NORTE: Torre do Relógio DM + LAB DM + CAFE DM
-        // Quadra (0,1) HERO OESTE: PRACA DM (Lagoa Koi + árvores orgânicas + bancos + cão)
-        // Quadra (1,0) HERO LESTE: ESTACAO DM + prédios de projetos
-        // Quadra (1,1) SUL: Esplanada arborizada + LIVROS / ARTES / OFICINA
-        let pIdx = 0;
-        const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
-        for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
-          block(i, j, (a, b) => {
-            if (i === 0 && j === 0) {
-              grass(a + 132, b + 148, 424, 144);
-              for (let k = 0; k < 5; k++) tree(a + 160 + k * 84, b + 178, k % 4);
-              bed(a + 216, b + 260, 336, 30);
-              building(a + 140, b + 318, 240, 256, 1, 0xf3bd76, 0xc54c35, "LAB DM", 1);
-              building(a + 388, b + 338, 188, 236, 1, 0xffe4a8, 0x188785, "CAFE DM", 2, "PADARIA");
-              const dials = paintClockTower(a + 206, b + 452);
-              for (const dl of dials) clockDials.push(dl);
-              bench(a + 158, b + 268);
-              tree(a + 124, b + 422, 1);
-              sprite("crate_apples", a + 166, b + 586, 4);
-              sprite("crates", a + 202, b + 588, 4);
-              sprite("pot_flowers", a + 410, b + 586, 4);
-              sprite("parasol_table", a + 462, b + 590, 4, 0);
-              sprite("parasol_table", a + 520, b + 588, 4, 1);
-              Street.data.smoke.push([a + 480, b + 430, 178]);
-              landmarkSlots.push({ id: "dm-torre", a: a + 259, b: b + 505, z: 465, r: 90 });
-              landmarkSlots.push({ id: "dm-cafe", a: a + 478, b: b + 540, z: 95, r: 85 });
-            } else if (i === 0 && j === 1) {
-              grass(a + 132, b + 132, 472, 468, 2, 0);
-              paintKoiPond(a + 368, b + 366, 128, 112);
-              lakeInfo = { a: a + 368, b: b + 366, rx: 128, ry: 112 };
-              for (const [tx, ty, tp] of [
-                [172, 188, 0], [278, 168, 2], [492, 176, 1], [552, 260, 0],
-                [166, 396, 2], [186, 534, 1], [472, 548, 2], [548, 456, 0],
-              ]) tree(a + tx, b + ty, tp);
-              bed(a + 188, b + 244, 120, 26);
-              bed(a + 440, b + 236, 110, 26);
-              bench(a + 280, b + 500, 0, true, 3);
-              bench(a + 440, b + 500, 0, true, 3);
-              bench(a + 210, b + 340, 1, true, 3);
-              walk(a + 150, b + 530, a + 570, b + 530, 3, 2, 12);
-              pair(a + 372, b + 528, 2);
-              sprite("cart", a + 248, b + 190, 3);
-              sprite("pot_flowers", a + 516, b + 536, 3);
-              landmarkSlots.push({ id: "dm-lago", a: a + 368, b: b + 366, z: 12, r: 125 });
-            } else if (i === 1 && j === 0) {
-              grass(a + 150, b + 144, 420, 130, 2, 1);
-              for (let k = 0; k < 4; k++) tree(a + 178 + k * 96, b + 178, (k + 1) % 4);
-              const pr = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 150, b: b + 284, w: 230, d: 210, slotIdx: 0 }, pr));
-              const pr2 = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 400, b: b + 300, w: 184, d: 194, slotIdx: 1 }, pr2));
-              paintBusShelter(a + 212, b + 536);
-              sprite("signpost", a + 184, b + 558, 3);
-              sprite("bollard", a + 360, b + 586, 3);
-              landmarkSlots.push({ id: "dm-estacao", a: a + 274, b: b + 558, z: 68, r: 85 });
-            } else if (i === 1 && j === 1) {
-              // Pequena esplanada arborizada na esquina mais próxima do cruzamento!
-              grass(a + 128, b + 128, 220, 210, 2, 2);
-              bed(a + 152, b + 156, 170, 28);
-              bench(a + 236, b + 204, 0, true, 3);
-              sprite("parasol_table", a + 190, b + 266, 3, 0);
-              sprite("parasol_table", a + 276, b + 264, 3, 1);
-              tree(a + 154, b + 306, 4);
-              const pr3 = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 176, w: 214, d: 204, slotIdx: 2 }, pr3));
-              building(a + 152, b + 390, 200, 186, 1, 0xe18a6c, 0x304d74, "LIVROS", 1, "ARTES");
-              const pr4 = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 372, b: b + 396, w: 204, d: 182, slotIdx: 3 }, pr4));
-              sprite("flowerbox_s", a + 172, b + 582, 3);
-              sprite("parasol_table", a + 448, b + 590, 3, 2);
+      let pIdx = 0;
+      const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
+      for (let j = -1; j <= 0; j++) for (let i = -1; i <= 2; i++) {
+        block(i, j, (a, b) => {
+          if (i === 0 && j === 0) {
+            grass(a + 148, b + 148, 440, 436, 2, 1);
+            paintCoretoBH(a + 368, b + 368);
+            tree(a + 178, b + 186, 4);
+            tree(a + 556, b + 186, 4);
+            tree(a + 178, b + 542, 4);
+            tree(a + 556, b + 542, 4);
+            drawTree(a + 240, b + 172, 2, 3, 168, 1.0);
+            drawTree(a + 498, b + 172, 2, 0, 166, 1.0);
+            drawTree(a + 168, b + 364, 2, 3, 162, 0.96);
+            drawTree(a + 564, b + 364, 2, 0, 164, 0.98);
+            Street.data.blossoms.push([a + 240 - (b + 172), (a + 240 + b + 172) * 0.5]);
+            Street.data.blossoms.push([a + 498 - (b + 172), (a + 498 + b + 172) * 0.5]);
+            bed(a + 220, b + 528, 296, 30);
+            bench(a + 260, b + 516, 0, true, 3);
+            bench(a + 468, b + 516, 0, true, 3);
+            pair(a + 368, b + 506, 3);
+            walk(a + 150, b + 280, a + 580, b + 280, 2, 2, 12);
+            landmarkSlots.push({ id: "savassi-coreto", a: a + 368, b: b + 368, z: 145, r: 98 });
+          } else if (i === 1 && j === 0) {
+            grass(a + 148, b + 142, 424, 120, 2, 2);
+            drawTree(a + 188, b + 182, 2, 3, 164, 0.95);
+            drawTree(a + 520, b + 180, 2, 0, 164, 0.95);
+            const pr = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 154, b: b + 258, w: 224, d: 204, slotIdx: 0 }, pr));
+            const pr2 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 402, b: b + 268, w: 180, d: 196, slotIdx: 1 }, pr2));
+            sprite("stall", a + 240, b + 544, 4);
+            sprite("crate_apples", a + 188, b + 558, 4);
+            sprite("parasol_table", a + 332, b + 560, 4, 1);
+            sprite("parasol_table", a + 404, b + 560, 4, 2);
+            sprite("pot_flowers", a + 468, b + 556, 4);
+            Street.data.smoke.push([a + 240, b + 540, 48]);
+            landmarkSlots.push({ id: "savassi-paodequeijo", a: a + 240, b: b + 544, z: 54, r: 78 });
+          } else {
+            const pr = nextProj();
+            if (pr) {
+              buildingSlots.push(paintProjectBuilding({ a: a + 156, b: b + 240, w: 230, d: 220, slotIdx: pIdx + 1 }, pr));
             } else {
-              const names = pick([["FLORES", "ARTES", "LIVROS"], ["PADARIA", "CAFE DM", "LAB DM"], ["OFICINA", "PRACA DM", "ARTES"]]);
-              District.row(a, b, names, (Math.abs(i * 3 + j) % 3));
+              const bhNames = (i === -1 && j === 0)
+                ? ["CAFE SAVASSI", "LIVRARIA", "PADARIA"]
+                : ["PAO DE QUEIJO", "PADARIA", "CAFE SAVASSI"];
+              District.row(a, b, bhNames, Math.abs(i + j) % 3);
             }
-          });
-        }
-        // Projetos extras (4+) são alocados em slots adicionais visíveis no bairro
-        const extraSlots = [
-          { a: -580, b: 280, w: 210, d: 196, slotIdx: 4 },
-          { a: 1620, b: 280, w: 210, d: 196, slotIdx: 5 },
-          { a: 148, b: -520, w: 210, d: 196, slotIdx: 6 },
-        ];
-        for (const es of extraSlots) {
-          const p = nextProj();
-          if (!p) break;
-          buildingSlots.push(paintProjectBuilding(es, p));
-        }
-        // Enquadramento herói: Torre do Relógio DM + LAB DM + CAFE DM + Faixa + Ônibus DM + Cão!
-        heroFocus = { x: -165, y: 470, zoom: 1.0 };
-      } else if (tema === "savassi") {
-        PLAN.seed = 419; PLAN.street = "AV GETULIO"; PLAN.avenue = "R PERNAMBUCO";
-        PLAN.busLabel = "MOVE"; PLAN.busLine = "BH"; PLAN.pavementStyle = "portuguesa";
-        Street.data.sunX = -320;
-        // Terra acima da orla (b < 1080) e Lagoa da Pampulha generosa (b >= 1080)
-        flat(WORLD_L - 1200, -1800, 5600, 2880, 0, 0x85b76d);
-        flat(WORLD_L - 1200, 1080, 5600, 3600, 0, wave | 0x37adbb);
-
-        let pIdx = 0;
-        const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
-        // Quadras norte da orla (j = -1, 0) com Pedra Portuguesa, Ipês amarelos/rosados e Palmeiras Imperiais
-        for (let j = -1; j <= 0; j++) for (let i = -1; i <= 2; i++) {
-          block(i, j, (a, b) => {
-            if (i === 0 && j === 0) {
-              // Praça da Savassi / Liberdade + Coreto + Ipês amarelos e rosados + Palmeiras Imperiais
-              grass(a + 148, b + 148, 440, 436, 2, 1);
-              paintCoretoBH(a + 368, b + 368);
-              tree(a + 178, b + 186, 4); // Alameda de Palmeiras Imperiais
-              tree(a + 556, b + 186, 4);
-              tree(a + 178, b + 542, 4);
-              tree(a + 556, b + 542, 4);
-              drawTree(a + 240, b + 172, 2, 3, 168, 1.0);
-              drawTree(a + 498, b + 172, 2, 0, 166, 1.0);
-              drawTree(a + 168, b + 364, 2, 3, 162, 0.96);
-              drawTree(a + 564, b + 364, 2, 0, 164, 0.98);
-              Street.data.blossoms.push([a + 240 - (b + 172), (a + 240 + b + 172) * 0.5]);
-              Street.data.blossoms.push([a + 498 - (b + 172), (a + 498 + b + 172) * 0.5]);
-              bed(a + 220, b + 528, 296, 30);
-              bench(a + 260, b + 516, 0, true, 3);
-              bench(a + 468, b + 516, 0, true, 3);
-              pair(a + 368, b + 506, 3);
-              walk(a + 150, b + 280, a + 580, b + 280, 2, 2, 12);
-              landmarkSlots.push({ id: "savassi-coreto", a: a + 368, b: b + 368, z: 145, r: 98 });
-            } else if (i === 1 && j === 0) {
-              // Prédios reais + CAFE SAVASSI + Barraca de PAO DE QUEIJO
-              grass(a + 148, b + 142, 424, 120, 2, 2);
-              drawTree(a + 188, b + 182, 2, 3, 164, 0.95);
-              drawTree(a + 520, b + 180, 2, 0, 164, 0.95);
-              const pr = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 154, b: b + 258, w: 224, d: 204, slotIdx: 0 }, pr));
-              const pr2 = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 402, b: b + 268, w: 180, d: 196, slotIdx: 1 }, pr2));
-              sprite("stall", a + 240, b + 544, 4);
-              sprite("crate_apples", a + 188, b + 558, 4);
-              sprite("parasol_table", a + 332, b + 560, 4, 1);
-              sprite("parasol_table", a + 404, b + 560, 4, 2);
-              sprite("pot_flowers", a + 468, b + 556, 4);
-              Street.data.smoke.push([a + 240, b + 540, 48]);
-              landmarkSlots.push({ id: "savassi-paodequeijo", a: a + 240, b: b + 544, z: 54, r: 78 });
-            } else {
-              const pr = nextProj();
-              if (pr) {
-                buildingSlots.push(paintProjectBuilding({ a: a + 156, b: b + 240, w: 230, d: 220, slotIdx: pIdx + 1 }, pr));
-              } else {
-                const bhNames = (i === -1 && j === 0)
-                  ? ["CAFE SAVASSI", "LIVRARIA", "PADARIA"]
-                  : ["PAO DE QUEIJO", "PADARIA", "CAFE SAVASSI"];
-                District.row(a, b, bhNames, Math.abs(i + j) % 3);
-              }
-            }
-          });
-        }
-
-        // Parque ajardinado da orla Pampulha entre as avenidas e o calçadão de madeira
-        grass(-600, 818, 2800, 142, 1, 1);
-        for (let bx = 280; bx <= 1560; bx += 220) {
-          if (Math.abs(bx - 1340) < 160) continue;
-          bed(bx, 850, 96, 26, true, 1);
-          if (bx % 440 === 280) drawTree(bx + 120, 868, 2, 3, 154, 0.92);
-        }
-        // Orla calçada em madeira ripada ao longo de b = 960..1080
-        box(-800, 960, 0, 3200, 120, 10, 0xc78b55, 0x945337, 0x613e3d);
-        for (let bb = 960; bb < 1079; bb += 7) {
-          flat(-800, bb, 3200, 6, 11, pick([0xe9b972, 0xf6cf89, 0xefbd76]));
-        }
-        const pierA = 990;
-        pierInfo = { a: pierA, y: 1080 + 205 + 81, length: 205 };
-        for (let k = -600; k < 2200; k += 30) {
-          if (Math.abs(k - pierA) < 56) continue;
-          box(k, 1073, 0, 5, 6, 37, 0xffdf95);
-          Pixel.line([k, 1077, 36], [k + 30, 1077, 36], 0x80513a, 3);
-        }
-        for (let x = 220; x <= 1760; x += 220) {
-          if (Math.abs(x - pierA) < 92) continue;
-          sprite("street_lamp", x, 1062, 11);
-          glow(x, 1062, 68, 86, 2);
-          bench(x + 48, 1048, 0, true, 11);
-          if (x % 440 === 0) tree(x - 52, 1054, 4);
-        }
-        // Caminho de pedestres no calçadão da orla
-        walk(520, 995, 1460, 995, 5, 11, 11);
-
-        // Píer da Pampulha 100% PT-BR (EMBARQUE / SAIDA)!
-        pier(pierInfo.a, pierInfo.y, pierInfo.length, { boardLabel: "EMBARQUE", exitLabel: "SAIDA" });
-
-        // Igrejinha da Pampulha (Niemeyer + Portinari) à direita do píer, refletida na Lagoa!
-        paintIgrejinhaPampulha(1240, 820);
-        landmarkSlots.push({ id: "savassi-pampulha", a: pierA + 95, b: 1185, z: 42, r: 165 });
-
-        heroFocus = { x: -420, y: 1165, zoom: 1.0 };
-      } else {
-        // Shibuya · Tóquio (mão esquerda japonesa!)
-        PLAN.seed = 901; PLAN.street = "SHIBUYA"; PLAN.avenue = "HACHIKO";
-        PLAN.busLabel = "SH"; PLAN.busLine = "88"; PLAN.railLabel = "YAMANOTE";
-        PLAN.pavementStyle = "padrao";
-        Street.data.sunX = -520;
-        Street.data.taxis = true;
-        flat(WORLD_L - 1200, -1800, 5600, 4800, 0, 0x454e66);
-
-        let pIdx = 0;
-        const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
-        for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
-          block(i, j, (a, b) => {
-            if (i === 0 && j === 0) {
-              const pr = nextProj();
-              if (pr) {
-                buildingSlots.push(paintProjectBuilding({ a: a + 152, b: b + 152, w: 220, d: 212, slotIdx: 0 }, pr));
-              } else {
-                office(a + 152, b + 152, 220, 212, 4, 0x3b638f, "SHIBUYA", 1);
-              }
-              // Edifício QFRONT na esquina principal com grande telão luminoso de telemetria real!
-              office(a + 392, b + 162, 186, 200, 4, 0x355378, "QFRONT", 2);
-              qfrontScreen = { a: a + 412, b: b + 372, w: 146, z0: 96, z1: 184 };
-              jpSigns.push({ text: "渋谷", a: a + 260, b: b + 372, z: 220, col: "#7fefff" });
-              jpSigns.push({ text: "駅", a: a + 190, b: b + 566, z: 96, col: "#ffd666" });
-              paintHachikoPlaza(a + 156, b + 402);
-              drawTree(a + 480, b + 480, 2, 0, 168, 1.0);
-              Street.data.blossoms.push([a + 480 - (b + 480), (a + 480 + b + 480) * 0.5]);
-              landmarkSlots.push({ id: "shibuya-hachiko", a: a + 240, b: b + 484, z: 66, r: 95 });
-            } else if (i === 1 && j === 0) {
-              const pr2 = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 166, w: 206, d: 224, slotIdx: 1 }, pr2));
-              paintKonbini(a + 156, b + 412, 224, 152);
-              jpSigns.push({ text: "24H コンビニ", a: a + 268, b: b + 572, z: 82, col: "#7ff5c8" });
-              tree(a + 486, b + 484, 2);
-              sprite("crates", a + 178, b + 576, 3);
-              sprite("bollard", a + 356, b + 578, 3);
-              landmarkSlots.push({ id: "shibuya-konbini", a: a + 268, b: b + 488, z: 92, r: 105 });
-            } else if (i === 0 && j === 1) {
-              const pr3 = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 158, b: b + 164, w: 220, d: 210, slotIdx: 2 }, pr3));
-              building(a + 398, b + 186, 180, 188, 2, 0x627394, 0x208480, "RAMEN", 1, "CAFE");
-              jpSigns.push({ text: "ラーメン", a: a + 488, b: b + 382, z: 112, col: "#ffcf70" });
-              building(a + 168, b + 402, 200, 174, 2, 0x4e6485, 0xc65d36, "SHIBUYA", 0, "CAFE");
-              building(a + 388, b + 406, 190, 170, 1, 0x5c6f91, 0x3b6e91, "24H", 0, "");
-              jpSigns.push({ text: "カフェ", a: a + 268, b: b + 584, z: 94, col: "#ffb0d6" });
-            } else if (i === 1 && j === 1) {
-              // Esplanada aberta na esquina do Scramble (visibilidade 100% livre para o cruzamento em X!)
-              grass(a + 132, b + 132, 196, 180, 2, 0);
-              bench(a + 186, b + 198, 0, true, 3);
-              sprite("parasol_table", a + 240, b + 248, 3, 2);
-              const pr4 = nextProj();
-              buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 176, w: 212, d: 196, slotIdx: 3 }, pr4));
-              // Torre cilíndrica icônica SHIBUYA 109 deslocada ao lado do cruzamento (sem tapar o Scramble X!)
-              paintShibuya109(a + 148, b + 372);
-              landmarkSlots.push({ id: "shibuya-109", a: a + 232, b: b + 454, z: 180, r: 95 });
-              building(a + 390, b + 402, 188, 172, 2, 0x4a5d80, 0x304d74, "JR", 0, "");
-            } else {
-              District.row(a, b, ["RAMEN", "CAFE", "24H"], Math.abs(i * 2 + j) % 3);
-            }
-          });
-        }
-        // Faixas diagonais em X no cruzamento central (736, 736)
-        paintScrambleCrosswalk(S, S);
-        landmarkSlots.push({ id: "shibuya-scramble", a: S, b: S, z: 4, r: 118 });
-        // Viaduto elevado da JR Yamanote Line atravessando o fundo superior
-        for (let x = -400; x <= 1900; x += 260) {
-          box(x, 224, 0, 24, 34, 152, 0x8d95a6, 0x626b7d, 0x454d5e);
-        }
-        box(-460, 212, 152, 2480, 58, 18, 0xa2aab8, 0x6e778a, 0x4f5666);
-        flat(-460, 224, 2480, 6, 170, 0x4a5263);
-        flat(-460, 252, 2480, 6, 170, 0x4a5263);
-        heroFocus = { x: 10, y: 635, zoom: 0.74 };
+          }
+        });
       }
 
-      // Garante ao menos um endereço de referência no bairro
-      Street.data.places = landmarkSlots.map(l => [l.id, l.id, l.a - l.b, (l.a + l.b) * 0.5 - l.z]);
-      return { buildingSlots, landmarkSlots, clockDials, heroFocus, pierInfo, lakeInfo, jpSigns, qfrontScreen };
+      grass(-600, 818, 2800, 142, 1, 1);
+      for (let bx = 280; bx <= 1560; bx += 220) {
+        if (Math.abs(bx - 1340) < 160) continue;
+        bed(bx, 850, 96, 26, true, 1);
+        if (bx % 440 === 280) drawTree(bx + 120, 868, 2, 3, 154, 0.92);
+      }
+      box(-800, 960, 0, 3200, 120, 10, 0xc78b55, 0x945337, 0x613e3d);
+      for (let bb = 960; bb < 1079; bb += 7) {
+        flat(-800, bb, 3200, 6, 11, pick([0xe9b972, 0xf6cf89, 0xefbd76]));
+      }
+      const pierA = 990;
+      ctxD.pierInfo = { a: pierA, y: 1080 + 205 + 81, length: 205 };
+      for (let k = -600; k < 2200; k += 30) {
+        if (Math.abs(k - pierA) < 56) continue;
+        box(k, 1073, 0, 5, 6, 37, 0xffdf95);
+        Pixel.line([k, 1077, 36], [k + 30, 1077, 36], 0x80513a, 3);
+      }
+      for (let x = 220; x <= 1760; x += 220) {
+        if (Math.abs(x - pierA) < 92) continue;
+        sprite("street_lamp", x, 1062, 11);
+        glow(x, 1062, 68, 86, 2);
+        bench(x + 48, 1048, 0, true, 11);
+        if (x % 440 === 0) tree(x - 52, 1054, 4);
+      }
+      walk(520, 995, 1460, 995, 5, 11, 11);
+      pier(ctxD.pierInfo.a, ctxD.pierInfo.y, ctxD.pierInfo.length, { boardLabel: "EMBARQUE", exitLabel: "SAIDA" });
+      paintIgrejinhaPampulha(1240, 820);
+      landmarkSlots.push({ id: "savassi-pampulha", a: pierA + 95, b: 1185, z: 42, r: 165 });
+      ctxD.heroFocus = { x: -420, y: 1165, zoom: 1.0 };
+    }
+
+    function paintRio(ctxD) {
+      const { list, buildingSlots, landmarkSlots } = ctxD;
+      const { grass, tree, bench, walk, pair, glow } = Street;
+      const { flat, box, wave, sprite } = Pixel;
+      const { building } = Buildings;
+      const { block, pier } = District;
+      PLAN.seed = 521; PLAN.street = "AV ATLANTICA"; PLAN.avenue = "R BARATA";
+      PLAN.busLabel = "RIO"; PLAN.busLine = "06"; PLAN.pavementStyle = "copacabana";
+      Street.data.sunX = -260;
+      // Orla carioca: terra acima de 1080 e mar azul-turquesa vivo em b >= 1080
+      flat(WORLD_L - 1200, -1800, 5600, 2880, 0, 0x8bc274);
+      flat(WORLD_L - 1200, 1080, 5600, 3600, 0, wave | 0x2eaec2);
+
+      let pIdx = 0;
+      const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
+      for (let j = -1; j <= 0; j++) for (let i = -1; i <= 2; i++) {
+        block(i, j, (a, b) => {
+          if (i === 0 && j === 0) {
+            grass(a + 148, b + 142, 428, 120, 2, 0);
+            tree(a + 188, b + 180, 4);
+            tree(a + 368, b + 178, 4);
+            tree(a + 530, b + 180, 4);
+            building(a + 150, b + 280, 224, 240, 2, 0xf7e7c8, 0x1b6eb5, "COPACABANA", 1, "POSTO 6");
+            const pr = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 394, b: b + 288, w: 186, d: 228, slotIdx: 0 }, pr));
+            bench(a + 230, b + 560, 0, true, 3);
+            pair(a + 370, b + 558, 3);
+            sprite("parasol_table", a + 448, b + 568, 3, 0);
+            sprite("parasol_table", a + 518, b + 568, 3, 1);
+          } else if (i === 1 && j === 0) {
+            const pr2 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 152, b: b + 250, w: 220, d: 220, slotIdx: 1 }, pr2));
+            building(a + 392, b + 250, 188, 220, 2, 0xffefcc, 0x1f8f7a, "CAFE RIO", 2, "PADARIA");
+            tree(a + 184, b + 178, 0);
+            tree(a + 528, b + 178, 4);
+            paintQuiosquePraia(a + 216, b + 506, "ACAI");
+            sprite("pot_flowers", a + 412, b + 548, 3);
+            landmarkSlots.push({ id: "rio-quiosque", a: a + 274, b: b + 538, z: 72, r: 92 });
+          } else {
+            const pr = nextProj();
+            if (pr) {
+              buildingSlots.push(paintProjectBuilding({ a: a + 156, b: b + 240, w: 230, d: 220, slotIdx: pIdx + 1 }, pr));
+            } else {
+              const rioNames = (i === -1 && j === 0)
+                ? ["COPACABANA", "PADARIA", "ACAI"]
+                : ["CAFE RIO", "QUIOSQUE", "POSTO 6"];
+              District.row(a, b, rioNames, Math.abs(i + j) % 3);
+            }
+          }
+        });
+      }
+
+      // Ciclovia vermelha da Av. Atlântica (b = 856..896) com pictograma de bicicleta branco!
+      flat(-800, 856, 3200, 40, 2, 0xb93b32);
+      flat(-800, 856, 3200, 3, 2, 0xf7f2e6);
+      flat(-800, 893, 3200, 3, 2, 0xf7f2e6);
+      for (let bx = -500; bx <= 2000; bx += 220) {
+        // Pictograma minimalista branco de bicicleta
+        flat(bx, 872, 10, 2, 3, 0xffffff);
+        flat(bx - 4, 875, 6, 5, 3, 0xffffff);
+        flat(bx + 8, 875, 6, 5, 3, 0xffffff);
+        flat(bx + 4, 868, 2, 5, 3, 0xffffff);
+      }
+
+      // Calçadão ondulado P&B de Copacabana ao longo da orla (b = 896..964)
+      box(-800, 896, 0, 3200, 68, 8, 0xf0ebe0, 0x5f6472, 0x2c323e);
+      for (let xi = -800; xi < 2400; xi += 8) for (let yj = 896; yj < 964; yj += 6) {
+        const wOff = Math.sin(xi * Math.PI / 48) * 10;
+        const band = Math.floor((yj + wOff + 128) / 14) % 2;
+        flat(xi, yj, 8, Math.min(6, 964 - yj), 9, band === 0 ? 0xf0ebe0 : 0x2c323e);
+      }
+      walk(420, 926, 1520, 926, 5, 10, 10);
+
+      // Faixa de areia dourada da praia (b = 964..1080) com guarda-sóis e quiosque!
+      flat(-800, 964, 3200, 116, 4, 0xe8cf95);
+      for (let xi = -700; xi < 2300; xi += 44) {
+        flat(xi, 980 + ((Math.abs(xi) * 7) % 72), 28, 12, 4, 0xdfc07b);
+      }
+      // Espuma clara na beira da areia
+      flat(-800, 1072, 3200, 10, 4, 0xf5f2e6);
+
+      // Guarda-sóis coloridos ao longo da areia
+      const parasols = [
+        [240, 1018, 0xe0483a, 0xfff5e0], [340, 1032, 0x1b7eb8, 0xfff5e0],
+        [450, 1012, 0xffbe2e, 0x1b7eb8], [540, 1034, 0x28a377, 0xfff5e0],
+        [780, 1018, 0xe85a7a, 0xfff5e0], [1160, 1024, 0x1b7eb8, 0xffdf5c],
+        [1280, 1008, 0xe0483a, 0xfff5e0], [1400, 1026, 0x28a377, 0xffdf5c],
+      ];
+      for (const [px, py, c1, c2] of parasols) paintGuardaSol(px, py, c1, c2);
+      paintQuiosquePraia(610, 976, "QUIOSQUE");
+
+      // Palmeiras e amendoeiras na orla
+      for (let x = 220; x <= 1720; x += 240) {
+        if (Math.abs(x - 990) < 96) continue;
+        sprite("street_lamp", x, 902, 10);
+        glow(x, 902, 68, 86, 2);
+        tree(x - 42, 956, x % 480 === 220 ? 4 : 0);
+      }
+
+      // Píer / Posto 6 (100% PT-BR: POSTO 6 / PRAIA!)
+      const pierA = 990;
+      ctxD.pierInfo = { a: pierA, y: 1080 + 205 + 81, length: 205 };
+      pier(ctxD.pierInfo.a, ctxD.pierInfo.y, ctxD.pierInfo.length, { boardLabel: "POSTO 6", exitLabel: "PRAIA" });
+      landmarkSlots.push({ id: "rio-posto6", a: pierA + 65, b: 1185, z: 42, r: 145 });
+
+      // Marco icônico do Pão de Açúcar + Bondinho no costão rochoso à direita do píer (ZERO colisão com a avenida!)
+      ctxD.bondinhoTrack = paintPaoDeAcucar(1540, 1150);
+      landmarkSlots.push({ id: "rio-paoacucar", a: 1592, b: 1158, z: 180, r: 135 });
+      ctxD.heroFocus = { x: -120, y: 920, zoom: 0.62 };
+    }
+
+    function paintShibuya(ctxD) {
+      const { list, buildingSlots, landmarkSlots, jpSigns } = ctxD;
+      const { S, grass, tree, bench } = Street;
+      const { flat, box, sprite } = Pixel;
+      const { building, office } = Buildings;
+      const { block } = District;
+      PLAN.seed = 901; PLAN.street = "SHIBUYA"; PLAN.avenue = "HACHIKO";
+      PLAN.busLabel = "SH"; PLAN.busLine = "88"; PLAN.railLabel = "YAMANOTE";
+      PLAN.pavementStyle = "padrao";
+      Street.data.sunX = -520;
+      Street.data.taxis = true;
+      flat(WORLD_L - 1200, -1800, 5600, 4800, 0, 0x454e66);
+
+      let pIdx = 0;
+      const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
+      for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
+        block(i, j, (a, b) => {
+          if (i === 0 && j === 0) {
+            const pr = nextProj();
+            if (pr) {
+              buildingSlots.push(paintProjectBuilding({ a: a + 152, b: b + 152, w: 220, d: 212, slotIdx: 0 }, pr));
+            } else {
+              office(a + 152, b + 152, 220, 212, 4, 0x3b638f, "SHIBUYA", 1);
+            }
+            office(a + 392, b + 162, 186, 200, 4, 0x355378, "QFRONT", 2);
+            ctxD.qfrontScreen = { a: a + 412, b: b + 372, w: 146, z0: 96, z1: 184 };
+            jpSigns.push({ text: "渋谷", a: a + 260, b: b + 372, z: 220, col: "#7fefff" });
+            jpSigns.push({ text: "駅", a: a + 190, b: b + 566, z: 96, col: "#ffd666" });
+            paintHachikoPlaza(a + 156, b + 402);
+            drawTree(a + 480, b + 480, 2, 0, 168, 1.0);
+            Street.data.blossoms.push([a + 480 - (b + 480), (a + 480 + b + 480) * 0.5]);
+            landmarkSlots.push({ id: "shibuya-hachiko", a: a + 240, b: b + 484, z: 66, r: 95 });
+          } else if (i === 1 && j === 0) {
+            const pr2 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 166, w: 206, d: 224, slotIdx: 1 }, pr2));
+            paintKonbini(a + 156, b + 412, 224, 152);
+            jpSigns.push({ text: "24H コンビニ", a: a + 268, b: b + 572, z: 82, col: "#7ff5c8" });
+            tree(a + 486, b + 484, 2);
+            sprite("crates", a + 178, b + 576, 3);
+            sprite("bollard", a + 356, b + 578, 3);
+            landmarkSlots.push({ id: "shibuya-konbini", a: a + 268, b: b + 488, z: 92, r: 105 });
+          } else if (i === 0 && j === 1) {
+            const pr3 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 158, b: b + 164, w: 220, d: 210, slotIdx: 2 }, pr3));
+            building(a + 398, b + 186, 180, 188, 2, 0x627394, 0x208480, "RAMEN", 1, "CAFE");
+            jpSigns.push({ text: "ラーメン", a: a + 488, b: b + 382, z: 112, col: "#ffcf70" });
+            building(a + 168, b + 402, 200, 174, 2, 0x4e6485, 0xc65d36, "SHIBUYA", 0, "CAFE");
+            building(a + 388, b + 406, 190, 170, 1, 0x5c6f91, 0x3b6e91, "24H", 0, "");
+            jpSigns.push({ text: "カフェ", a: a + 268, b: b + 584, z: 94, col: "#ffb0d6" });
+          } else if (i === 1 && j === 1) {
+            grass(a + 132, b + 132, 196, 180, 2, 0);
+            bench(a + 186, b + 198, 0, true, 3);
+            sprite("parasol_table", a + 240, b + 248, 3, 2);
+            const pr4 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 176, w: 212, d: 196, slotIdx: 3 }, pr4));
+            paintShibuya109(a + 148, b + 372);
+            landmarkSlots.push({ id: "shibuya-109", a: a + 232, b: b + 454, z: 180, r: 95 });
+            building(a + 390, b + 402, 188, 172, 2, 0x4a5d80, 0x304d74, "JR", 0, "");
+          } else {
+            District.row(a, b, ["RAMEN", "CAFE", "24H"], Math.abs(i * 2 + j) % 3);
+          }
+        });
+      }
+      paintScrambleCrosswalk(S, S);
+      landmarkSlots.push({ id: "shibuya-scramble", a: S, b: S, z: 4, r: 118 });
+      for (let x = -400; x <= 1900; x += 260) {
+        box(x, 224, 0, 24, 34, 152, 0x8d95a6, 0x626b7d, 0x454d5e);
+      }
+      box(-460, 212, 152, 2480, 58, 18, 0xa2aab8, 0x6e778a, 0x4f5666);
+      flat(-460, 224, 2480, 6, 170, 0x4a5263);
+      flat(-460, 252, 2480, 6, 170, 0x4a5263);
+      ctxD.heroFocus = { x: 10, y: 635, zoom: 0.74 };
+    }
+
+    function paintNY(ctxD) {
+      const { list, buildingSlots, landmarkSlots } = ctxD;
+      const { grass, tree, bench } = Street;
+      const { flat, disk, sprite } = Pixel;
+      const { block } = District;
+      PLAN.seed = 733; PLAN.street = "BROADWAY"; PLAN.avenue = "SPRING ST";
+      PLAN.busLabel = "NYC"; PLAN.busLine = "M5"; PLAN.pavementStyle = "ny";
+      Street.data.sunX = -490;
+      Street.data.taxis = true;
+      flat(WORLD_L - 1200, -1800, 5600, 4800, 0, 0x4f5564);
+
+      let pIdx = 0;
+      const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
+      for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) {
+        block(i, j, (a, b) => {
+          if (i === 0 && j === 0) {
+            paintCastIronBuilding(a + 148, b + 150, 226, 222, 3, 0x9e4b3c, 0x3b3536, "SOHO", true);
+            paintCastIronBuilding(a + 392, b + 162, 186, 210, 3, 0xc9bfa9, 0x363d4a, "BROADWAY", true);
+            ctxD.broadwayScreen = { a: a + 408, b: b + 378, w: 152, z0: 98, z1: 182 };
+            paintSubwayEntrance(a + 178, b + 492);
+            sprite("bollard", a + 318, b + 540, 3);
+            bench(a + 432, b + 530, 0, true, 3);
+            tree(a + 528, b + 516, 1);
+            landmarkSlots.push({ id: "ny-subway", a: a + 221, b: b + 518, z: 54, r: 95 });
+            landmarkSlots.push({ id: "ny-broadway", a: a + 484, b: b + 378, z: 140, r: 100 });
+          } else if (i === 1 && j === 0) {
+            const pr = nextProj();
+            if (pr) {
+              buildingSlots.push(paintProjectBuilding({ a: a + 152, b: b + 160, w: 224, d: 210, slotIdx: 0 }, pr));
+            } else {
+              paintCastIronBuilding(a + 152, b + 160, 224, 210, 2, 0x7c3c32, 0x2e2a2d, "DELI", true);
+            }
+            const pr2 = nextProj();
+            if (pr2) {
+              buildingSlots.push(paintProjectBuilding({ a: a + 396, b: b + 166, w: 186, d: 204, slotIdx: 1 }, pr2));
+            } else {
+              paintCastIronBuilding(a + 396, b + 166, 186, 204, 3, 0x9e4b3c, 0x353b45, "COFFEE", false);
+            }
+            paintCastIronBuilding(a + 160, b + 402, 208, 174, 2, 0xc9bfa9, 0x2d323e, "BOOKS", false);
+            paintCastIronBuilding(a + 390, b + 402, 188, 174, 2, 0x7c3c32, 0x2b2d36, "DELI", true);
+            landmarkSlots.push({ id: "ny-brownstone", a: a + 264, b: b + 489, z: 120, r: 108 });
+          } else if (i === 0 && j === 1) {
+            const pr3 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 156, b: b + 164, w: 220, d: 206, slotIdx: 2 }, pr3));
+            paintCastIronBuilding(a + 398, b + 168, 182, 202, 3, 0x9e4b3c, 0x2f343f, "COFFEE", true);
+            paintCastIronBuilding(a + 162, b + 398, 212, 178, 2, 0xc9bfa9, 0x3a3638, "BOOKS", true);
+            paintCastIronBuilding(a + 396, b + 400, 184, 176, 2, 0x7c3c32, 0x292d38, "SOHO", false);
+          } else if (i === 1 && j === 1) {
+            grass(a + 132, b + 132, 186, 174, 2, 0);
+            bench(a + 188, b + 194, 0, true, 3);
+            tree(a + 258, b + 240, 0);
+            const pr4 = nextProj();
+            buildingSlots.push(paintProjectBuilding({ a: a + 368, b: b + 176, w: 210, d: 196, slotIdx: 3 }, pr4));
+            paintCastIronBuilding(a + 152, b + 382, 204, 190, 2, 0x7c3c32, 0x2c303c, "BROADWAY", true);
+            paintCastIronBuilding(a + 382, b + 390, 196, 184, 2, 0xc9bfa9, 0x353b45, "SUBWAY", false);
+          } else {
+            District.row(a, b, ["DELI", "COFFEE", "BOOKS"], Math.abs(i * 2 + j) % 3);
+          }
+        });
+      }
+
+      // Bueiros de vapor na avenida (partículas suaves em renderFrame respeitando reduced-motion!)
+      const vents = [[540, 742], [930, 738], [738, 540], [740, 920]];
+      ctxD.steamVents = [];
+      for (const [va, vb] of vents) {
+        disk(va, vb, 1, 10, 0x252a36);
+        disk(va, vb, 1, 7, 0x4b5364);
+        ctxD.steamVents.push([va, vb, 4]);
+      }
+      ctxD.heroFocus = { x: -20, y: 470, zoom: 0.62 };
+    }
+
+    function paintParis(ctxD) {
+      const { list, buildingSlots, landmarkSlots } = ctxD;
+      const { grass, tree, bench, walk, pair, glow } = Street;
+      const { flat, box, wave, sprite } = Pixel;
+      const { block, pier } = District;
+      PLAN.seed = 612; PLAN.street = "QUAI SEINE"; PLAN.avenue = "R RIVOLI";
+      PLAN.busLabel = "PARIS"; PLAN.busLine = "72"; PLAN.pavementStyle = "paris";
+      Street.data.sunX = -390;
+      // Rio Sena abaixo de b = 1080
+      flat(WORLD_L - 1200, -1800, 5600, 2880, 0, 0x7eb072);
+      flat(WORLD_L - 1200, 1080, 5600, 3600, 0, wave | 0x2d7d96);
+
+      let pIdx = 0;
+      const nextProj = () => pIdx < list.length ? list[pIdx++] : null;
+      for (let j = -1; j <= 0; j++) for (let i = -1; i <= 2; i++) {
+        block(i, j, (a, b) => {
+          if (i === 0 && j === 0) {
+            paintHaussmannBuilding(a + 148, b + 150, 224, 228, 3, "BOULANGERIE", "CAFE");
+            paintHaussmannBuilding(a + 392, b + 156, 186, 222, 3, "LIBRAIRIE", "BISTRO");
+            paintMetroParis(a + 184, b + 492);
+            sprite("parasol_table", a + 422, b + 522, 3, 0);
+            sprite("parasol_table", a + 486, b + 522, 3, 2);
+            sprite("parasol_table", a + 542, b + 520, 3, 1);
+            bench(a + 332, b + 536, 0, true, 3);
+            tree(a + 154, b + 454, 1);
+            landmarkSlots.push({ id: "paris-bistro", a: a + 482, b: b + 492, z: 68, r: 95 });
+          } else if (i === 1 && j === 0) {
+            const pr = nextProj();
+            if (pr) {
+              buildingSlots.push(paintProjectBuilding({ a: a + 152, b: b + 160, w: 224, d: 210, slotIdx: 0 }, pr));
+            } else {
+              paintHaussmannBuilding(a + 152, b + 160, 224, 210, 3, "BISTRO", "CAFE");
+            }
+            const pr2 = nextProj();
+            if (pr2) {
+              buildingSlots.push(paintProjectBuilding({ a: a + 396, b: b + 166, w: 186, d: 204, slotIdx: 1 }, pr2));
+            } else {
+              paintHaussmannBuilding(a + 396, b + 166, 186, 204, 3, "LIBRAIRIE", "BOULANGERIE");
+            }
+            grass(a + 152, b + 402, 424, 168, 2, 1);
+            tree(a + 208, b + 468, 0);
+            tree(a + 518, b + 468, 2);
+            bench(a + 362, b + 510, 0, true, 3);
+            pair(a + 362, b + 484, 3);
+          } else {
+            const pr = nextProj();
+            if (pr) {
+              buildingSlots.push(paintProjectBuilding({ a: a + 156, b: b + 240, w: 230, d: 220, slotIdx: pIdx + 1 }, pr));
+            } else {
+              const frNames = (i === -1 && j === 0)
+                ? ["BOULANGERIE", "CAFE", "LIBRAIRIE"]
+                : ["BISTRO", "METRO", "QUAI SEINE"];
+              District.row(a, b, frNames, Math.abs(i + j) % 3);
+            }
+          }
+        });
+      }
+
+      // Cais de pedra bege-cinza do Rio Sena (QUAI SEINE, b = 954..1080)
+      box(-800, 954, 0, 3200, 126, 10, 0xd5ccb8, 0x9e9584, 0x6f685c);
+      for (let xx = -800; xx < 2400; xx += 24) {
+        flat(xx, 956, 22, 122, 11, xx % 48 === 0 ? 0xdad1bd : 0xcfc6b2);
+      }
+      // Mureta de pedra baixa ao longo da água
+      for (let k = -600; k < 2200; k += 40) {
+        if (Math.abs(k - 990) < 60) continue;
+        box(k, 1072, 11, 38, 8, 16, 0xd5ccb8, 0xa89f8d, 0x7c7568);
+      }
+      // Bouquinistes verde-escuro (#214b3a) alinhados ao longo do cais!
+      const bqCoords = [440, 520, 600, 680, 760, 1120, 1200];
+      for (let idx = 0; idx < bqCoords.length; idx++) {
+        paintBouquiniste(bqCoords[idx], 1038, idx % 2 ? 0x295e49 : 0x214b3a);
+      }
+      landmarkSlots.push({ id: "paris-bouquinistes", a: 600, b: 1044, z: 42, r: 120 });
+
+      // Postes verdes Haussmann com globo âmbar quente
+      for (let x = 220; x <= 1760; x += 220) {
+        if (Math.abs(x - 990) < 92) continue;
+        box(x - 2, 1012, 11, 4, 4, 56, 0x214b3a, 0x18382b, 0x0f241c);
+        Pixel.cyl(x, 1014, 67, 6, 8, Pixel.neon | 0xffd278, 0xffb84d, 0xd48e2a, 10);
+        glow(x, 1014, 68, 86, 0);
+        if (x % 440 === 0) tree(x - 62, 996, 1);
+      }
+      walk(420, 982, 1480, 982, 5, 11, 11);
+
+      // Píer 100% francês (QUAI SEINE / DEPART) para o Bateau-Mouche!
+      const pierA = 990;
+      ctxD.pierInfo = { a: pierA, y: 1080 + 205 + 81, length: 205 };
+      pier(ctxD.pierInfo.a, ctxD.pierInfo.y, ctxD.pierInfo.length, { boardLabel: "QUAI SEINE", exitLabel: "DEPART" });
+
+      // Torre Eiffel icônica iluminada em âmbar na esplanada do cais (100% livre da pista!)
+      paintEiffelTower(1465, 1012);
+      landmarkSlots.push({ id: "paris-eiffel", a: 1465, b: 1012, z: 240, r: 145 });
+      ctxD.heroFocus = { x: -120, y: 920, zoom: 0.62 };
+    }
+
+    function paintDistrict(tema, predios) {
+      resetStreetData(tema);
+      const ctxD = {
+        list: Array.isArray(predios) ? predios : [],
+        buildingSlots: [],
+        landmarkSlots: [],
+        clockDials: [],
+        jpSigns: [],
+        qfrontScreen: null,
+        broadwayScreen: null,
+        bondinhoTrack: null,
+        steamVents: [],
+        heroFocus: { x: 0, y: 690, zoom: 1.0 },
+        pierInfo: null,
+        lakeInfo: null,
+      };
+      if (tema === "savassi") paintSavassi(ctxD);
+      else if (tema === "rio") paintRio(ctxD);
+      else if (tema === "shibuya") paintShibuya(ctxD);
+      else if (tema === "ny") paintNY(ctxD);
+      else if (tema === "paris") paintParis(ctxD);
+      else paintDM(ctxD);
+
+      Street.data.places = ctxD.landmarkSlots.map(l => [l.id, l.id, l.a - l.b, (l.a + l.b) * 0.5 - l.z]);
+      return {
+        buildingSlots: ctxD.buildingSlots,
+        landmarkSlots: ctxD.landmarkSlots,
+        clockDials: ctxD.clockDials,
+        heroFocus: ctxD.heroFocus,
+        pierInfo: ctxD.pierInfo,
+        lakeInfo: ctxD.lakeInfo,
+        jpSigns: ctxD.jpSigns,
+        qfrontScreen: ctxD.qfrontScreen,
+        broadwayScreen: ctxD.broadwayScreen,
+        bondinhoTrack: ctxD.bondinhoTrack,
+        steamVents: ctxD.steamVents,
+      };
     }
 
     // --- Cache de bake estático por (tema, hash dos projetos) ---
     const bakeCache = new Map();
+    const SEEDS_POR_TEMA = { dm: 237, savassi: 419, rio: 521, shibuya: 901, ny: 733, paris: 612 };
     function bakeDistrict(tema, predios, opts = {}) {
-      const temaId = tema === "savassi" || tema === "shibuya" ? tema : "dm";
+      const temaId = normalizarTema(tema);
       const key = temaId + ":" + hashPredios(temaId, predios);
       if (!opts.force && bakeCache.has(key)) {
         const hit = bakeCache.get(key);
@@ -4117,7 +4763,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       }
       const t0 = nowMs();
       Pixel.init(WORLD_W, WORLD_H, WORLD_L, WORLD_T);
-      Pixel.seed(temaId === "savassi" ? 419 : temaId === "shibuya" ? 901 : 237);
+      Pixel.seed(SEEDS_POR_TEMA[temaId] || 237);
       const info = paintDistrict(temaId, predios);
       const st = Pixel.wstate;
       Pixel.shadeMap();
@@ -4198,6 +4844,9 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         lakeInfo: info.lakeInfo,
         jpSigns: info.jpSigns || [],
         qfrontScreen: info.qfrontScreen || null,
+        broadwayScreen: info.broadwayScreen || null,
+        bondinhoTrack: info.bondinhoTrack || null,
+        steamVents: info.steamVents || [],
         bounds: {
           x: WORLD_L,
           y: WORLD_T,
@@ -4219,8 +4868,8 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       };
       // Warmup da frota e campos de água no fim do bake para 60 FPS desde o frame 1
       ensureFleet();
-      // Mantém no máximo 4 bakes em cache (3 temas + 1 recente)
-      if (bakeCache.size >= 4) bakeCache.delete(bakeCache.keys().next().value);
+      // Mantém até 7 bakes em cache (6 cidades + 1 recente sem thrash!)
+      if (bakeCache.size >= 7) bakeCache.delete(bakeCache.keys().next().value);
       bakeCache.set(key, entry);
       return entry;
     }
@@ -4333,12 +4982,22 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
     const BOX_HI = 857;
     const FRONT_STOP_POS = 608; // < BOX_LO (615)
     const FRONT_STOP_NEG = 864; // > BOX_HI (857)
-    const HALF_LEN = { car: 52, taxi: 52, van: 52, bus: 92, moveBus: 92, bike: 21 };
+    const HALF_LEN = { car: 52, taxi: 52, van: 52, bus: 92, moveBus: 92, rioBus: 92, nyBus: 92, parisBus: 92, bike: 21 };
+    const isBusKind = (k) => k === "bus" || k === "moveBus" || k === "rioBus" || k === "nyBus" || k === "parisBus";
     const simCaches = new Map();
 
     function criarEstadoInicialSim(temaId, comRota) {
       const lt = leftTrafficPorTema(temaId);
-      const taxiPrefix = temaId === "savassi" ? "taxi_bh" : temaId === "shibuya" ? "taxi_jp" : "taxi";
+      const temOrlaSul = temaId === "savassi" || temaId === "rio" || temaId === "paris";
+      const taxiPrefixMap = {
+        dm: "taxi",
+        savassi: "taxi_bh",
+        rio: "taxi_rio",
+        shibuya: "taxi_jp",
+        ny: "taxi_ny",
+        paris: "taxi",
+      };
+      const taxiPrefix = taxiPrefixMap[temaId] || "taxi";
       const pickCarSp = (rev, idx, isTaxi) => isTaxi ? (taxiPrefix + rev) : ("c" + (mod(idx, 12) + rev * 12));
 
       const lanes = {};
@@ -4362,13 +5021,13 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
             stopTimer: 0,
             hasStopped: false,
             halfLen: HALF_LEN[e.tipo] || 52,
-            isBus: e.tipo === "bus" || e.tipo === "moveBus",
+            isBus: isBusKind(e.tipo),
             isBike: e.tipo === "bike",
           })),
         };
       }
 
-      // Eixo A — SE (+a): ônibus DM/MOVE + van (se rota ativa) + carros/táxis
+      // Eixo A — SE (+a): ônibus temático + van (se rota ativa) + carros/táxis
       const seActors = [];
       if (temaId === "dm") {
         seActors.push({ id: "bus:dm1", tipo: "bus", spriteKey: "b0", initCoord: 520, cruise: 82, stopAt: 1000, stopDur: 3.0, z: 1 });
@@ -4380,6 +5039,21 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         if (comRota) seActors.push({ id: "van:entrega", tipo: "van", spriteKey: "c5", initCoord: 180, cruise: 96, z: 1 });
         seActors.push({ id: "car:SE:0", tipo: "taxi", spriteKey: pickCarSp(0, 2, true), initCoord: -110, cruise: 94, z: 1 });
         seActors.push({ id: "car:SE:1", tipo: "car", spriteKey: pickCarSp(0, 4, false), initCoord: -360, cruise: 92, z: 1 });
+      } else if (temaId === "rio") {
+        seActors.push({ id: "bus:rio1", tipo: "rioBus", spriteKey: "rioBus0", initCoord: 480, cruise: 82, stopAt: 975, stopDur: 3.0, z: 1 });
+        if (comRota) seActors.push({ id: "van:entrega", tipo: "van", spriteKey: "c5", initCoord: 180, cruise: 96, z: 1 });
+        seActors.push({ id: "car:SE:0", tipo: "taxi", spriteKey: pickCarSp(0, 2, true), initCoord: -110, cruise: 94, z: 1 });
+        seActors.push({ id: "car:SE:1", tipo: "car", spriteKey: pickCarSp(0, 5, false), initCoord: -360, cruise: 92, z: 1 });
+      } else if (temaId === "ny") {
+        seActors.push({ id: "bus:ny1", tipo: "nyBus", spriteKey: "nyBus0", initCoord: 490, cruise: 82, stopAt: 975, stopDur: 3.0, z: 1 });
+        if (comRota) seActors.push({ id: "van:entrega", tipo: "van", spriteKey: "c5", initCoord: 190, cruise: 96, z: 1 });
+        seActors.push({ id: "car:SE:0", tipo: "taxi", spriteKey: pickCarSp(0, 2, true), initCoord: -100, cruise: 96, z: 1 });
+        seActors.push({ id: "car:SE:1", tipo: "taxi", spriteKey: pickCarSp(0, 3, true), initCoord: -350, cruise: 94, z: 1 });
+      } else if (temaId === "paris") {
+        seActors.push({ id: "bus:paris1", tipo: "parisBus", spriteKey: "parisBus0", initCoord: 480, cruise: 82, stopAt: 975, stopDur: 3.0, z: 1 });
+        if (comRota) seActors.push({ id: "van:entrega", tipo: "van", spriteKey: "c5", initCoord: 180, cruise: 96, z: 1 });
+        seActors.push({ id: "car:SE:0", tipo: "car", spriteKey: pickCarSp(0, 7, false), initCoord: -110, cruise: 94, z: 1 });
+        seActors.push({ id: "car:SE:1", tipo: "taxi", spriteKey: pickCarSp(0, 4, true), initCoord: -360, cruise: 92, z: 1 });
       } else {
         if (comRota) seActors.push({ id: "van:entrega", tipo: "van", spriteKey: "c5", initCoord: 490, cruise: 96, z: 1 });
         seActors.push({ id: "car:SE:0", tipo: "car", spriteKey: pickCarSp(0, 2, false), initCoord: 240, cruise: 96, z: 1 });
@@ -4396,17 +5070,16 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
       ]);
 
       // Eixo B — SW (+b) e NE (-b): começam ESTRITAMENTE fora da caixa [615..857]!
-      // Na Savassi, SW/NE param ao norte do calçadão da Pampulha (b <= 940 < 950!).
-      if (temaId === "savassi") {
+      // Em cidades com orla/água sul (savassi, rio, paris), SW/NE param ao norte da orla (b <= 940 < 950!).
+      if (temOrlaSul) {
         addLane("SW", "car", -240, 900, [
           { id: "car:SW:0", tipo: "car", spriteKey: pickCarSp(0, 6, false), initCoord: 450, cruise: 94, z: 1 },
           { id: "car:SW:1", tipo: "taxi", spriteKey: pickCarSp(0, 7, true), initCoord: 180, cruise: 92, z: 1 },
         ]);
         addLane("NE", "car", 940, -240, [
           { id: "car:NE:0", tipo: "taxi", spriteKey: pickCarSp(1, 8, true), initCoord: 920, cruise: 94, z: 1 },
-          { id: "car:NE:1", tipo: "car", spriteKey: pickCarSp(1, 9, false), initCoord: 938, cruise: 92, z: 1 }, // aguardará spawn livre
+          { id: "car:NE:1", tipo: "car", spriteKey: pickCarSp(1, 9, false), initCoord: 938, cruise: 92, z: 1 },
         ]);
-        // Marca o segundo carro da NE para entrar assim que o primeiro avançar!
         lanes["NE:veh"].actors[1].active = false;
         lanes["NE:veh"].actors[1].s = -940;
       } else {
@@ -4431,7 +5104,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         { id: "bike:NW:0", tipo: "bike", variant: 1, initCoord: 940, cruise: 58, z: 2 },
         { id: "bike:NW:1", tipo: "bike", variant: 3, initCoord: 1320, cruise: 56, z: 2 },
       ]);
-      if (temaId === "savassi") {
+      if (temOrlaSul) {
         addLane("SW", "bike", -120, 900, [
           { id: "bike:SW:0", tipo: "bike", variant: 1, initCoord: 500, cruise: 56, z: 2 },
         ]);
@@ -4617,7 +5290,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
     }
 
     function simularTrafego(tema, animT, state = {}) {
-      const temaId = tema === "savassi" || tema === "shibuya" ? tema : "dm";
+      const temaId = normalizarTema(tema);
       const lt = leftTrafficPorTema(temaId);
       const comRota = Array.isArray(state.rotas) && state.rotas.length > 0;
       const snap = obterSnapshotSim(temaId, animT, comRota);
@@ -4666,21 +5339,28 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         }
       }
 
-      // Lancha da Pampulha (Savassi): órbita livre da ponta do píer (pierEndB = 1285 => casco >= 1343!)
+      // Barcos em cidades com orla/água sul (savassi, rio, paris): proa 100% alinhada e folga >= 50px da ponta do píer!
       let barco = null;
-      if (temaId === "savassi") {
+      if (temaId === "savassi" || temaId === "rio" || temaId === "paris") {
         const pierEndB = 1285;
+        const cfgBarco = temaId === "rio"
+          ? { id: "barco:rio", nome: "Catamarã Carioca", cx: 940, cy: 1432, rx: 230, ry: 46, laneKey: "WATER:copacabana" }
+          : temaId === "paris"
+            ? { id: "barco:paris", nome: "Bateau-Mouche", cx: 930, cy: 1430, rx: 220, ry: 46, laneKey: "WATER:seine" }
+            : { id: "barco:pampulha", nome: "Lancha Pampulha", cx: 920, cy: 1425, rx: 220, ry: 48, laneKey: "WATER:pampulha" };
         const poseFn = (clock) => {
           const ph = clock * 0.22;
-          const a = 920 + Math.cos(ph) * 220;
-          const b = 1425 + Math.sin(ph) * 48;
-          const da = -Math.sin(ph) * 220 * 0.22;
-          const db = Math.cos(ph) * 48 * 0.22;
+          const a = cfgBarco.cx + Math.cos(ph) * cfgBarco.rx;
+          const b = cfgBarco.cy + Math.sin(ph) * cfgBarco.ry;
+          const da = -Math.sin(ph) * cfgBarco.rx * 0.22;
+          const db = Math.cos(ph) * cfgBarco.ry * 0.22;
           return { a, b, da, db, heading: Math.atan2(db, da), speed: Math.hypot(da, db) * 1.6 };
         };
         const bp = poseFn(animT);
         barco = {
-          id: "barco:pampulha",
+          id: cfgBarco.id,
+          nome: cfgBarco.nome,
+          laneKey: cfgBarco.laneKey,
           tipo: "barco",
           a: bp.a, b: bp.b, z: 0,
           da: bp.da, db: bp.db,
@@ -4696,7 +5376,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
     }
 
     function coletarVeiculosFrame(tema, tempoMs = 0, dados = {}) {
-      const temaId = tema === "savassi" || tema === "shibuya" ? tema : "dm";
+      const temaId = normalizarTema(tema);
       const tSec = (Number(tempoMs) || 0) / 1000;
       const sim = simularTrafego(temaId, tSec, dados);
       const out = sim.veiculos.slice();
@@ -4713,7 +5393,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
           heading: bk.heading,
           pierEndB: bk.pierEndB,
           minHullB: bk.minHullB,
-          laneKey: "WATER:pampulha",
+          laneKey: bk.laneKey || "WATER:pampulha",
           leftTraffic: false,
         });
       }
@@ -4723,7 +5403,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
     // --- Renderização de um frame completo Z-buffered ---
     function renderFrame(ctx, viewW, viewH, state = {}) {
       const tStart = nowMs();
-      const tema = state.tema === "savassi" || state.tema === "shibuya" ? state.tema : "dm";
+      const tema = normalizarTema(state.tema);
       const predios = state.predios || [];
       const baked = bakeDistrict(tema, predios);
       const tSec = (Number(state.tempo) || 0) / 1000;
@@ -4998,8 +5678,8 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         }, 70);
       }
       function pushVehicle(a, b, z, id, axis, rev, braking, kind, spriteKey) {
-        const isBus = kind === "bus" || kind === "moveBus";
-        const key = spriteKey || (isBus ? (kind === "moveBus" ? ("moveBus" + rev) : ("b" + rev)) : kind === "taxi" ? ("taxi" + rev) : ("c" + (mod(id, 12) + rev * 12)));
+        const isBus = isBusKind(kind);
+        const key = spriteKey || (isBus ? (kind === "bus" ? ("b" + rev) : (kind + rev)) : kind === "taxi" ? ("taxi" + rev) : ("c" + (mod(id, 12) + rev * 12)));
         const sp = spritesMap[key];
         if (!sp) return;
         pushActor(a, b, z, (x, y, h) => {
@@ -5007,7 +5687,7 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
           if (mood === 2) roadLights(x, y, !!axis, !!rev, isBus, braking);
           blit(sp, x, y, h, !!axis);
         }, 190);
-        const nome = kind === "moveBus" ? "Ônibus MOVE" : isBus ? "Ônibus DM" : (key.startsWith("taxi_bh") ? "Táxi BH" : key.startsWith("taxi_jp") ? "Táxi Tóquio" : kind === "van" ? "Van de entregas" : kind === "taxi" ? "Táxi" : "Carro");
+        const nome = kind === "moveBus" ? "Ônibus MOVE" : kind === "rioBus" ? "Ônibus RIO" : kind === "nyBus" ? "Ônibus NYC" : kind === "parisBus" ? "Ônibus PARIS" : isBus ? "Ônibus DM" : (key.startsWith("taxi_bh") ? "Táxi BH" : key.startsWith("taxi_rio") ? "Táxi Rio" : key.startsWith("taxi_ny") ? "Táxi NYC" : key.startsWith("taxi_jp") ? "Táxi Tóquio" : kind === "van" ? "Van de entregas" : kind === "taxi" ? "Táxi" : "Carro");
         actorMeta.push({
           id: String(id),
           tipo: isBus ? "bonde" : "carro",
@@ -5116,14 +5796,16 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         }
       }
 
-      // 7) Barquinho / Lancha da Pampulha + reflexo ondulado (Water.hull) + esteira (Water.wake) + gaivotas!
-      if (tema === "savassi" && baked.pierInfo && trafficSim.barco) {
+      // 7) Barco temático (Lancha Pampulha / Catamarã Carioca / Bateau-Mouche) + reflexo ondulado (Water.hull) + esteira (Water.wake) + gaivotas!
+      if ((tema === "savassi" || tema === "rio" || tema === "paris") && baked.pierInfo && trafficSim.barco) {
         const poseFn = trafficSim.barco.poseFn;
         const bp = trafficSim.barco;
+        const isRioBoat = tema === "rio";
+        const isParisBoat = tema === "paris";
         if (wetSpans.length > 0) {
           Water.wake(waterFrame, poseFn, animT, mood);
         }
-        // Desenha a lancha estilo west-pier.png (proa afilada, janelas azuis, convés superior, cadeiras, boias, bandeira!)
+        // Desenha o casco autêntico por cidade (proa afilada, janelas, convés, boias e bandeira!)
         const boatX = Math.round(bp.a - bp.b) - L;
         const boatY = Math.round((bp.a + bp.b) * 0.5) - T;
         if (visible(boatX, boatY, 240)) {
@@ -5179,9 +5861,14 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
             drawPoly([projPt(u1, v0, z0), projPt(u1, v1, z0), projPt(u1, v1, z1), projPt(u1, v0, z1)], endC, ol);
             drawPoly([projPt(u0, v0, z0), projPt(u0, v1, z0), projPt(u0, v1, z1), projPt(u0, v0, z1)], sideC, ol);
           };
-          // Casco com proa afilada, faixa laranja/ouro e defensas pretas
+          // Casco com proa afilada adaptado por cidade
           const bow = [[68,-34],[94,-24],[110,0],[94,24],[68,34],[-92,34],[-100,22],[-100,-22],[-92,-34]];
-          for (const [z0, z1, colHull, colDeck] of [[2, 10, 0x162f48, 0x1a3754], [10, 15, 0xc84b31, 0x9c3825], [15, 19, 0x1f4766, 0x265678], [19, 23, 0xffd166, 0xd8b489]]) {
+          const hullBands = isRioBoat
+            ? [[2, 10, 0x114975, 0x195d94], [10, 15, 0x20a8b8, 0x17808c], [15, 19, 0xffcf2e, 0xdba81c], [19, 23, 0xfaf6eb, 0xe8e0cf]]
+            : isParisBoat
+              ? [[2, 10, 0x142642, 0x1b3359], [10, 15, 0x1f3b66, 0x162b4d], [15, 19, 0xd8b26a, 0xb8924e], [19, 23, 0xf5efe0, 0xe5dcc8]]
+              : [[2, 10, 0x162f48, 0x1a3754], [10, 15, 0xc84b31, 0x9c3825], [15, 19, 0x1f4766, 0x265678], [19, 23, 0xffd166, 0xd8b489]];
+          for (const [z0, z1, colHull, colDeck] of hullBands) {
             const topPts = bow.map(([u, v]) => projPt(u, v, z1));
             drawPoly(topPts, colDeck, false);
             for (let i = 0; i < bow.length; i++) {
@@ -5203,11 +5890,11 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
             const fp = projPt(u, 35, 10);
             putPx(fp[0] - 2, fp[1] - 3, fp[2] + 4, color(0x1f2430), 5, 7);
           }
-          // Cabine inferior branca com janelas azuis emolduradas + luz quente à noite
-          hullBox(-78, 52, -26, 26, 23, 55, 0xfcf6e8, 0xe8e2d6, 0x9fb0bd);
-          hullBox(-78, 52, -27, 27, 23, 27, 0x1f4766, 0x183852, 0x132c42, false);
+          // Cabine inferior com janelas panorâmicas (Bateau-Mouche envidraçado e iluminado em âmbar em Paris!)
+          hullBox(-78, 52, -26, 26, 23, 55, isParisBoat ? 0xf5efe0 : 0xfcf6e8, isParisBoat ? 0xe8e0cf : 0xe8e2d6, 0x9fb0bd);
+          hullBox(-78, 52, -27, 27, 23, 27, isRioBoat ? 0x1b7eb8 : isParisBoat ? 0x1b3359 : 0x1f4766, 0x183852, 0x132c42, false);
           for (let wx = -68; wx <= 36; wx += 18) {
-            const winCol = mood === 2 ? 0xffd578 : 0x2e6485;
+            const winCol = (mood >= 1 && isParisBoat) || mood === 2 ? 0xffd578 : (isParisBoat ? 0x72b6cf : 0x2e6485);
             drawPoly([projPt(wx, 27, 32), projPt(wx + 13, 27, 32), projPt(wx + 13, 27, 48), projPt(wx, 27, 48)], winCol, true);
             drawLine3([wx + 2, 27, 45], [wx + 6, 27, 36], mood === 2 ? 0xfff5c9 : 0x9cd6e3, 1);
             drawPoly([projPt(wx, -27, 32), projPt(wx + 13, -27, 32), projPt(wx + 13, -27, 48), projPt(wx, -27, 48)], winCol, true);
@@ -5237,10 +5924,10 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
           if (wetSpans.length > 0) {
             Water.hull(waterFrame, depth, heights, boatX, boatY, animT, mood, 0.72);
           }
-          actorMeta.push({ id: "barco:pampulha", tipo: "barco", nome: "Lancha Pampulha", wx: bp.a - bp.b, wy: (bp.a + bp.b) * 0.5 });
+          actorMeta.push({ id: bp.id, tipo: "barco", nome: bp.nome || "Lancha Pampulha", wx: bp.a - bp.b, wy: (bp.a + bp.b) * 0.5 });
         }
-        // Gaivotas voando sobre a Lagoa da Pampulha
-        if (mood < 2) {
+        // Gaivotas voando sobre a água (em Savassi e Rio)
+        if (mood < 2 && (tema === "savassi" || tema === "rio")) {
           for (let g = 0; g < 4; g++) {
             const gf = animT * 0.65 + g * 1.65;
             const ga = 820 + Math.cos(gf) * 340 + g * 60;
@@ -5248,6 +5935,23 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
             const gx = ga - gb - L, gy = (ga + gb) * 0.5 - 150 - T;
             if (visible(gx, gy, 80)) blit(Wildlife.gull(animT, g), gx, gy, 180 + g * 8, Math.sin(gf) > 0);
           }
+        }
+      }
+
+      // 7b) Bondinho do Pão de Açúcar deslizando suavemente no cabo aéreo (Rio · Copacabana)!
+      if (tema === "rio" && baked.bondinhoTrack) {
+        const { p0, p1 } = baked.bondinhoTrack;
+        const u = reduced ? 0.52 : (Math.sin(animT * 0.35) + 1) * 0.5;
+        const ba = p0[0] + (p1[0] - p0[0]) * u;
+        const bb = p0[1] + (p1[1] - p0[1]) * u;
+        const bz = p0[2] + (p1[2] - p0[2]) * u - 14;
+        const bx = Math.round(ba - bb) - L;
+        const by = Math.round((ba + bb) * 0.5 - bz) - T;
+        if (visible(bx, by, 60)) {
+          putPx(bx, by - 14, bz + 30, color(0x222938), 2, 10);
+          putPx(bx - 10, by - 6, bz + 30, color(0xe0483a), 22, 12);
+          putPx(bx - 8, by - 4, bz + 31, color(mood === 2 ? 0xffe296 : 0xbce7f5), 18, 5);
+          putPx(bx - 10, by + 4, bz + 31, color(0xf7f2e6), 22, 3);
         }
       }
 
@@ -5324,6 +6028,26 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         }
       }
 
+      // 11b) Vapor sutil subindo de bueiros em Nova York · SoHo (respeita reduced-motion!)
+      if (tema === "ny" && baked.steamVents && baked.steamVents.length > 0 && !reduced) {
+        for (let i = 0; i < baked.steamVents.length; i++) {
+          const [va, vb, vz] = baked.steamVents[i];
+          const x0 = va - vb - L, y0 = (va + vb) * 0.5 - vz - T;
+          if (!visible(x0, y0, 80)) continue;
+          for (let k = 0; k < 5; k++) {
+            const f = mod(animT * 0.36 + k * 0.2 + i * 0.13, 1);
+            const sx = Math.round(x0 + Math.sin(k * 1.9 + animT * 1.3) * 8 * f);
+            const sy = Math.round(y0 - f * 48);
+            const sz = Math.round(4 + f * 6);
+            if (sx > 2 && sy > 2 && sx < vw - sz - 2 && sy < vh - sz - 2) {
+              const c = pixels[sy * vw + sx];
+              const al = 0.26 * (1 - f);
+              putPx(sx, sy, 28, rgba((c & 255) * (1 - al) + 235 * al, ((c >> 8) & 255) * (1 - al) + 240 * al, ((c >> 16) & 255) * (1 - al) + 245 * al), sz, sz);
+            }
+          }
+        }
+      }
+
       // --- Blit final super nítido (imageSmoothingEnabled = false) no canvas ---
       let drewCanvas = false;
       if (ctx && offCtx && offImg && typeof ctx.drawImage === "function") {
@@ -5349,6 +6073,9 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
         landmarks: baked.landmarkSlots,
         jpSigns: baked.jpSigns || [],
         qfrontScreen: baked.qfrontScreen || null,
+        broadwayScreen: baked.broadwayScreen || null,
+        bondinhoTrack: baked.bondinhoTrack || null,
+        steamVents: baked.steamVents || [],
         vehicles: trafficSim.veiculos,
         semaforoEixos: trafficSim.semaforoEixos,
         scramblePedestrians: trafficSim.pedestresScramble,
@@ -5378,6 +6105,8 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
 
     return {
       WORLD_W, WORLD_H, WORLD_L, WORLD_T, BLOCK_S,
+      TEMAS_OK,
+      normalizarTema,
       PEOPLE_COUNT: People.count,
       PROPS_COUNT: art ? art.PROPS_COUNT : 0,
       TREE_SPECIES: 5,
@@ -5410,6 +6139,8 @@ return ({W,H,L,T,pic,Z,shadow},scene)=>{
 
   return {
     WORLD_W, WORLD_H, WORLD_L, WORLD_T, BLOCK_S,
+    TEMAS_OK,
+    normalizarTema,
     PEOPLE_COUNT: 40,
     PROPS_COUNT: DEFAULT_ART ? DEFAULT_ART.PROPS_COUNT : 27,
     TREE_SPECIES: 5,

@@ -29,7 +29,9 @@ body:has(#cidade[open]) { overflow:hidden; }
 .cid-mapa-bt { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:34px; min-width:30px; padding:4px 6px; background:var(--cartao2); color:var(--texto); border:2px solid var(--borda-forte); border-radius:4px; font:600 11px/1.2 Figtree,sans-serif; cursor:pointer; white-space:nowrap; }
 .cid-mapa-bt:hover { background:var(--cartao3); color:var(--creme); border-color:var(--creme); }
 .cid-mapa-bt[aria-pressed="true"] { background:var(--cartao3); color:var(--creme); border-color:var(--destaque); box-shadow:inset 0 -2px var(--destaque); }
-.cid-mapa-bt:focus-visible, #cid-vista:focus-visible { outline:2px solid var(--creme); outline-offset:-2px; }
+.cid-mapa-bt:focus-visible, .cid-mapa-sel:focus-visible, #cid-vista:focus-visible { outline:2px solid var(--creme); outline-offset:-2px; }
+.cid-mapa-sel { min-height:36px; max-width:190px; padding:4px 8px; background:var(--cartao2); color:var(--creme); border:2px solid var(--borda-forte); border-radius:4px; font:600 12px/1.2 Figtree,sans-serif; cursor:pointer; }
+.cid-mapa-sel:hover, .cid-mapa-sel:focus { border-color:var(--destaque); }
 .cid-ico { width:14px; height:14px; flex:0 0 14px; filter:drop-shadow(0 0 1px rgb(255 244 220 / 68%)) brightness(1.18); transition:transform 180ms ease, filter 180ms ease; }
 .cid-mapa-bt:hover .cid-ico, .cid-mapa-bt[aria-pressed="true"] .cid-ico { transform:scale(1.12); filter:drop-shadow(0 0 3px rgb(255 197 77 / 78%)) brightness(1.25); }
 .cid-cam-bt { font:700 17px/1 var(--fonte-pixel); padding-inline:6px; }
@@ -115,6 +117,7 @@ body:has(#cidade[open]) { overflow:hidden; }
   #cidade button, #cid-rua button { min-height:48px; }
   #cid-mapa-barra { padding:8px 10px; gap:6px; }
   #cid-mapa-barra button, #cid-rua button { min-height:48px; min-width:48px; }
+  .cid-mapa-sel { min-height:48px; max-width:100%; width:100%; font-size:14px; padding:8px 10px; }
   .cid-mapa-grupo { flex:1 1 auto; gap:4px; }
   .cid-mapa-bt { padding:8px 10px; font-size:12.5px; }
   .cid-ico { width:16px; height:16px; flex:0 0 16px; }

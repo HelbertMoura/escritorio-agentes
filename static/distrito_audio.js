@@ -14,6 +14,9 @@ const DistritoAudio = (() => {
       bpm: 74,
       onda: "triangle",
       corteFiltro: 680,
+      delay: 0.03,
+      pico: 0.16,
+      tipoAmbiente: "lago",
       acordes: [
         [174.61, 220.0, 261.63, 329.63], // Fmaj7
         [164.81, 196.0, 246.94, 293.66], // Em7
@@ -26,6 +29,9 @@ const DistritoAudio = (() => {
       bpm: 92,
       onda: "sine",
       corteFiltro: 1150,
+      delay: 0.14,
+      pico: 0.16,
+      tipoAmbiente: "lago",
       acordes: [
         [146.83, 220.0, 277.18, 369.99], // Dmaj7
         [123.47, 185.0, 220.0, 293.66],  // Bm7
@@ -33,11 +39,29 @@ const DistritoAudio = (() => {
         [110.0, 164.81, 196.0, 277.18],  // A7
       ],
     },
+    rio: {
+      nome: "Samba-Bossa Carioca",
+      bpm: 96,
+      onda: "sine",
+      corteFiltro: 1280,
+      delay: 0.12,
+      pico: 0.17,
+      tipoAmbiente: "mar",
+      acordes: [
+        [196.0, 246.94, 293.66, 369.99], // Gmaj7
+        [164.81, 196.0, 246.94, 293.66], // Em7
+        [174.61, 220.0, 261.63, 329.63], // Fmaj7
+        [146.83, 196.0, 220.0, 261.63],  // D7sus4
+      ],
+    },
     shibuya: {
       nome: "City-Pop Calmo",
       bpm: 102,
       onda: "sine",
       corteFiltro: 960,
+      delay: 0.09,
+      pico: 0.18,
+      tipoAmbiente: "urbano",
       acordes: [
         [130.81, 155.56, 233.08, 293.66], // Cm9
         [103.83, 155.56, 196.0, 261.63],  // Abmaj7
@@ -45,9 +69,39 @@ const DistritoAudio = (() => {
         [196.0, 246.94, 293.66, 349.23],  // G7
       ],
     },
+    ny: {
+      nome: "Jazz SoHo Noturno",
+      bpm: 86,
+      onda: "triangle",
+      corteFiltro: 820,
+      delay: 0.06,
+      pico: 0.15,
+      tipoAmbiente: "urbano",
+      acordes: [
+        [116.54, 155.56, 196.0, 261.63], // Bbmaj9
+        [130.81, 155.56, 196.0, 233.08], // Cm7
+        [174.61, 207.65, 261.63, 311.13], // Fm7
+        [146.83, 174.61, 207.65, 261.63], // Dm7b5
+      ],
+    },
+    paris: {
+      nome: "Valsa do Sena",
+      bpm: 84,
+      onda: "sine",
+      corteFiltro: 1020,
+      delay: 0.16,
+      pico: 0.15,
+      tipoAmbiente: "rio",
+      acordes: [
+        [164.81, 196.0, 246.94, 329.63], // Em
+        [130.81, 164.81, 196.0, 246.94], // Cmaj7
+        [146.83, 174.61, 220.0, 261.63], // Dm7
+        [123.47, 146.83, 185.0, 246.94], // Bm7
+      ],
+    },
   };
 
-  const TEMAS_OK = ["dm", "savassi", "shibuya"];
+  const TEMAS_OK = ["dm", "savassi", "rio", "shibuya", "ny", "paris"];
   const NIVEL_CHUVA = { limpo: 0, nublado: 0.04, neblina: 0.05, neve: 0.03, garoa: 0.25, chuva: 0.55, tempestade: 0.85 };
 
   let ativo = false;
@@ -116,9 +170,17 @@ const DistritoAudio = (() => {
   function aplicarGanhosAmbiente() {
     if (!ctx || !ativo) return;
     const agora = ctx.currentTime || 0;
+    const cfg = TRILHAS[tema] || TRILHAS.dm;
     const nivelChuva = Object.hasOwn(NIVEL_CHUVA, clima) ? NIVEL_CHUVA[clima] : 0;
     definirGanhoSuave(ganhoChuva?.gain, nivelChuva * 0.12, agora);
-    definirGanhoSuave(ganhoLago?.gain, limitar(proximidadeLago) * 0.075, agora);
+    const ganhoBaseAgua = cfg.tipoAmbiente === "mar"
+      ? Math.max(0.45, limitar(proximidadeLago)) * (0.065 + 0.025 * Math.sin(passo * 0.9))
+      : cfg.tipoAmbiente === "rio"
+        ? Math.max(0.3, limitar(proximidadeLago)) * 0.055
+        : cfg.tipoAmbiente === "urbano"
+          ? 0.018
+          : limitar(proximidadeLago) * 0.075;
+    definirGanhoSuave(ganhoLago?.gain, ganhoBaseAgua, agora);
   }
 
   function tocarAcorde() {
@@ -143,9 +205,9 @@ const DistritoAudio = (() => {
       const g = ctx.createGain();
       osc.type = cfg.onda;
       if (osc.frequency) osc.frequency.value = freq;
-      const delay = tema === "savassi" ? i * 0.14 : tema === "shibuya" ? i * 0.09 : i * 0.03;
+      const delay = i * (cfg.delay ?? 0.03);
       const t0 = agora + delay;
-      const pico = (tema === "shibuya" ? 0.18 : 0.16) / Math.max(1, acorde.length);
+      const pico = (cfg.pico ?? 0.16) / Math.max(1, acorde.length);
       if (g.gain) {
         if (typeof g.gain.setValueAtTime === "function") g.gain.setValueAtTime(0.0001, t0);
         else g.gain.value = 0.0001;
@@ -266,6 +328,10 @@ const DistritoAudio = (() => {
       semaforo: [698.46, 698.46, 0.16],
       konbini: [659.25, 523.25, 0.22],
       torre: [392.0, 523.25, 0.4],
+      bondinho: [587.33, 739.99, 0.28],
+      subway: [440.0, 329.63, 0.3],
+      eiffel: [523.25, 659.25, 0.35],
+      bistro: [698.46, 880.0, 0.22],
       chime: [523.25, 783.99, 0.2],
     };
     const [f1, f2, dur] = Object.hasOwn(mapa, tipo) ? mapa[tipo] : mapa.chime;
@@ -306,6 +372,7 @@ const DistritoAudio = (() => {
 
   return {
     TRILHAS,
+    TEMAS_OK,
     MAX_GAIN,
     ativar,
     desativar,
