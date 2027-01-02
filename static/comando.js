@@ -9,7 +9,7 @@ window.Comando = (() => {
   const CHAVE_VISTA = "firmopolis:cidade:vista";
   const CHAVE_TEMA = "firmopolis:cidade:tema";
   const VISTAS_OK = ["iso", "classica"];
-  const TEMAS_OK = ["dm", "savassi", "shibuya"];
+  const TEMAS_OK = ["dm", "savassi", "rio", "shibuya", "ny", "paris"];
   function lerPref(k, validos, padrao) {
     try {
       const v = typeof localStorage !== "undefined" && localStorage.getItem ? localStorage.getItem(k) : null;
@@ -536,6 +536,8 @@ window.Comando = (() => {
         b.setAttribute("aria-pressed", String(b.dataset.cidTema === temaIso));
       }
     }
+    const selTema = $c("tema-sel");
+    if (selTema && "value" in selTema) selTema.value = temaIso;
     if (temasEl) temasEl.hidden = !emIso;
     if (camEl) camEl.hidden = !emIso;
     if (vista.classList?.toggle) vista.classList.toggle("cid-vista-iso", emIso && !!window.DistritoIso);
@@ -1404,6 +1406,8 @@ window.Comando = (() => {
       b.addEventListener("click", () => definirTema(b.dataset.cidTema));
     }
   }
+  const selTemaEl = $c("tema-sel");
+  if (selTemaEl) selTemaEl.addEventListener("change", () => definirTema(selTemaEl.value));
   if ($c("iso-mais")) $c("iso-mais").addEventListener("click", () => zoomCamIso(1.2));
   if ($c("iso-menos")) $c("iso-menos").addEventListener("click", () => zoomCamIso(1 / 1.2));
   if ($c("iso-rua")) $c("iso-rua").addEventListener("click", nivelRuaCamIso);
@@ -1432,9 +1436,8 @@ window.Comando = (() => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ehCampoEditavel(ev.target) || ehCampoEditavel(document.activeElement)) return;
     const k = String(ev.key || "").toLowerCase();
-    if (k === "1") { ev.preventDefault(); definirTema("dm"); }
-    else if (k === "2") { ev.preventDefault(); definirTema("savassi"); }
-    else if (k === "3") { ev.preventDefault(); definirTema("shibuya"); }
+    const idxTema = ["1", "2", "3", "4", "5", "6"].indexOf(k);
+    if (idxTema >= 0) { ev.preventDefault(); definirTema(TEMAS_OK[idxTema]); }
     else if (k === "f") { ev.preventDefault(); alternarFollowIso(); }
     else if (k === "m") { ev.preventDefault(); alternarAudioIso(); }
     else if (k === "n") { ev.preventDefault(); nivelRuaCamIso(); }

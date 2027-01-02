@@ -199,6 +199,135 @@ const DistritoIso = (() => {
       torrePal: ["#3d5278", "#4e5f87", "#364666"],
       jardimPal: ["#d9cfdb", "#c2d4de", "#e6d0d5"],
     },
+    rio: {
+      id: "rio",
+      nome: "Rio · Copacabana",
+      horizonte: "serra",
+      calcadaPadrao: "portuguesa",
+      ceuDia: ["#3f9de0", "#8cd1f2", "#fce8bd"],
+      ceuNoite: ["#102042", "#1c335c", "#3a466e"],
+      sol: "#fff09e",
+      lua: "#fdf5de",
+      horizonteDia: "#4c8a6b",
+      horizonteNoite: "#1b3338",
+      horizonteLongeDia: "#74b099",
+      horizonteLongeNoite: "#263f47",
+      baseDia: "#4c433b",
+      baseNoite: "#1d1a1e",
+      asfaltoDia: "#4f5563",
+      asfaltoNoite: "#222633",
+      asfaltoFaixa: "#f5e3b0",
+      asfaltoReflexo: "#58b0c4",
+      calcadaDia: "#f0ebe0",
+      calcadaNoite: "#686666",
+      calcadaDetalheDia: "#2c323e",
+      calcadaDetalheNoite: "#1f2430",
+      meioFioTopo: "#f6efe0",
+      meioFioLado: "#3f4654",
+      pracaDia: "#e8cf95",
+      pracaNoite: "#594e3f",
+      gramaDia: "#48a359",
+      gramaNoite: "#1f4d36",
+      aguaDia: "#2eaec2",
+      aguaNoite: "#154057",
+      aguaBrilho: "#d9f8ff",
+      tinta: "#171c26",
+      creme: "#fff7e6",
+      ouro: "#ffcf2e",
+      luzPoste: "#ffd878",
+      folhas: ["#1c5c3a", "#2b854e", "#52b35d", "#9ad968"],
+      flor: "#ff8c66",
+      neon: null,
+      oficinaPal: ["#e39a5c", "#d97b54", "#3d85b0"],
+      torrePal: ["#f0e4cc", "#5d96b8", "#e8d6b8"],
+      jardimPal: ["#fae5bc", "#a8dfd6", "#f2cf9e"],
+    },
+    ny: {
+      id: "ny",
+      nome: "Nova York · SoHo",
+      horizonte: "skyline",
+      calcadaPadrao: "laje",
+      ceuDia: ["#567eab", "#9bb8d6", "#e6d8cc"],
+      ceuNoite: ["#0d1121", "#182038", "#2d2a42"],
+      sol: "#ffebd1",
+      lua: "#ebefff",
+      horizonteDia: "#5e6a80",
+      horizonteNoite: "#161b2c",
+      horizonteLongeDia: "#8390a6",
+      horizonteLongeNoite: "#20273d",
+      baseDia: "#2b2c36",
+      baseNoite: "#12131c",
+      asfaltoDia: "#414654",
+      asfaltoNoite: "#1c202c",
+      asfaltoFaixa: "#f5cf58",
+      asfaltoReflexo: "#c9a658",
+      calcadaDia: "#b7bac2",
+      calcadaNoite: "#404554",
+      calcadaDetalheDia: "#8a8f9c",
+      calcadaDetalheNoite: "#2d313d",
+      meioFioTopo: "#d2d5dc",
+      meioFioLado: "#232733",
+      pracaDia: "#a8acb8",
+      pracaNoite: "#333745",
+      gramaDia: "#4c8559",
+      gramaNoite: "#1f3f2d",
+      aguaDia: "#3d7a9c",
+      aguaNoite: "#172d47",
+      aguaBrilho: "#d6ebff",
+      tinta: "#12141c",
+      creme: "#f7f4eb",
+      ouro: "#ffc928",
+      luzPoste: "#ffd578",
+      folhas: ["#24523a", "#3a784e", "#689e60", "#a6c778"],
+      flor: "#e88a66",
+      neon: ["#ffc928", "#4fe3a0", "#f2964f"],
+      oficinaPal: ["#9e4b3c", "#7c3c32", "#8f5242"],
+      torrePal: ["#c9bfa9", "#5c687a", "#786e66"],
+      jardimPal: ["#d9d0be", "#b5bcc7", "#cca394"],
+    },
+    paris: {
+      id: "paris",
+      nome: "Paris · Sena",
+      horizonte: "baia",
+      calcadaPadrao: "pedra",
+      ceuDia: ["#6594c7", "#a9c7e0", "#f0e1c9"],
+      ceuNoite: ["#11172b", "#1e2745", "#3d334f"],
+      sol: "#ffebba",
+      lua: "#f7f2e4",
+      horizonteDia: "#6e7d94",
+      horizonteNoite: "#1d2238",
+      horizonteLongeDia: "#98a6ba",
+      horizonteLongeNoite: "#2a314d",
+      baseDia: "#3f3d3b",
+      baseNoite: "#18171c",
+      asfaltoDia: "#4c505c",
+      asfaltoNoite: "#222530",
+      asfaltoFaixa: "#efe6d0",
+      asfaltoReflexo: "#c9a868",
+      calcadaDia: "#d5ccb8",
+      calcadaNoite: "#59544f",
+      calcadaDetalheDia: "#b3aa98",
+      calcadaDetalheNoite: "#403c39",
+      meioFioTopo: "#e6decc",
+      meioFioLado: "#3d3a38",
+      pracaDia: "#cfc6b2",
+      pracaNoite: "#4a4642",
+      gramaDia: "#579660",
+      gramaNoite: "#234532",
+      aguaDia: "#2d7d96",
+      aguaNoite: "#14304a",
+      aguaBrilho: "#ffe6b3",
+      tinta: "#171820",
+      creme: "#fff6e3",
+      ouro: "#e8b96a",
+      luzPoste: "#ffd278",
+      folhas: ["#214b3a", "#336e50", "#5d9e6e", "#9ec98a"],
+      flor: "#e8a0b0",
+      neon: null,
+      oficinaPal: ["#e8dec8", "#d6cab1", "#bfb49d"],
+      torrePal: ["#465368", "#7d5d3f", "#d6cab1"],
+      jardimPal: ["#f2ebd9", "#c9bfa8", "#dfd6c3"],
+    },
   };
 
   function obterTema(id) {
@@ -209,7 +338,10 @@ const DistritoIso = (() => {
   const HERO_RUA = {
     dm: { x: -165, y: 470, zoom: 1.0 },
     savassi: { x: -420, y: 1165, zoom: 1.0 },
+    rio: { x: -120, y: 920, zoom: 0.62 },
     shibuya: { x: 10, y: 635, zoom: 0.74 },
+    ny: { x: -20, y: 470, zoom: 0.62 },
+    paris: { x: -120, y: 920, zoom: 0.62 },
   };
   const HD_BOUNDS = { x: -1024, y: -80, w: 2048, h: 1440, cx: 0, cy: 640 };
 
@@ -428,9 +560,18 @@ const DistritoIso = (() => {
     "savassi-coreto": { duracao: 4800, som: "coreto", texto: "Coreto da Liberdade · passarinhos e chuva de pétalas de ipê." },
     "savassi-pampulha": { duracao: 4200, som: "agua", texto: "Lagoa da Pampulha · reflexos e ondulações na orla." },
     "savassi-paodequeijo": { duracao: 4800, som: "cafe", texto: "Barraca de Pão de Queijo · fornada quentinha saindo." },
+    "rio-posto6": { duracao: 4400, som: "agua", texto: "Posto 6 & Calçadão · ondas de Copacabana e catamarã no mar." },
+    "rio-paoacucar": { duracao: 4800, som: "bondinho", texto: "Pão de Açúcar & Bondinho · vista panorâmica da Baía." },
+    "rio-quiosque": { duracao: 4400, som: "cafe", texto: "Quiosque Açaí & Coco · água de coco gelada na orla." },
     "shibuya-scramble": { duracao: 5500, som: "semaforo", texto: "Cruzamento Scramble · verde para pedestres em diagonal!" },
     "shibuya-hachiko": { duracao: 4500, som: "hachiko", texto: "Hachikō · foto tirada na praça da estação." },
     "shibuya-konbini": { duracao: 4600, som: "konbini", texto: "Konbini 24h · porta automática aberta para um cliente." },
+    "ny-subway": { duracao: 4500, som: "subway", texto: "Metrô SoHo · trem chegando na estação da Spring St." },
+    "ny-broadway": { duracao: 4400, som: "chime", texto: "Letreiro Broadway · telemetria da empresa iluminando a esquina." },
+    "ny-brownstone": { duracao: 4400, som: "cafe", texto: "Bloco Cast-Iron SoHo · escadas de ferro e café nova-iorquino." },
+    "paris-eiffel": { duracao: 4800, som: "eiffel", texto: "Torre Eiffel · iluminação âmbar acesa sobre o Rio Sena." },
+    "paris-bouquinistes": { duracao: 4400, som: "agua", texto: "Bouquinistes do Sena · livrarias abertas ao longo do cais." },
+    "paris-bistro": { duracao: 4400, som: "bistro", texto: "Café & Bistro Parisiense · croissants quentinhos na calçada." },
   };
 
   function dispararInteracao(alvo, t = 0) {
@@ -770,6 +911,24 @@ const DistritoIso = (() => {
         { id: "savassi-coreto", tema: "savassi", nome: "Coreto da Liberdade", a: parque2.a0 + 28, b: parque2.b0 + 28, w: 30, bw: 30, h: 30, depth: parque2.a0 + 28 + parque2.b0 + 28 },
         { id: "savassi-paodequeijo", tema: "savassi", nome: "Barraca de Pão de Queijo", a: parque2.a0 + 58, b: parque2.b0 + 60, w: 22, bw: 18, h: 16, depth: parque2.a0 + 58 + parque2.b0 + 60 },
         { id: "savassi-pampulha", tema: "savassi", nome: "Lagoa da Pampulha", a: praca.lagoA0 + praca.lagoAw * 0.5, b: praca.lagoB0 + praca.lagoBw * 0.5, w: praca.lagoAw, bw: praca.lagoBw, h: 14, depth: praca.lagoA0 + praca.lagoB0 + 20 },
+      );
+    } else if (tid === "rio") {
+      lista.push(
+        { id: "rio-posto6", tema: "rio", nome: "Posto 6 & Calçadão", a: praca.lagoA0 + praca.lagoAw * 0.5, b: praca.lagoB0 + praca.lagoBw * 0.5, w: praca.lagoAw, bw: praca.lagoBw, h: 14, depth: praca.lagoA0 + praca.lagoB0 + 20 },
+        { id: "rio-paoacucar", tema: "rio", nome: "Pão de Açúcar & Bondinho", a: parque2.a0 + 30, b: parque2.b0 + 30, w: 34, bw: 34, h: 44, depth: parque2.a0 + 30 + parque2.b0 + 30 },
+        { id: "rio-quiosque", tema: "rio", nome: "Quiosque Açaí & Coco", a: parque2.a0 + 58, b: parque2.b0 + 58, w: 26, bw: 20, h: 18, depth: parque2.a0 + 58 + parque2.b0 + 58 },
+      );
+    } else if (tid === "ny") {
+      lista.push(
+        { id: "ny-subway", tema: "ny", nome: "Metrô SoHo", a: parque2.a0 + 34, b: parque2.b0 + 34, w: 32, bw: 24, h: 20, depth: parque2.a0 + 34 + parque2.b0 + 34 },
+        { id: "ny-broadway", tema: "ny", nome: "Letreiro Broadway", a: (cruzCentral.a0 + cruzCentral.a1) * 0.5, b: (cruzCentral.b0 + cruzCentral.b1) * 0.5, w: 34, bw: 34, h: 28, depth: (cruzCentral.a0 + cruzCentral.b0) + 2 },
+        { id: "ny-brownstone", tema: "ny", nome: "Bloco Cast-Iron SoHo", a: praca.a0 + 40, b: praca.b0 + 32, w: 38, bw: 30, h: 36, depth: praca.a0 + 40 + praca.b0 + 32 },
+      );
+    } else if (tid === "paris") {
+      lista.push(
+        { id: "paris-eiffel", tema: "paris", nome: "Torre Eiffel", a: parque2.a0 + 30, b: parque2.b0 + 30, w: 34, bw: 34, h: 68, depth: parque2.a0 + 30 + parque2.b0 + 30 },
+        { id: "paris-bouquinistes", tema: "paris", nome: "Bouquinistes do Sena", a: praca.lagoA0 + praca.lagoAw * 0.5, b: praca.lagoB0 + praca.lagoBw * 0.5, w: praca.lagoAw, bw: praca.lagoBw, h: 14, depth: praca.lagoA0 + praca.lagoB0 + 20 },
+        { id: "paris-bistro", tema: "paris", nome: "Café & Bistro Parisiense", a: parque2.a0 + 58, b: parque2.b0 + 58, w: 28, bw: 24, h: 24, depth: parque2.a0 + 58 + parque2.b0 + 58 },
       );
     } else {
       lista.push(
@@ -1149,28 +1308,33 @@ const DistritoIso = (() => {
           });
         }
 
-        if (temaHD.id === "shibuya") {
-          // Overlay crisp de letreiros japoneses (kanji/katakana) alinhados ao mundo isométrico
-          for (const sg of hdRes.jpSigns || []) {
-            const sp = worldToScreen(sg.a, sg.b, sg.z);
-            if (sp.x > -60 && sp.x < largura + 60 && sp.y > -20 && sp.y < altura + 20) {
-              ctx.font = "bold 10px Figtree, sans-serif";
-              const tw = Math.max(20, Math.ceil(ctx.measureText(sg.text).width) + 8);
-              ctx.fillStyle = rgba("#101628", 0.84);
-              ctx.fillRect(Math.round(sp.x - tw * 0.5), Math.round(sp.y - 7), tw, 14);
-              ctx.strokeStyle = rgba(sg.col || "#4fe3e3", 0.72);
-              ctx.lineWidth = 1;
-              ctx.strokeRect(Math.round(sp.x - tw * 0.5), Math.round(sp.y - 7), tw, 14);
-              ctx.fillStyle = sg.col || "#eafaff";
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              ctx.fillText(sg.text, Math.round(sp.x), Math.round(sp.y + 0.5));
+        if (temaHD.id === "shibuya" || temaHD.id === "ny") {
+          // Overlay crisp de letreiros japoneses (kanji/katakana) em Shibuya
+          if (temaHD.id === "shibuya") {
+            for (const sg of hdRes.jpSigns || []) {
+              const sp = worldToScreen(sg.a, sg.b, sg.z);
+              if (sp.x > -60 && sp.x < largura + 60 && sp.y > -20 && sp.y < altura + 20) {
+                ctx.font = "bold 10px Figtree, sans-serif";
+                const tw = Math.max(20, Math.ceil(ctx.measureText(sg.text).width) + 8);
+                ctx.fillStyle = rgba("#101628", 0.84);
+                ctx.fillRect(Math.round(sp.x - tw * 0.5), Math.round(sp.y - 7), tw, 14);
+                ctx.strokeStyle = rgba(sg.col || "#4fe3e3", 0.72);
+                ctx.lineWidth = 1;
+                ctx.strokeRect(Math.round(sp.x - tw * 0.5), Math.round(sp.y - 7), tw, 14);
+                ctx.fillStyle = sg.col || "#eafaff";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(sg.text, Math.round(sp.x), Math.round(sp.y + 0.5));
+              }
             }
           }
-          // Grande telão luminoso do edifício QFRONT exibindo telemetria 100% REAL (sem flash WCAG!)
-          let qfrontVisivel = false;
-          if (hdRes.qfrontScreen) {
-            const qf = hdRes.qfrontScreen;
+          // Telão luminoso (QFRONT em Shibuya / Broadway em Nova York) com telemetria 100% REAL (sem flash WCAG!)
+          const telBorder = temaHD.id === "ny" ? "#ffc928" : "#4fe3e3";
+          const telLine1Col = temaHD.id === "ny" ? "#ffe68f" : "#8ff6ff";
+          const screenCfg = temaHD.id === "ny" ? hdRes.broadwayScreen : hdRes.qfrontScreen;
+          let telVisivel = false;
+          if (screenCfg) {
+            const qf = screenCfg;
             const p0 = worldToScreen(qf.a, qf.b, qf.z1);
             const p1 = worldToScreen(qf.a + qf.w, qf.b, qf.z1);
             const p2 = worldToScreen(qf.a + qf.w, qf.b, qf.z0);
@@ -1178,7 +1342,7 @@ const DistritoIso = (() => {
             const qcx = (p0.x + p1.x + p2.x + p3.x) * 0.25;
             const qcy = (p0.y + p1.y + p2.y + p3.y) * 0.25;
             if (qcx > -40 && qcx < largura + 40 && qcy > -40 && qcy < altura + 40) {
-              qfrontVisivel = true;
+              telVisivel = true;
               ctx.beginPath();
               ctx.moveTo(p0.x, p0.y);
               ctx.lineTo(p1.x, p1.y);
@@ -1187,30 +1351,30 @@ const DistritoIso = (() => {
               ctx.closePath();
               ctx.fillStyle = rgba("#0d1629", 0.92);
               ctx.fill();
-              ctx.strokeStyle = "#4fe3e3";
+              ctx.strokeStyle = telBorder;
               ctx.lineWidth = 1.6;
               ctx.stroke();
               const sw = Math.max(76, Math.min(138, Math.hypot(p1.x - p0.x, p1.y - p0.y) * 0.92));
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
               ctx.font = "bold 9px monospace";
-              ctx.fillStyle = "#8ff6ff";
+              ctx.fillStyle = telLine1Col;
               ctx.fillText(telemetriaHD.linha1, Math.round(qcx), Math.round(qcy - 6), sw);
               ctx.fillStyle = telemetriaHD.pendencias > 0 ? "#ffd166" : "#66e6bf";
               ctx.fillText(telemetriaHD.linha2, Math.round(qcx), Math.round(qcy + 6), sw);
             }
           }
-          if (!qfrontVisivel) {
+          if (!telVisivel) {
             const bx = 12, by = 12;
             ctx.fillStyle = rgba("#0d1324", 0.86);
             ctx.fillRect(bx, by, 142, 34);
-            ctx.strokeStyle = "#4fe3e3";
+            ctx.strokeStyle = telBorder;
             ctx.lineWidth = 1.5;
             ctx.strokeRect(bx, by, 142, 34);
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
             ctx.font = "bold 10px monospace";
-            ctx.fillStyle = "#4fe3e3";
+            ctx.fillStyle = telBorder;
             ctx.fillText(telemetriaHD.linha1, bx + 8, by + 11);
             ctx.fillStyle = telemetriaHD.pendencias > 0 ? "#ffc54d" : "#66e6bf";
             ctx.fillText(telemetriaHD.linha2, bx + 8, by + 24);

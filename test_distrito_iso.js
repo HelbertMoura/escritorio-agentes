@@ -221,12 +221,15 @@ function criarAudioCtxMock() {
   assert.ok(sOk.textos.some(t => t[0] === "✓"));
 }
 
-// 7) Landmarks dos 3 distritos presentes, sem colisão com prédios reais (0..16 projetos) e clicáveis
+// 7) Landmarks dos 6 distritos presentes, sem colisão com prédios reais (0..16 projetos) e clicáveis
 {
   const esperados = {
     dm: ["dm-torre", "dm-cafe", "dm-lago", "dm-estacao"],
     savassi: ["savassi-coreto", "savassi-pampulha", "savassi-paodequeijo"],
+    rio: ["rio-posto6", "rio-paoacucar", "rio-quiosque"],
     shibuya: ["shibuya-scramble", "shibuya-hachiko", "shibuya-konbini"],
+    ny: ["ny-subway", "ny-broadway", "ny-brownstone"],
+    paris: ["paris-eiffel", "paris-bouquinistes", "paris-bistro"],
   };
   for (const tema of Object.keys(esperados)) {
     for (const n of [0, 1, 4, 12, 16]) {
@@ -280,7 +283,14 @@ function criarAudioCtxMock() {
 
 // 9) Interações de rua clicáveis + micro-evento + estabilidade em reducedMotion
 {
-  for (const id of ["dm-torre", "dm-cafe", "dm-lago", "dm-estacao", "savassi-coreto", "savassi-pampulha", "savassi-paodequeijo", "shibuya-scramble", "shibuya-hachiko", "shibuya-konbini"]) {
+  for (const id of [
+    "dm-torre", "dm-cafe", "dm-lago", "dm-estacao",
+    "savassi-coreto", "savassi-pampulha", "savassi-paodequeijo",
+    "rio-posto6", "rio-paoacucar", "rio-quiosque",
+    "shibuya-scramble", "shibuya-hachiko", "shibuya-konbini",
+    "ny-subway", "ny-broadway", "ny-brownstone",
+    "paris-eiffel", "paris-bouquinistes", "paris-bistro",
+  ]) {
     const ev = DistritoIso.dispararInteracao({ id }, 1000);
     assert.ok(ev && ev.id === id && ev.fim > ev.inicio && ev.texto.length > 5 && ev.som, `interação válida para ${id}`);
   }
@@ -329,7 +339,12 @@ function criarAudioCtxMock() {
   assert.ok(DistritoAudio.MAX_GAIN <= 0.14, "masterGain deve respeitar clamp <= 0.14");
 
   assert.equal(DistritoAudio.definirTema("savassi"), "savassi");
+  assert.equal(DistritoAudio.definirTema("rio"), "rio");
   assert.equal(DistritoAudio.definirTema("shibuya"), "shibuya");
+  assert.equal(DistritoAudio.definirTema("ny"), "ny");
+  assert.equal(DistritoAudio.definirTema("paris"), "paris");
+  assert.deepEqual(DistritoAudio.TEMAS_OK, ["dm", "savassi", "rio", "shibuya", "ny", "paris"]);
+  assert.equal(Object.keys(DistritoAudio.TRILHAS).length, 6, "DistritoAudio deve ter exatamente 6 trilhas");
   DistritoAudio.atualizarAmbiente({ clima: "tempestade", proximidadeLago: 0.9 });
   assert.equal(DistritoAudio.estado().clima, "tempestade");
   assert.equal(DistritoAudio.estado().proximidadeLago, 0.9);
@@ -367,7 +382,11 @@ function criarAudioCtxMock() {
     hidden: false,
     createElement: () => el("tmp"),
     getElementById(id) {
-      if (!elementos.has(id)) elementos.set(id, el(id));
+      if (!elementos.has(id)) {
+        const created = el(id);
+        if (id === "cid-tema-sel") created.value = "dm";
+        elementos.set(id, created);
+      }
       return elementos.get(id);
     },
     addEventListener(nome, fn) { this[nome] = fn; },
@@ -440,19 +459,30 @@ function criarAudioCtxMock() {
   assert.equal(diffDistrito, "", "static/distrito.js NÃO pode ser alterado");
 
   const html = fs.readFileSync(path.join(__dirname, "static/index.html"), "utf8");
-  assert.ok(html.includes('src="atlas_hd_art.js?v=187"'));
-  assert.ok(html.includes('src="atlas_hd_engine.js?v=187"'));
-  assert.ok(html.includes('src="distrito_iso.js?v=187"'));
-  assert.ok(html.includes('src="distrito_audio.js?v=187"'));
-  assert.ok(html.includes('href="comando.css?v=187"'));
-  assert.ok(html.includes('src="comando.js?v=187"'));
+  assert.ok(html.includes('src="atlas_hd_art.js?v=188"'));
+  assert.ok(html.includes('src="atlas_hd_engine.js?v=188"'));
+  assert.ok(html.includes('src="distrito_iso.js?v=188"'));
+  assert.ok(html.includes('src="distrito_audio.js?v=188"'));
+  assert.ok(html.includes('href="comando.css?v=188"'));
+  assert.ok(html.includes('src="comando.js?v=188"'));
+  assert.ok(html.includes('id="cid-tema-sel"'), "seletor <select id='cid-tema-sel'> deve existir");
   assert.ok(html.includes('id="cid-iso-postal"'));
   assert.ok(html.includes('id="cid-iso-rua"'));
-  assert.ok(html.includes('src="icones/move/camera.svg?v=187"'));
-  assert.ok(html.indexOf('atlas_hd_art.js?v=187') < html.indexOf('atlas_hd_engine.js?v=187'));
-  assert.ok(html.indexOf('atlas_hd_engine.js?v=187') < html.indexOf('distrito_iso.js?v=187'));
+  assert.ok(html.includes('src="icones/move/camera.svg?v=188"'));
+  assert.ok(html.indexOf('atlas_hd_art.js?v=188') < html.indexOf('atlas_hd_engine.js?v=188'));
+  assert.ok(html.indexOf('atlas_hd_engine.js?v=188') < html.indexOf('distrito_iso.js?v=188'));
+  for (const [val, label] of [
+    ["dm", "Distrito DM"],
+    ["savassi", "Savassi · BH"],
+    ["rio", "Rio · Copacabana"],
+    ["shibuya", "Shibuya · Tóquio"],
+    ["ny", "Nova York · SoHo"],
+    ["paris", "Paris · Sena"],
+  ]) {
+    assert.ok(html.includes(`<option value="${val}">${label}</option>`), `option ${val} (${label}) deve existir`);
+  }
   const versoes = [...new Set(html.match(/\?v=\d+/g) || [])];
-  assert.deepEqual(versoes, ["?v=187"], "TODOS os ?v= em index.html devem ser exatamente ?v=187");
+  assert.deepEqual(versoes, ["?v=188"], "TODOS os ?v= em index.html devem ser exatamente ?v=188");
   assert.ok(!/\bstyle\s*=/i.test(html.split('id="cidade"')[1].split("</dialog>")[0]), "modal #cidade não deve ter style= inline");
 
   for (const arq of ["static/distrito_iso.js", "static/distrito_audio.js"]) {
@@ -609,9 +639,9 @@ function criarAudioCtxMock() {
   assert.deepEqual(rA.ops, rB.ops, "micro-celebração em reducedMotion deve permanecer calma/estática");
 }
 
-// 18) Onda 3 — Pilar 3: gerarCartaoPostal(opcoes) headless 1600x900
+// 18) Onda 3/6 — Pilar 3: gerarCartaoPostal(opcoes) headless 1600x900 nas 6 cidades
 {
-  for (const tema of ["dm", "savassi", "shibuya"]) {
+  for (const tema of ["dm", "savassi", "rio", "shibuya", "ny", "paris"]) {
     let dimensoes = null;
     const mockPostal = criarCtxMock();
     const res = DistritoIso.gerarCartaoPostal({
@@ -676,7 +706,11 @@ function criarAudioCtxMock() {
       return e;
     },
     getElementById(id) {
-      if (!elementos.has(id)) elementos.set(id, el(id));
+      if (!elementos.has(id)) {
+        const created = el(id);
+        if (id === "cid-tema-sel") created.value = "dm";
+        elementos.set(id, created);
+      }
       return elementos.get(id);
     },
     addEventListener(nome, fn) { this[nome] = fn; },
@@ -684,7 +718,10 @@ function criarAudioCtxMock() {
   const audioMock = {
     alternar() { audioToggle++; return audioToggle % 2 === 1; },
     desativar() {}, definirTema() {}, atualizarAmbiente() {}, tocarEfeito() {},
-    TRILHAS: { dm: { nome: "Lo-fi" }, savassi: { nome: "Bossa" }, shibuya: { nome: "City-Pop" } },
+    TRILHAS: {
+      dm: { nome: "Lo-fi" }, savassi: { nome: "Bossa" }, rio: { nome: "Samba-Bossa" },
+      shibuya: { nome: "City-Pop" }, ny: { nome: "Jazz" }, paris: { nome: "Valsa" },
+    },
   };
   const ctxVm = {
     window: { DistritoIso, DistritoAudio: audioMock, Gargalos: require("./static/gargalos.js"), matchMedia: () => ({ matches: false }) },
@@ -728,13 +765,25 @@ function criarAudioCtxMock() {
   assert.equal(dispararKey("3", "DIV", { isContentEditable: true }), false, "atalho '3' deve ser ignorado em contentEditable");
   assert.equal(storage.get("firmopolis:cidade:tema"), undefined);
 
-  // Atalhos ativos fora de campos editáveis
+  // Atalhos ativos fora de campos editáveis (1..6 mapeados para TEMAS_OK[0..5]) + sincronia seletor
   assert.equal(dispararKey("2"), true);
   assert.equal(storage.get("firmopolis:cidade:tema"), "savassi");
+  assert.equal(doc.getElementById("cid-tema-sel").value, "savassi");
   assert.equal(dispararKey("3"), true);
+  assert.equal(storage.get("firmopolis:cidade:tema"), "rio");
+  assert.equal(doc.getElementById("cid-tema-sel").value, "rio");
+  assert.equal(dispararKey("4"), true);
   assert.equal(storage.get("firmopolis:cidade:tema"), "shibuya");
+  assert.equal(dispararKey("5"), true);
+  assert.equal(storage.get("firmopolis:cidade:tema"), "ny");
+  assert.equal(dispararKey("6"), true);
+  assert.equal(storage.get("firmopolis:cidade:tema"), "paris");
   assert.equal(dispararKey("1"), true);
   assert.equal(storage.get("firmopolis:cidade:tema"), "dm");
+  // Mudança via evento change no <select id="cid-tema-sel">
+  doc.getElementById("cid-tema-sel").value = "paris";
+  doc.getElementById("cid-tema-sel").change();
+  assert.equal(storage.get("firmopolis:cidade:tema"), "paris");
   assert.equal(dispararKey("m"), true);
   assert.equal(audioToggle, 1);
   assert.equal(dispararKey("f"), true);
@@ -769,7 +818,7 @@ function criarAudioCtxMock() {
   assert.ok(metrics.busWidth >= 210 && metrics.busWidth <= 260, `ônibus nativo esperado ~230px, obtido ${metrics.busWidth}`);
 }
 
-// 21) Onda 4 — Bake HD dos 3 distritos (pic/Z/shadow/wave não-vazios + cache hit)
+// 21) Onda 4/6 — Bake HD dos 6 distritos (pic/Z/shadow/wave não-vazios + cache hit sem thrash)
 {
   const AtlasHDArt = require("./static/atlas_hd_art.js");
   const AtlasHDEngine = require("./static/atlas_hd_engine.js");
@@ -779,22 +828,25 @@ function criarAudioCtxMock() {
     { id: "p2", nome: "Portal Web", estilo: "torre", cor: "#648be1", entregas: 14 },
     { id: "p3", nome: "Horta IA", estilo: "jardim", cor: "#48b993", entregas: 6 },
   ];
-  for (const tema of ["dm", "savassi", "shibuya"]) {
+  const todosTemas = ["dm", "savassi", "rio", "shibuya", "ny", "paris"];
+  for (const tema of todosTemas) {
     const b1 = eng.bakeDistrict(tema, predios);
     assert.equal(b1.cacheHit, false);
     assert.ok(b1.data instanceof Uint32Array && b1.data.length === b1.W * b1.H);
     assert.ok(b1.z instanceof Uint16Array && b1.z.length === b1.W * b1.H);
     assert.ok(b1.light instanceof Uint8Array && b1.light.length === b1.W * b1.H);
     assert.ok(b1.stats.shadowPixels > 100000, `${tema} deve ter sombras diagonais reais (>100k px)`);
-    if (tema === "dm" || tema === "savassi") {
+    if (tema === "dm" || tema === "savassi" || tema === "rio" || tema === "paris") {
       assert.ok(b1.stats.wavePixels > 5000, `${tema} deve ter água real com wave pixels`);
     }
     const b2 = eng.bakeDistrict(tema, predios);
     assert.equal(b2.cacheHit, true, `segunda chamada de bakeDistrict(${tema}) deve retornar cache hit`);
-    const fr = eng.renderFrame(null, 640, 380, { tema, predios, tempo: 2400, ceu: { h: 10.17, escuro: tema === "shibuya" ? 0.9 : 0 } });
+    const fr = eng.renderFrame(null, 640, 380, { tema, predios, tempo: 2400, ceu: { h: 10.17, escuro: (tema === "shibuya" || tema === "ny") ? 0.9 : 0 } });
     assert.ok(fr.framebuffer instanceof Uint32Array && fr.framebuffer.length > 0);
     assert.ok(Number.isFinite(fr.frameMs) && fr.frameMs >= 0);
   }
+  assert.equal(eng.getCacheInfo().size, 6, "bakeCache (limite 7) deve reter todas as 6 cidades sem thrash");
+  assert.equal(eng.bakeDistrict("dm", predios).cacheHit, true, "dm deve permanecer em cache após assar as 6 cidades");
 }
 
 // 22) Onda 4 — enquadrarNivelRua vs enquadrarCamera (escalas distintas e válidas) + gerarCartaoPostal em modo HD
@@ -847,7 +899,7 @@ function criarAudioCtxMock() {
   };
 
   // Testa TODOS os 4 sentidos para cada tipo de sprite
-  const tipos = ["car", "suv", "van", "pickup", "sport", "hatch", "taxi", "bus", "moveBus", "train", "bike"];
+  const tipos = ["car", "suv", "van", "pickup", "sport", "hatch", "taxi", "bus", "moveBus", "rioBus", "nyBus", "parisBus", "train", "bike"];
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (const tipo of tipos) {
     for (const [da, db] of dirs) {
@@ -878,17 +930,22 @@ function criarAudioCtxMock() {
   assert.ok(headLightsT0 >= 15, `train0 (SE) deve ter faróis brancos visíveis na frente (obtido ${headLightsT0}px)`);
   assert.ok(tailLightsT1 >= 15, `train1 (NW) deve ter lanternas vermelhas visíveis atrás (obtido ${tailLightsT1}px)`);
 
-  // Verifica frota exclusiva por cidade: ônibus MOVE (turquesa) + táxi BH (branco/xadrez) + táxi Tóquio (preto/ouro)
+  // Verifica frota exclusiva por cidade: ônibus MOVE/RIO/NYC/PARIS + táxis BH/RIO/NYC/Tóquio
   assert.ok(sprites.moveBus0 && sprites.moveBus1, "ônibus MOVE de Savassi deve existir");
   const turquoiseMove = contarPixels(sprites.moveBus0, (r, g, b) => b >= 170 && g >= 135 && r <= 70);
   assert.ok(turquoiseMove > 800, `ônibus MOVE deve ser azul-turquesa #00a3c4 (obtido ${turquoiseMove}px)`);
+  assert.ok(sprites.rioBus0 && sprites.rioBus1, "ônibus RIO de Copacabana deve existir");
+  assert.ok(sprites.taxi_rio0 && sprites.taxi_rio1, "táxis amarelos com faixa azul do Rio devem existir");
+  assert.ok(sprites.nyBus0 && sprites.nyBus1, "ônibus NYC de SoHo devem existir");
+  assert.ok(sprites.taxi_ny0 && sprites.taxi_ny1, "táxis amarelos NYC devem existir");
+  assert.ok(sprites.parisBus0 && sprites.parisBus1, "ônibus parisiense PARIS deve existir");
   assert.ok(sprites.taxi_bh0 && sprites.taxi_bh1, "táxis BH devem existir");
   assert.ok(sprites.taxi_jp0 && sprites.taxi_jp1, "táxis Tóquio devem existir");
   const goldJp = contarPixels(sprites.taxi_jp0, (r, g, b) => r >= 220 && g >= 165 && b <= 100);
   assert.ok(goldJp >= 25, `táxi Tóquio deve ter faixa/coroa dourada (obtido ${goldJp}px)`);
 
-  // Testa coletarVeiculosFrame em TODOS os instantes t = 0..40s nos 3 distritos (verde, vermelho, rotas, trem +-1)
-  for (const tema of ["dm", "savassi", "shibuya"]) {
+  // Testa coletarVeiculosFrame em TODOS os instantes t = 0..40s nos 6 distritos (verde, vermelho, rotas, trem +-1)
+  for (const tema of ["dm", "savassi", "rio", "shibuya", "ny", "paris"]) {
     const dirsVistas = new Set();
     for (let tMs = 0; tMs <= 40000; tMs += 1000) {
       const semVerde = { verdeVeiculo: (Math.floor(tMs / 6000) % 2) === 0, verdePedestre: (Math.floor(tMs / 6000) % 2) === 1 };
@@ -904,8 +961,8 @@ function criarAudioCtxMock() {
         if (v.tipo === "barco") {
           const bow = { vx: Math.cos(v.heading), vy: Math.sin(v.heading) };
           const vel = { vx: v.da, vy: v.db };
-          assert.ok(dotNorm(bow, vel) > 0.999, `lancha Pampulha deve navegar 100% de proa em t=${tMs}`);
-          assert.ok(v.minHullB > v.pierEndB + 20, `lancha deve ficar livre do píer (hull=${v.minHullB.toFixed(1)}, pier=${v.pierEndB})`);
+          assert.ok(dotNorm(bow, vel) > 0.999, `barco de ${tema} deve navegar 100% de proa em t=${tMs}`);
+          assert.ok(v.minHullB >= v.pierEndB + 50, `barco de ${tema} deve ter folga >= 50px do píer (hull=${v.minHullB.toFixed(1)}, pier=${v.pierEndB})`);
         } else {
           const front = AtlasHDEngine.spriteFrontVec(v.tipo, v.axis, v.rev);
           const vel = AtlasHDEngine.screenVelocity(v.da, v.db);
@@ -936,8 +993,9 @@ function criarAudioCtxMock() {
   assert.equal(AtlasHDEngine.faixaPorDirecao("SE", true, "bike").laneCoord, 668);
   assert.equal(AtlasHDEngine.faixaPorDirecao("NW", true, "bike").laneCoord, 804);
 
-  for (const tema of ["dm", "savassi", "shibuya"]) {
+  for (const tema of ["dm", "savassi", "rio", "shibuya", "ny", "paris"]) {
     const esperaLeft = tema === "shibuya";
+    const temOrla = tema === "savassi" || tema === "rio" || tema === "paris";
     for (let tMs = 0; tMs <= 40000; tMs += 750) {
       const sem = { verdeVeiculo: (Math.floor(tMs / 5000) % 2) === 0, verdePedestre: (Math.floor(tMs / 5000) % 2) === 1 };
       const veics = AtlasHDEngine.coletarVeiculosFrame(tema, tMs, { semaforo: sem, rotas: [{ de: "p0", para: "p1" }] });
@@ -948,8 +1006,8 @@ function criarAudioCtxMock() {
         const laneEsp = AtlasHDEngine.faixaPorDirecao(v.dir, esperaLeft, v.tipo === "bike" ? "bike" : "car");
         const coordAtual = laneEsp.fixedCoord === "a" ? v.a : v.b;
         assert.equal(coordAtual, laneEsp.laneCoord, `${tema}/${v.id} fora da faixa esperada (${coordAtual} != ${laneEsp.laneCoord})`);
-        if (tema === "savassi" && (v.dir === "SW" || v.dir === "NE")) {
-          assert.ok(v.b < 960, `veículo ${v.id} em Savassi entrou no calçadão/lagoa: b=${v.b}`);
+        if (temOrla && (v.dir === "SW" || v.dir === "NE")) {
+          assert.ok(v.b < 960, `veículo ${v.id} em ${tema} entrou na orla/água: b=${v.b}`);
         }
         if (!porFaixa.has(v.laneKey)) porFaixa.set(v.laneKey, []);
         porFaixa.get(v.laneKey).push(v);
@@ -959,7 +1017,7 @@ function criarAudioCtxMock() {
         for (let i = 0; i < arr.length; i++) {
           for (let j = i + 1; j < arr.length; j++) {
             const dist = Math.hypot(arr[i].a - arr[j].a, arr[i].b - arr[j].b);
-            const hasBus = arr[i].tipo === "bus" || arr[i].tipo === "moveBus" || arr[j].tipo === "bus" || arr[j].tipo === "moveBus";
+            const hasBus = ["bus", "moveBus", "rioBus", "nyBus", "parisBus"].includes(arr[i].tipo) || ["bus", "moveBus", "rioBus", "nyBus", "parisBus"].includes(arr[j].tipo);
             const minReq = hasBus ? 280 : 180;
             assert.ok(dist >= minReq, `colisão/empilhamento em ${tema} ${lk} t=${tMs}: ${arr[i].id} vs ${arr[j].id} dist=${dist.toFixed(1)} < ${minReq}`);
           }
@@ -981,13 +1039,14 @@ function criarAudioCtxMock() {
   }
 }
 
-// 26) Onda 5 Gate — Zero Colisão AABB 2D Cross-Lane (carro×carro, ônibus×carro, van×carro, bike×carro) em 0..40s @ 100ms
+// 26) Onda 5/6 Gate — Zero Colisão AABB 2D Cross-Lane nas 6 cidades (0..40s @ 100ms, 2406 frames)
 {
   const AtlasHDEngine = require("./static/atlas_hd_engine.js");
   function aabbOf(v) {
     const isEW = v.dir === "SE" || v.dir === "NW";
-    const hLen = (v.tipo === "bus" || v.tipo === "moveBus") ? 92 : v.tipo === "bike" ? 21 : 52;
-    const hWid = (v.tipo === "bus" || v.tipo === "moveBus") ? 26 : v.tipo === "bike" ? 11 : 22;
+    const isBus = ["bus", "moveBus", "rioBus", "nyBus", "parisBus"].includes(v.tipo);
+    const hLen = isBus ? 92 : v.tipo === "bike" ? 21 : 52;
+    const hWid = isBus ? 26 : v.tipo === "bike" ? 11 : 22;
     const ha = isEW ? hLen : hWid;
     const hb = isEW ? hWid : hLen;
     return { a0: v.a - ha, a1: v.a + ha, b0: v.b - hb, b1: v.b + hb };
@@ -996,7 +1055,7 @@ function criarAudioCtxMock() {
     return x.a0 < y.a1 && x.a1 > y.a0 && x.b0 < y.b1 && x.b1 > y.b0;
   }
 
-  for (const tema of ["dm", "savassi", "shibuya"]) {
+  for (const tema of ["dm", "savassi", "rio", "shibuya", "ny", "paris"]) {
     let totalPares = 0;
     for (let tMs = 0; tMs <= 40000; tMs += 100) {
       const lista = AtlasHDEngine.coletarVeiculosFrame(tema, tMs, { rotas: [{ de: "p0", para: "p1" }] })
@@ -1017,20 +1076,21 @@ function criarAudioCtxMock() {
   }
 }
 
-// 27) Onda 5 Gate — Monotonicidade Temporal Real (t -> t+100ms, ZERO teleporte/ré) + Invariante Savassi b < 950
+// 27) Onda 5/6 Gate — Monotonicidade Temporal Real (t -> t+100ms, ZERO teleporte/ré) + Invariante Orla b < 950 em savassi/rio/paris
 {
   const AtlasHDEngine = require("./static/atlas_hd_engine.js");
   const maxSpeed = 115;
   const maxStep = maxSpeed * 0.15 + 5; // 22.25 px por 100ms
-  for (const tema of ["dm", "savassi", "shibuya"]) {
+  for (const tema of ["dm", "savassi", "rio", "shibuya", "ny", "paris"]) {
+    const temOrla = tema === "savassi" || tema === "rio" || tema === "paris";
     let prevMap = null;
     for (let tMs = 0; tMs <= 40000; tMs += 100) {
       const lista = AtlasHDEngine.coletarVeiculosFrame(tema, tMs, { rotas: [{ de: "p0", para: "p1" }] })
         .filter(v => v.tipo !== "barco" && v.tipo !== "train");
       const curMap = new Map();
       for (const v of lista) {
-        if (tema === "savassi") {
-          assert.ok(v.b < 950, `Veículo ${v.id} invadiu orla/calçadão da Savassi em t=${tMs}ms: b=${v.b.toFixed(1)}`);
+        if (temOrla) {
+          assert.ok(v.b < 950, `Veículo ${v.id} invadiu orla/calçadão de ${tema} em t=${tMs}ms: b=${v.b.toFixed(1)}`);
         }
         curMap.set(v.id, v);
         if (prevMap && prevMap.has(v.id)) {
@@ -1059,24 +1119,49 @@ function criarAudioCtxMock() {
   }
 }
 
-// 25) Onda 5 — Teste Anti-Template em Inglês + Marcadores Reais das 3 Cidades + Breakpoint CSS 1020px
+// 25) Onda 5/6 — Teste Anti-Vazamento Linguístico por Função + Marcadores Reais das 6 Cidades + Breakpoint CSS 1020px
 {
   const srcEngine = fs.readFileSync(path.join(__dirname, "static/atlas_hd_engine.js"), "utf8");
-  const proibidos = ["MARKET", "DELI", "EXIT", "BOARD", "BAKERY", "FLOWERS", "VINYL", "BREAD", "EXPRESS"];
-  for (const word of proibidos) {
-    const re = new RegExp(`["']${word}["']`);
-    assert.equal(re.test(srcEngine), false, `string residual em inglês proibida encontrada em atlas_hd_engine.js: "${word}"`);
+  function extrairCorpoFuncao(src, nome) {
+    const inicio = src.indexOf(`function ${nome}(`);
+    assert.ok(inicio >= 0, `função ${nome} deve existir em static/atlas_hd_engine.js`);
+    const abre = src.indexOf("{", inicio);
+    let depth = 0;
+    for (let i = abre; i < src.length; i++) {
+      if (src[i] === "{") depth++;
+      else if (src[i] === "}") {
+        depth--;
+        if (depth === 0) return src.slice(inicio, i + 1);
+      }
+    }
+    throw new Error(`função ${nome} sem fechamento de chaves`);
+  }
+  const proibidosForaNY = ["MARKET", "DELI", "EXIT", "BOARD", "BAKERY", "FLOWERS", "VINYL", "BREAD", "EXPRESS", "COFFEE", "BOOKS", "SUBWAY", "BROADWAY"];
+  for (const fnNome of ["paintDM", "paintSavassi", "paintRio", "paintShibuya", "paintParis"]) {
+    const corpo = extrairCorpoFuncao(srcEngine, fnNome);
+    for (const word of proibidosForaNY) {
+      const re = new RegExp(`["']${word}["']`);
+      assert.equal(re.test(corpo), false, `vazamento em inglês "${word}" detectado dentro de ${fnNome}`);
+    }
+  }
+  const corpoNY = extrairCorpoFuncao(srcEngine, "paintNY");
+  for (const tokenNY of ["BROADWAY", "SOHO", "SUBWAY", "DELI", "COFFEE", "BOOKS"]) {
+    assert.ok(corpoNY.includes(tokenNY), `marcador NYC obrigatório ausente em paintNY: ${tokenNY}`);
   }
   const obrigatorios = [
     "EMBARQUE", "SAIDA", "MOVE", "AV GETULIO", "R PERNAMBUCO",
     "109", "QFRONT", "YAMANOTE", "24H コンビニ", "渋谷", "ラーメン", "カフェ",
     "CAFE DM", "CAFE SAVASSI", "PAO DE QUEIJO", "LIVRARIA", "PADARIA", "AV DM", "R CENTRAL", "LAB DM", "ESTACAO DM",
+    "AV ATLANTICA", "R BARATA", "POSTO 6", "PRAIA", "COPACABANA", "QUIOSQUE", "ACAI", "CAFE RIO",
+    "BROADWAY", "SPRING ST", "SOHO", "SUBWAY",
+    "BOULANGERIE", "LIBRAIRIE", "BISTRO", "QUAI SEINE", "R RIVOLI", "METRO", "DEPART",
   ];
   for (const token of obrigatorios) {
     assert.ok(srcEngine.includes(token), `marcador autêntico obrigatório ausente em atlas_hd_engine.js: ${token}`);
   }
   const css = fs.readFileSync(path.join(__dirname, "static/comando.css"), "utf8");
   assert.ok(css.includes("@media (min-width:1020px)"), "comando.css deve usar breakpoint desktop >= 1020px");
+  assert.ok(css.includes(".cid-mapa-sel"), "comando.css deve estilizar .cid-mapa-sel");
 }
 
-console.log("DistritoIso Onda 5 HD OK — Anti-Ré Matemático (100% frente + Yamanote prata/verde-lima), Mão BR/JP, Anti-Colisão (>=180px), Lancha livre do píer, 3 Cidades 100% autênticas (zero inglês residual), ?v=187 e distrito.js intacto.");
+console.log("DistritoIso Onda 6 HD OK — 6 Cidades 100% autênticas (DM, Savassi, Rio, Shibuya, NY, Paris), Anti-Ré Matemático, Mão BR/EUA/FR vs JP, Zero Colisão AABB 2D (2406 frames), Barcos >= 50px do píer, Anti-Vazamento Linguístico por função, Seletor + Áudio 6 trilhas, ?v=188 e distrito.js intacto.");
